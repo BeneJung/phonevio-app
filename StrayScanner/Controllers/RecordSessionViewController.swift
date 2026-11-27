@@ -42,6 +42,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     private let imuOperationQueue = OperationQueue()
     private var chosenFpsSetting: Int = 0
     private let guidance = LiveGuidance()
+    private var hold: HoldOrientation = .portrait
     @IBOutlet private var rgbView: MetalView!
     @IBOutlet private var depthView: MetalView!
     @IBOutlet private var recordButton: RecordButton!
@@ -76,6 +77,49 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         
         imuOperationQueue.qualityOfService = .userInitiated
         guidance.install(in: self.view, above: fpsButton)
+        // The time label hugs its text, so it can be turned in place.
+        timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
+        guidance.onOrientation = { [weak self] orientation in
+            self?.hold = orientation
+            self?.applyHold(animated: true)
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        applyHold(animated: false)
+    }
+
+    /// The screen stays in portrait and the camera picture with it. Texts and buttons are
+    /// turned to face the person, and in landscape moved into the strip beside the picture.
+    private func applyHold(animated: Bool) {
+        guard isViewLoaded else { return }
+        let picture = depthView.frame.intersection(view.bounds)
+        if picture.isEmpty { return }
+        let toggle = guidance.settingButton
+        let controls: [UIView] = [fpsButton, timeLabel, toggle]
+        let hold = self.hold
+        let stripMiddle = (picture.maxY + view.bounds.maxY - view.safeAreaInsets.bottom) / 2
+        let change = {
+            self.guidance.layout(over: picture, orientation: hold)
+            if hold == .portrait {
+                controls.forEach { $0.transform = .identity }
+                return
+            }
+            // Turned first, then moved (the shift is in screen coordinates).
+            func place(_ v: UIView, x: CGFloat) {
+                v.transform = CGAffineTransform(translationX: x - v.center.x, y: stripMiddle - v.center.y)
+                    .rotated(by: hold.angle)
+            }
+            place(self.fpsButton, x: self.fpsButton.center.x)
+            place(self.timeLabel, x: self.timeLabel.center.x)
+            place(toggle, x: self.fpsButton.center.x + self.fpsButton.bounds.height / 2 + 10 + toggle.bounds.height / 2)
+        }
+        if animated {
+            UIView.animate(withDuration: 0.25, animations: change)
+        } else {
+            change()
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -125,6 +169,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
                     }
                     return
                 }
+                self.guidance.add(accelerometer: data)
                 self.datasetEncoder?.addRawAccelerometer(data: data)
             }
         } else {
