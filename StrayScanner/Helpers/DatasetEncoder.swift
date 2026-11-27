@@ -32,6 +32,7 @@ class DatasetEncoder {
     private let expectsDepth: Bool // False on devices without LiDAR.
     private let encodingSemaphore = DispatchSemaphore(value: 3) // Limit queued frames to avoid ARFrame retention
     public let id: UUID
+    public var directory: URL { datasetDirectory }
     public let rgbFilePath: URL // Relative to app document directory.
     public let depthFilePath: URL // Relative to app document directory.
     public let cameraMatrixPath: URL

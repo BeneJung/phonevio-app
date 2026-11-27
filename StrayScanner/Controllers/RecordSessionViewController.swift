@@ -41,6 +41,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     private var datasetEncoder: DatasetEncoder?
     private let imuOperationQueue = OperationQueue()
     private var chosenFpsSetting: Int = 0
+    private let guidance = LiveGuidance()
     @IBOutlet private var rgbView: MetalView!
     @IBOutlet private var depthView: MetalView!
     @IBOutlet private var recordButton: RecordButton!
@@ -74,10 +75,13 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         fpsButton.layer.cornerRadius = 12.0
         
         imuOperationQueue.qualityOfService = .userInitiated
+        guidance.install(in: self.view, above: fpsButton)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         session.pause();
+        stopRawIMU()
+        guidance.stopLog()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -106,6 +110,8 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
                 depthView.isHidden = true
             }
             session.run(config)
+            // The live guidance needs the gyro before the recording starts.
+            startRawIMU()
         }
     }
     
@@ -134,6 +140,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
                     }
                     return
                 }
+                self.guidance.add(gyro: data)
                 self.datasetEncoder?.addRawGyroscope(data: data)
             }
         } else {
@@ -173,7 +180,9 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
             self.updateTime()
         }
         datasetEncoder = DatasetEncoder(arConfiguration: arConfiguration!, fpsDivider: FpsDividers[chosenFpsSetting])
-        startRawIMU()
+        if let encoder = datasetEncoder {
+            guidance.startLog(in: encoder.directory)
+        }
     }
 
     private func stopRecording() {
@@ -186,6 +195,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         updateLabelTimer = nil
         // Stop IMU updates
         stopRawIMU()
+        guidance.stopLog()
         datasetEncoder?.wrapUp()
         if let encoder = datasetEncoder {
             switch encoder.status {
@@ -262,6 +272,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         self.renderer!.render(frame: frame)
+        guidance.add(frame: frame)
         if startedRecording != nil {
             if let encoder = datasetEncoder {
                 encoder.add(frame: frame)
