@@ -8,6 +8,7 @@
 
 import Foundation
 import UIKit
+import SwiftUI
 import Metal
 import ARKit
 import CoreData
@@ -16,6 +17,9 @@ import CoreMotion
 let FpsDividers: [Int] = [1, 2, 4, 12, 60]
 let AvailableFpsSettings: [Int] = FpsDividers.map { Int(60 / $0) }
 let FpsUserDefaultsKey: String = "FPS"
+/// Whether the depth of the LiDAR scanner is recorded on phones that have one. Off unless
+/// switched on: neither odometry uses it, and a recording is the same on every iPhone.
+let LidarDepthUserDefaultsKey: String = "RecordLidarDepth"
 
 class MetalView : UIView {
     override class var layerClass: AnyClass {
@@ -42,7 +46,15 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     private let imuOperationQueue = OperationQueue()
     private var chosenFpsSetting: Int = 0
     private let guidance = LiveGuidance()
+    // Camera and IMU from before the recording, for the pass over the finished recording:
+    // the live odometry starts when this screen opens, and that pass must not have less.
+    private let preroll = PrerollRecorder()
+    private var lastFrameTime: Double = 0   // time stamp of the last camera frame (main thread)
     private var hold: HoldOrientation = .portrait
+    private let camera = CameraControl()
+    private let viewButton = UIButton(type: .system)
+    private var resultView: MapResultView?
+    private var results: ResultCoordinator?
     @IBOutlet private var rgbView: MetalView!
     @IBOutlet private var depthView: MetalView!
     @IBOutlet private var recordButton: RecordButton!
@@ -76,13 +88,49 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         fpsButton.layer.cornerRadius = 12.0
         
         imuOperationQueue.qualityOfService = .userInitiated
+        // One sample at a time: accelerometer and gyro handlers share the IMU file and the
+        // pairing of samples, which are not safe to use from two threads at once.
+        imuOperationQueue.maxConcurrentOperationCount = 1
         guidance.install(in: self.view, above: fpsButton)
+        // The focus lock is in the settings, not here: on this screen it was switched off by
+        // a stray tap, and the lens then moved through a whole recording unnoticed.
+        installViewButton(above: guidance.settingButton)
         // The time label hugs its text, so it can be turned in place.
         timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
         guidance.onOrientation = { [weak self] orientation in
             self?.hold = orientation
             self?.applyHold(animated: true)
         }
+    }
+
+    /// Opens what can be changed about the look of this screen (the same controls as in the settings).
+    private func installViewButton(above anchor: UIView) {
+        viewButton.translatesAutoresizingMaskIntoConstraints = false
+        viewButton.titleLabel?.font = UIFont(name: "CourierNewPSMT", size: 15)
+        viewButton.setTitle("View", for: .normal)
+        viewButton.setTitleColor(.white, for: .normal)
+        viewButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        viewButton.layer.cornerRadius = 12
+        viewButton.layer.masksToBounds = true
+        viewButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
+        viewButton.accessibilityLabel = "Appearance of this screen"
+        viewButton.addTarget(self, action: #selector(viewButtonTapped), for: .touchUpInside)
+        view.addSubview(viewButton)
+        NSLayoutConstraint.activate([
+            viewButton.leadingAnchor.constraint(equalTo: anchor.leadingAnchor),
+            viewButton.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -8),
+        ])
+    }
+
+    @objc private func viewButtonTapped() {
+        var page: UIViewController?
+        let host = UIHostingController(rootView: AppearanceSheet { page?.dismiss(animated: true) })
+        page = host
+        if let sheet = host.sheetPresentationController {
+            sheet.detents = [.medium()]   // the camera picture stays visible above it
+            sheet.prefersGrabberVisible = true
+        }
+        present(host, animated: true)
     }
 
     override func viewDidLayoutSubviews() {
@@ -97,11 +145,13 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         let picture = depthView.frame.intersection(view.bounds)
         if picture.isEmpty { return }
         let toggle = guidance.settingButton
-        let controls: [UIView] = [fpsButton, timeLabel, toggle]
+        let controls: [UIView] = [fpsButton, timeLabel, toggle, viewButton]
         let hold = self.hold
         let stripMiddle = (picture.maxY + view.bounds.maxY - view.safeAreaInsets.bottom) / 2
+        let safe = view.bounds.inset(by: view.safeAreaInsets)
         let change = {
-            self.guidance.layout(over: picture, orientation: hold)
+            self.guidance.layout(over: picture, whole: self.depthView.frame, orientation: hold)
+            self.resultView?.layout(in: safe, orientation: hold)
             if hold == .portrait {
                 controls.forEach { $0.transform = .identity }
                 return
@@ -114,6 +164,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
             place(self.fpsButton, x: self.fpsButton.center.x)
             place(self.timeLabel, x: self.timeLabel.center.x)
             place(toggle, x: self.fpsButton.center.x + self.fpsButton.bounds.height / 2 + 10 + toggle.bounds.height / 2)
+            place(self.viewButton, x: self.timeLabel.center.x - self.timeLabel.bounds.height / 2 - 10 - self.viewButton.bounds.height / 2)
         }
         if animated {
             UIView.animate(withDuration: 0.25, animations: change)
@@ -123,9 +174,12 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     }
 
     override func viewDidDisappear(_ animated: Bool) {
+        preroll.discard()
         session.pause();
         stopRawIMU()
         guidance.stopLog()
+        camera.recordingStopped()
+        results?.cancel()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -146,6 +200,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         } else {
             // Depth is optional: devices without LiDAR record RGB, odometry and IMU only.
             hasDepth = ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
+                && UserDefaults.standard.bool(forKey: LidarDepthUserDefaultsKey)
             if hasDepth {
                 config.frameSemantics.insert(.sceneDepth)
             } else {
@@ -156,6 +211,9 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
             session.run(config)
             // The live guidance needs the gyro before the recording starts.
             startRawIMU()
+            // The odometry starts now, so that the map is there when the recording starts.
+            guidance.startWarmup()
+            preroll.start(configuration: config, fpsDivider: FpsDividers[chosenFpsSetting])
         }
     }
     
@@ -170,6 +228,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
                     return
                 }
                 self.guidance.add(accelerometer: data)
+                self.preroll.add(accelerometer: data)
                 self.datasetEncoder?.addRawAccelerometer(data: data)
             }
         } else {
@@ -186,6 +245,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
                     return
                 }
                 self.guidance.add(gyro: data)
+                self.preroll.add(gyro: data)
                 self.datasetEncoder?.addRawGyroscope(data: data)
             }
         } else {
@@ -226,7 +286,11 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         }
         datasetEncoder = DatasetEncoder(arConfiguration: arConfiguration!, fpsDivider: FpsDividers[chosenFpsSetting])
         if let encoder = datasetEncoder {
-            guidance.startLog(in: encoder.directory)
+            // What is still needed from before goes into the recording's folder (preroll/).
+            let keepSince = preroll.handOver(to: encoder.directory, neededSince: guidance.neededSince)
+            guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime, keepSince: keepSince)
+            camera.droppedFrames = { [weak encoder] in encoder?.droppedFrames ?? 0 }
+            camera.recordingStarted(in: encoder.directory)
         }
     }
 
@@ -240,7 +304,32 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         updateLabelTimer = nil
         // Stop IMU updates
         stopRawIMU()
+        // What the phone worked out itself is shown before the screen closes: the preview
+        // from the recording at once, then whatever is set to start by itself (the full
+        // result of our own odometry, ORB-SLAM3), one after the other.
+        var showsResult = false
+        if let encoder = datasetEncoder, encoder.status == .allGood {
+            showsResult = true
+            let result = MapResultView()
+            result.directory = encoder.directory
+            // The video is still being closed at this point; the computations wait for it.
+            let coordinator = ResultCoordinator(view: result, directory: encoder.directory, waitForVideo: 20)
+            results = coordinator
+            result.onDone = { [weak self] in
+                self?.results?.cancel()
+                self?.dismissFunction?()
+            }
+            view.addSubview(result)
+            resultView = result
+            applyHold(animated: false)
+            guidance.finishMap(in: encoder.directory) { [weak result] summary in
+                if let summary = summary { result?.show(summary, engine: .own) }
+            }
+            session.pause()
+            for engine in ResultEngine.available where ResultSettings.startsByItself(engine) { coordinator.compute(engine) }
+        }
         guidance.stopLog()
+        camera.recordingStopped()
         datasetEncoder?.wrapUp()
         if let encoder = datasetEncoder {
             switch encoder.status {
@@ -254,7 +343,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
         } else {
             print("No dataset encoder. Something is wrong.")
         }
-        self.dismissFunction?()
+        if !showsResult { self.dismissFunction?() }
     }
 
     private func saveRecording(_ started: Date, _ encoder: DatasetEncoder) {
@@ -318,6 +407,8 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate {
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         self.renderer!.render(frame: frame)
         guidance.add(frame: frame)
+        defer { lastFrameTime = frame.timestamp }
+        if startedRecording == nil { preroll.add(frame: frame, neededSince: guidance.neededSince) }
         if startedRecording != nil {
             if let encoder = datasetEncoder {
                 encoder.add(frame: frame)

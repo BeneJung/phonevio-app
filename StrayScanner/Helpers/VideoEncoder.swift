@@ -40,8 +40,9 @@ class VideoEncoder {
         initializeFile()
     }
 
-    func finishEncoding() {
-        self.doneRecording()
+    /// `then`: called once the file is complete (or could not be written), on any thread.
+    func finishEncoding(then: (() -> Void)? = nil) {
+        self.doneRecording(then: then)
     }
 
     func add(frame: VideoEncoderInput, currentFrame: Int) {
@@ -59,7 +60,9 @@ class VideoEncoder {
             let settings: [String : Any] = [
                 AVVideoCodecKey: AVVideoCodecType.hevc,
                 AVVideoWidthKey: self.width,
-                AVVideoHeightKey: self.height
+                AVVideoHeightKey: self.height,
+                // A camera image larger than the video is scaled down to it.
+                AVVideoScalingModeKey: AVVideoScalingModeResize,
             ]
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             input.expectsMediaDataInRealTime = true
@@ -88,18 +91,22 @@ class VideoEncoder {
         }
     }
 
-    private func doneRecording() {
+    private func doneRecording(then: (() -> Void)?) {
         if videoWriter?.status == .failed {
             let error = videoWriter!.error
             print("Something went wrong when writing video. \(error!.localizedDescription)")
             self.status = .error
-        } else {
+            then?()
+        } else if let writer = videoWriter {
             videoWriterInput?.markAsFinished()
-            videoWriter?.finishWriting { [weak self] in
+            writer.finishWriting { [weak self] in
                 self?.videoWriter = nil
                 self?.videoWriterInput = nil
                 self?.videoAdapter = nil
+                then?()
             }
+        } else {
+            then?()
         }
     }
 

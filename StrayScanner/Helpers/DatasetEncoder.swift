@@ -24,13 +24,23 @@ class DatasetEncoder {
     private let odometryEncoder: OdometryEncoder
     private let imuEncoder: IMUEncoder
     private let distortionEncoder: DistortionEncoder
-    private var lastFrame: ARFrame?
+    private var lastIntrinsics: simd_float3x3?  // not the frame: a kept frame keeps its image
     private var dispatchGroup = DispatchGroup()
     private var currentFrame: Int = -1
     private var savedFrames: Int = 0
+    /// Frames left out because the encoder was behind. Main thread only.
+    public private(set) var droppedFrames: Int = 0
     private let frameInterval: Int // Only save every frameInterval-th frame.
     private let expectsDepth: Bool // False on devices without LiDAR.
     private let encodingSemaphore = DispatchSemaphore(value: 3) // Limit queued frames to avoid ARFrame retention
+    // Depth and confidence images are written as PNG files, which takes longer than a frame
+    // lasts at 60 per second. On the video's queue that made the video lose more than half
+    // of its frames (1571 of 2720 in a recording of 30 Nov 2026). They have a queue of their
+    // own now, several at a time; a depth image is left out when it is behind, the video
+    // frame never. The files keep the number of their video frame.
+    private let depthQueue = DispatchQueue(label: "depthEncoderQueue", qos: .utility, attributes: .concurrent)
+    private let depthSemaphore = DispatchSemaphore(value: 4)
+    public private(set) var skippedDepthFrames: Int = 0
     public let id: UUID
     public var directory: URL { datasetDirectory }
     public let rgbFilePath: URL // Relative to app document directory.
@@ -45,15 +55,29 @@ class DatasetEncoder {
     private var latestGyroscopeData: (timestamp: Double, data: simd_double3)?
 
 
-    init(arConfiguration: ARWorldTrackingConfiguration, fpsDivider: Int = 1) {
+    /// `directory`: where to write; by default a new folder in the app's documents.
+    /// `depth`: whether LiDAR depth is written when the session delivers it.
+    /// `videoRows`: the video's height if it is to be smaller than the camera image (the
+    /// width follows the image's shape); the intrinsics in odometry.csv stay the camera's.
+    init(arConfiguration: ARWorldTrackingConfiguration, fpsDivider: Int = 1, directory: URL? = nil,
+         depth: Bool = true, videoRows: Int? = nil) {
         self.frameInterval = fpsDivider
-        self.expectsDepth = arConfiguration.frameSemantics.contains(.sceneDepth)
+        self.expectsDepth = depth && arConfiguration.frameSemantics.contains(.sceneDepth)
         self.queue = DispatchQueue(label: "encoderQueue")
         
-        let width = arConfiguration.videoFormat.imageResolution.width
-        let height = arConfiguration.videoFormat.imageResolution.height
+        var width = arConfiguration.videoFormat.imageResolution.width
+        var height = arConfiguration.videoFormat.imageResolution.height
+        if let rows = videoRows, CGFloat(rows) < height {
+            width = 2 * (width * CGFloat(rows) / height / 2).rounded()
+            height = CGFloat(rows)
+        }
         var theId: UUID = UUID()
-        datasetDirectory = DatasetEncoder.createDirectory(id: &theId)
+        if let directory = directory {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+            datasetDirectory = directory
+        } else {
+            datasetDirectory = DatasetEncoder.createDirectory(id: &theId)
+        }
         self.id = theId
         self.rgbFilePath = datasetDirectory.appendingPathComponent("rgb.mp4")
         self.rgbEncoder = VideoEncoder(file: self.rgbFilePath, width: width, height: height)
@@ -77,30 +101,46 @@ class DatasetEncoder {
         }
         // Drop frame if encoding is backed up to avoid accumulating ARFrame references.
         guard encodingSemaphore.wait(timeout: .now()) == .success else {
+            droppedFrames += 1
             return
         }
         let frameNumber: Int = savedFrames
         savedFrames = savedFrames + 1
+        if expectsDepth, let sceneDepth = frame.sceneDepth {
+            if depthSemaphore.wait(timeout: .now()) == .success {
+                let depth = sceneDepth.depthMap, confidence = sceneDepth.confidenceMap   // only these are kept, not the frame
+                dispatchGroup.enter()
+                depthQueue.async {
+                    defer {
+                        self.depthSemaphore.signal()
+                        self.dispatchGroup.leave()
+                    }
+                    autoreleasepool {
+                        self.depthEncoder.encodeFrame(frame: depth, frameNumber: frameNumber)
+                        if let confidence = confidence {
+                            self.confidenceEncoder.encodeFrame(frame: confidence, frameNumber: frameNumber)
+                        }
+                    }
+                }
+            } else {
+                skippedDepthFrames += 1
+            }
+        } else if expectsDepth {
+            print("warning: scene depth missing.")
+        }
         dispatchGroup.enter()
         queue.async {
             defer {
                 self.encodingSemaphore.signal()
                 self.dispatchGroup.leave()
             }
-            if let sceneDepth = frame.sceneDepth {
-                self.depthEncoder.encodeFrame(frame: sceneDepth.depthMap, frameNumber: frameNumber)
-                if let confidence = sceneDepth.confidenceMap {
-                    self.confidenceEncoder.encodeFrame(frame: confidence, frameNumber: frameNumber)
-                } else {
-                    print("warning: confidence map missing.")
-                }
-            } else if self.expectsDepth {
-                print("warning: scene depth missing.")
-            }
+            // Temporary objects of one frame are freed before the next one.
+            autoreleasepool {
             self.rgbEncoder.add(frame: VideoEncoderInput(buffer: frame.capturedImage, time: frame.timestamp), currentFrame: totalFrames)
             self.odometryEncoder.add(frame: frame, currentFrame: frameNumber)
             self.distortionEncoder.add(frame: frame, currentFrame: frameNumber)
-            self.lastFrame = frame
+            self.lastIntrinsics = frame.camera.intrinsics
+            }
         }
     }
     
@@ -137,9 +177,10 @@ class DatasetEncoder {
         latestGyroscopeData = nil
     }
 
-    func wrapUp() {
+    /// `then`: called once the video file is complete, on any thread.
+    func wrapUp(then: (() -> Void)? = nil) {
         dispatchGroup.wait()
-        self.rgbEncoder.finishEncoding()
+        self.rgbEncoder.finishEncoding(then: then)
         self.imuEncoder.done()
         self.odometryEncoder.done()
         self.distortionEncoder.done()
@@ -167,7 +208,7 @@ class DatasetEncoder {
     }
 
     private func writeIntrinsics() {
-        if let cameraMatrix = lastFrame?.camera.intrinsics {
+        if let cameraMatrix = lastIntrinsics {
             let rows = cameraMatrix.transpose.columns
             var csv: [String] = []
             for row in [rows.0, rows.1, rows.2] {

@@ -54,6 +54,7 @@ for a in args.dropFirst(3) {
     case "hold": monitorConfig.holdFor = v
     case "errorAfter": monitorConfig.errorAfter = v
     case "recover": monitorConfig.recoverAt = Int(v)
+    case "collectFrom": monitorConfig.collectFrom = Int(v)
     default: print("unknown setting \(kv[0])"); exit(1)
     }
 }
@@ -67,7 +68,7 @@ let dir = root.appendingPathComponent("mav0/cam0/data")
 let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
     .filter { $0.pathExtension == "png" }
     .sorted { Int($0.deletingPathExtension().lastPathComponent)! < Int($1.deletingPathExtension().lastPathComponent)! }
-var out = "t,tracked,established,mappable,corners,added,turn_rate_deg,flow,brightness,level,code,ms\n"
+var out = "t,tracked,established,mappable,corners,added,turn_rate_deg,flow,brightness,level,code,ms,collected\n"
 var total = 0.0
 for f in files {
     guard let g = gray(f) else { continue }
@@ -82,8 +83,8 @@ for f in files {
     let state = monitor.update(st)
     let ms = Date().timeIntervalSince(tic) * 1000
     total += ms
-    out += String(format: "%.6f,%d,%d,%d,%d,%d,%.1f,%.2f,%.1f,%d,%@,%.2f\n", t, st.tracked, st.established, st.mappable, st.corners, st.added,
-                  st.turnRate * 180 / .pi, st.flow, st.brightness, state.level.rawValue, state.code, ms)
+    out += String(format: "%.6f,%d,%d,%d,%d,%d,%.1f,%.2f,%.1f,%d,%@,%.2f,%.2f\n", t, st.tracked, st.established, st.mappable, st.corners, st.added,
+                  st.turnRate * 180 / .pi, st.flow, st.brightness, state.level.rawValue, state.code, ms, monitor.collected)
 }
 try out.write(toFile: args[2], atomically: true, encoding: .utf8)
 print(String(format: "%d frames, %.1f ms per frame", files.count, total / Double(max(files.count, 1))))

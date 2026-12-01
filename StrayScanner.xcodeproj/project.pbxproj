@@ -7,9 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0C74EBE2C222C2A68F1C5542 /* Odometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6250896C35965A92C237944C /* Odometry.swift */; };
+		0C9ABB7DF233025A978AE8E7 /* ORBvoc.bin in Resources */ = {isa = PBXBuildFile; fileRef = 52FC6EF0E4E4AA5332CC3C4F /* ORBvoc.bin */; };
 		1CC315D90B2B0952DB0C8781 /* GuidanceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2487A67C2F9F64774A9B0722 /* GuidanceMonitor.swift */; };
+		2158ECF6464E47063DA6601E /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD483906BF675968BAE30A /* MapView.swift */; };
 		229C5F737967FB87BD9C9148 /* LiveGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */; };
+		5F0A11E1C0DE4A0B9E000002 /* PrerollRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */; };
+		5F0A11E1C0DE4A0B9E000003 /* PrerollRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */; };
 		24B9204E08E8610D3CB4F2CB /* Pods_StrayScanner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DBC054EDDA47FB8A717AA671 /* Pods_StrayScanner.framework */; };
+		27051AB6A3FFE99CB11AC921 /* Maths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5EB8EA9E8130B2F9FA7EE9 /* Maths.swift */; };
+		2903A5DEC2DFD93AFA9B224D /* ResultExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */; };
 		367CE3A258FDB594FF82B5E3 /* LiveTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E300F56F4259ECD79239AD0 /* LiveTracker.swift */; };
 		38045D582561A7370004F23C /* SessionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38045D572561A7370004F23C /* SessionRow.swift */; };
 		38045D5A2561AC000004F23C /* SessionList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38045D592561AC000004F23C /* SessionList.swift */; };
@@ -69,13 +76,40 @@
 		38E969CB2572608E00054CC4 /* NewSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38E969CA2572608E00054CC4 /* NewSession.swift */; };
 		38FB730F2572A9FA007D9CB0 /* RecordSessionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38FB730E2572A9FA007D9CB0 /* RecordSessionViewController.swift */; };
 		38FB73162572AF63007D9CB0 /* Shaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 38FB73152572AF63007D9CB0 /* Shaders.metal */; };
+		43C34EFDAE2FB0FAB4A84676 /* LiveOdometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EADC0BF6D05B4436473E3A6 /* LiveOdometry.swift */; };
 		4A30E9F960C27B8D72A18223 /* LiveTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E300F56F4259ECD79239AD0 /* LiveTracker.swift */; };
+		4A6325916394E9CB2ED8205B /* ORBSLAM3.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5E9B77B31481F95DC35D3E89 /* ORBSLAM3.xcframework */; };
 		5926671474CBC63B88A01658 /* GuidanceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2487A67C2F9F64774A9B0722 /* GuidanceMonitor.swift */; };
+		5CBEC6CAFE5193CA61B84D51 /* Pipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600444BF2ACA930730DC8368 /* Pipeline.swift */; };
+		63626D172CB2526547897E5D /* CameraDelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3595DB886E499A645681293 /* CameraDelay.swift */; };
+		AA11C0DE00000000000A0002 /* ArkitReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11C0DE00000000000A0001 /* ArkitReference.swift */; };
+		AA11C0DE00000000000B0002 /* LoopClosing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11C0DE00000000000B0001 /* LoopClosing.swift */; };
+		6A682E0C89F438ACF5DA0579 /* ResultExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */; };
 		6B1A85C7EEC066C73696EB67 /* LiveGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */; };
 		709259192E0B79AB00A7B62E /* ShareUtility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* ShareUtility.swift */; };
 		70CF35492E17803700276207 /* ShareUtility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* ShareUtility.swift */; };
 		70D1234B2E1800000027BEEF /* DistortionEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D1234A2E1800000027BEEF /* DistortionEncoder.swift */; };
 		70D1234C2E1800000027BEEF /* DistortionEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D1234A2E1800000027BEEF /* DistortionEncoder.swift */; };
+		71FA6F1B40C323CF48DD6734 /* CameraControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77C03819B6B543C6A8693F64 /* CameraControl.swift */; };
+		7B5C0F0197449CADD553576F /* InertialAlign.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3B350E3D5463DB8A4CA5D69 /* InertialAlign.swift */; };
+		82B0A531E085CCAD4B9CCFE1 /* Odometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6250896C35965A92C237944C /* Odometry.swift */; };
+		8DB2CE60AF176A0166FC3BC7 /* CameraControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77C03819B6B543C6A8693F64 /* CameraControl.swift */; };
+		90CAEA5D9792216D00C23147 /* LiveOdometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EADC0BF6D05B4436473E3A6 /* LiveOdometry.swift */; };
+		996EEAEC5EDAE3931577260B /* Maths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5EB8EA9E8130B2F9FA7EE9 /* Maths.swift */; };
+		9A268E8518772424AD678920 /* ORBSLAM3.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5E9B77B31481F95DC35D3E89 /* ORBSLAM3.xcframework */; };
+		A060AC9EFE19076752647603 /* OrbSlamPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8334B51005604169C3EAE87 /* OrbSlamPass.swift */; };
+		B235B8DC8145CD2B4743C6C5 /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */; };
+		B82AF7976E8A897F3E7A6924 /* ORBvoc.bin in Resources */ = {isa = PBXBuildFile; fileRef = 52FC6EF0E4E4AA5332CC3C4F /* ORBvoc.bin */; };
+		BBD51ABBCBBFF17A72DDB16B /* RecordingPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365D837633FA0861D8E2A0D9 /* RecordingPass.swift */; };
+		C13A43730DBCE1F76B4FFB12 /* CameraDelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3595DB886E499A645681293 /* CameraDelay.swift */; };
+		AA11C0DE00000000000A0003 /* ArkitReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11C0DE00000000000A0001 /* ArkitReference.swift */; };
+		AA11C0DE00000000000B0003 /* LoopClosing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11C0DE00000000000B0001 /* LoopClosing.swift */; };
+		C88978279E064FCD953A0C4D /* OrbSlamPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8334B51005604169C3EAE87 /* OrbSlamPass.swift */; };
+		D35C684F17F0DCE261DF3A9F /* RecordingPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365D837633FA0861D8E2A0D9 /* RecordingPass.swift */; };
+		EE2361180CACFCDBA97A98EA /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */; };
+		F57F557DD0B2248200799A4E /* InertialAlign.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3B350E3D5463DB8A4CA5D69 /* InertialAlign.swift */; };
+		F6A5A622BBE6E422C17D276A /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD483906BF675968BAE30A /* MapView.swift */; };
+		FDB485D49041F6517160D740 /* Pipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600444BF2ACA930730DC8368 /* Pipeline.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -90,7 +124,9 @@
 
 /* Begin PBXFileReference section */
 		09A6D95A8151C51C3ECF4131 /* Pods-StrayScanner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-StrayScanner.release.xcconfig"; path = "Target Support Files/Pods-StrayScanner/Pods-StrayScanner.release.xcconfig"; sourceTree = "<group>"; };
+		15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExportView.swift; sourceTree = "<group>"; };
 		2487A67C2F9F64774A9B0722 /* GuidanceMonitor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GuidanceMonitor.swift; sourceTree = "<group>"; };
+		365D837633FA0861D8E2A0D9 /* RecordingPass.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordingPass.swift; sourceTree = "<group>"; };
 		38045D572561A7370004F23C /* SessionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRow.swift; sourceTree = "<group>"; };
 		38045D592561AC000004F23C /* SessionList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionList.swift; sourceTree = "<group>"; };
 		3807420A27BBCE83003194C1 /* PngEncoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = PngEncoder.mm; sourceTree = "<group>"; };
@@ -109,6 +145,7 @@
 		3863FE7E25FCBB0E00C1DA4F /* StrayScanner debug.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "StrayScanner debug.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DatasetEncoder.swift; sourceTree = "<group>"; };
 		38694C6D26D2C66F00546EA1 /* ConfidenceEncoder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ConfidenceEncoder.swift; sourceTree = "<group>"; };
+		5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PrerollRecorder.swift; sourceTree = "<group>"; };
 		38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VideoEncoder.swift; sourceTree = "<group>"; };
 		38694C6F26D2C66F00546EA1 /* IMUEncoder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = IMUEncoder.swift; sourceTree = "<group>"; };
 		38694C7026D2C66F00546EA1 /* CameraRenderer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CameraRenderer.swift; sourceTree = "<group>"; };
@@ -130,10 +167,24 @@
 		38FB73152572AF63007D9CB0 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
 		38FB731F2573EABB007D9CB0 /* ShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ShaderTypes.h; sourceTree = "<group>"; };
 		38FB73242573ECE2007D9CB0 /* BridgeHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = BridgeHeader.h; path = StrayScanner/BridgeHeader.h; sourceTree = "<group>"; };
+		4ADD483906BF675968BAE30A /* MapView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
+		52FC6EF0E4E4AA5332CC3C4F /* ORBvoc.bin */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = archive.macbinary; name = ORBvoc.bin; path = "../../orbslam3-ios/dist/ORBvoc.bin"; sourceTree = "<group>"; };
+		5E9B77B31481F95DC35D3E89 /* ORBSLAM3.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; name = ORBSLAM3.xcframework; path = "../../orbslam3-ios/dist/ORBSLAM3.xcframework"; sourceTree = "<group>"; };
+		600444BF2ACA930730DC8368 /* Pipeline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Pipeline.swift; sourceTree = "<group>"; };
+		6250896C35965A92C237944C /* Odometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Odometry.swift; sourceTree = "<group>"; };
 		6E300F56F4259ECD79239AD0 /* LiveTracker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveTracker.swift; sourceTree = "<group>"; };
 		709259182E0B79AB00A7B62E /* ShareUtility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareUtility.swift; sourceTree = "<group>"; };
 		70D1234A2E1800000027BEEF /* DistortionEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DistortionEncoder.swift; sourceTree = "<group>"; };
+		77C03819B6B543C6A8693F64 /* CameraControl.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CameraControl.swift; sourceTree = "<group>"; };
+		7EADC0BF6D05B4436473E3A6 /* LiveOdometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveOdometry.swift; sourceTree = "<group>"; };
+		8E5EB8EA9E8130B2F9FA7EE9 /* Maths.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Maths.swift; sourceTree = "<group>"; };
+		9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ResultExport.swift; sourceTree = "<group>"; };
+		A3595DB886E499A645681293 /* CameraDelay.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CameraDelay.swift; sourceTree = "<group>"; };
+		AA11C0DE00000000000A0001 /* ArkitReference.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArkitReference.swift; sourceTree = "<group>"; };
+		AA11C0DE00000000000B0001 /* LoopClosing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoopClosing.swift; sourceTree = "<group>"; };
 		AC52749A3B5AED09C9753120 /* Pods-StrayScanner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-StrayScanner.debug.xcconfig"; path = "Target Support Files/Pods-StrayScanner/Pods-StrayScanner.debug.xcconfig"; sourceTree = "<group>"; };
+		B3B350E3D5463DB8A4CA5D69 /* InertialAlign.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InertialAlign.swift; sourceTree = "<group>"; };
+		B8334B51005604169C3EAE87 /* OrbSlamPass.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrbSlamPass.swift; sourceTree = "<group>"; };
 		CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveGuidance.swift; sourceTree = "<group>"; };
 		DBC054EDDA47FB8A717AA671 /* Pods_StrayScanner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_StrayScanner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -144,6 +195,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				24B9204E08E8610D3CB4F2CB /* Pods_StrayScanner.framework in Frameworks */,
+				9A268E8518772424AD678920 /* ORBSLAM3.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -152,6 +204,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3863FE7425FCBB0E00C1DA4F /* Pods_StrayScanner.framework in Frameworks */,
+				4A6325916394E9CB2ED8205B /* ORBSLAM3.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -200,6 +253,7 @@
 				386E277725991163007D023B /* RecordButton.swift */,
 				38C17B22259D1C80006B3FDA /* SessionDetail.swift */,
 				387B57C125EC065600132903 /* InformationView.swift */,
+				15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -213,6 +267,7 @@
 				385999BA25616F2B00F3F681 /* Products */,
 				0905A155A958CE7B22575DF5 /* Pods */,
 				41382767AE5D9ABDCEFAD16D /* Frameworks */,
+				C04E2E516F3A8096CCB8168E /* ORBSLAM3 */,
 			);
 			sourceTree = "<group>";
 		};
@@ -245,6 +300,7 @@
 				385999C025616F2B00F3F681 /* Stray_Scanner.xcdatamodeld */,
 				385999C725616F3000F3F681 /* Preview Content */,
 				E6406A67CC35C4BB820697DE /* Guidance */,
+				4E708B845EEA7D9174659A0F /* Odometry */,
 			);
 			path = StrayScanner;
 			sourceTree = "<group>";
@@ -264,12 +320,14 @@
 				38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */,
 				38694C6D26D2C66F00546EA1 /* ConfidenceEncoder.swift */,
 				38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */,
+				5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */,
 				38694C6F26D2C66F00546EA1 /* IMUEncoder.swift */,
 				38694C7026D2C66F00546EA1 /* CameraRenderer.swift */,
 				38694C7126D2C66F00546EA1 /* OdometryEncoder.swift */,
 				38694C7226D2C66F00546EA1 /* DepthEncoder.swift */,
 				70D1234A2E1800000027BEEF /* DistortionEncoder.swift */,
 				38694C7326D2C66F00546EA1 /* AppDaemon.swift */,
+				77C03819B6B543C6A8693F64 /* CameraControl.swift */,
 			);
 			path = Helpers;
 			sourceTree = "<group>";
@@ -328,14 +386,41 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		4E708B845EEA7D9174659A0F /* Odometry */ = {
+			isa = PBXGroup;
+			children = (
+				8E5EB8EA9E8130B2F9FA7EE9 /* Maths.swift */,
+				6250896C35965A92C237944C /* Odometry.swift */,
+				B3B350E3D5463DB8A4CA5D69 /* InertialAlign.swift */,
+				600444BF2ACA930730DC8368 /* Pipeline.swift */,
+				7EADC0BF6D05B4436473E3A6 /* LiveOdometry.swift */,
+				A3595DB886E499A645681293 /* CameraDelay.swift */,
+				AA11C0DE00000000000A0001 /* ArkitReference.swift */,
+				AA11C0DE00000000000B0001 /* LoopClosing.swift */,
+				9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */,
+			);
+			path = Odometry;
+			sourceTree = "<group>";
+		};
+		C04E2E516F3A8096CCB8168E /* ORBSLAM3 */ = {
+			isa = PBXGroup;
+			children = (
+				5E9B77B31481F95DC35D3E89 /* ORBSLAM3.xcframework */,
+				52FC6EF0E4E4AA5332CC3C4F /* ORBvoc.bin */,
+			);
+			name = ORBSLAM3;
+			sourceTree = "<group>";
+		};
 		E6406A67CC35C4BB820697DE /* Guidance */ = {
 			isa = PBXGroup;
 			children = (
 				6E300F56F4259ECD79239AD0 /* LiveTracker.swift */,
 				2487A67C2F9F64774A9B0722 /* GuidanceMonitor.swift */,
 				CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */,
+				4ADD483906BF675968BAE30A /* MapView.swift */,
+				365D837633FA0861D8E2A0D9 /* RecordingPass.swift */,
+				B8334B51005604169C3EAE87 /* OrbSlamPass.swift */,
 			);
-			name = Guidance;
 			path = Guidance;
 			sourceTree = "<group>";
 		};
@@ -402,8 +487,9 @@
 		385999B125616F2A00F3F681 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
+				BuildIndependentTargetsInParallel = YES;
 				LastSwiftUpdateCheck = 1240;
-				LastUpgradeCheck = 1250;
+				LastUpgradeCheck = 2720;
 				ORGANIZATIONNAME = "Stray Robots";
 				TargetAttributes = {
 					385999B825616F2A00F3F681 = {
@@ -446,6 +532,7 @@
 				385999C925616F3000F3F681 /* Preview Assets.xcassets in Resources */,
 				380B9189259B39E300580D30 /* RecordSessionView.xib in Resources */,
 				385999C625616F3000F3F681 /* Assets.xcassets in Resources */,
+				B82AF7976E8A897F3E7A6924 /* ORBvoc.bin in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -458,6 +545,7 @@
 				3863FE7825FCBB0E00C1DA4F /* Preview Assets.xcassets in Resources */,
 				3863FE7925FCBB0E00C1DA4F /* RecordSessionView.xib in Resources */,
 				3863FE7A25FCBB0E00C1DA4F /* Assets.xcassets in Resources */,
+				0C9ABB7DF233025A978AE8E7 /* ORBvoc.bin in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -550,6 +638,21 @@
 				367CE3A258FDB594FF82B5E3 /* LiveTracker.swift in Sources */,
 				5926671474CBC63B88A01658 /* GuidanceMonitor.swift in Sources */,
 				229C5F737967FB87BD9C9148 /* LiveGuidance.swift in Sources */,
+				5F0A11E1C0DE4A0B9E000002 /* PrerollRecorder.swift in Sources */,
+				8DB2CE60AF176A0166FC3BC7 /* CameraControl.swift in Sources */,
+				F6A5A622BBE6E422C17D276A /* MapView.swift in Sources */,
+				27051AB6A3FFE99CB11AC921 /* Maths.swift in Sources */,
+				0C74EBE2C222C2A68F1C5542 /* Odometry.swift in Sources */,
+				7B5C0F0197449CADD553576F /* InertialAlign.swift in Sources */,
+				5CBEC6CAFE5193CA61B84D51 /* Pipeline.swift in Sources */,
+				43C34EFDAE2FB0FAB4A84676 /* LiveOdometry.swift in Sources */,
+				BBD51ABBCBBFF17A72DDB16B /* RecordingPass.swift in Sources */,
+				C13A43730DBCE1F76B4FFB12 /* CameraDelay.swift in Sources */,
+				AA11C0DE00000000000A0003 /* ArkitReference.swift in Sources */,
+				AA11C0DE00000000000B0003 /* LoopClosing.swift in Sources */,
+				6A682E0C89F438ACF5DA0579 /* ResultExport.swift in Sources */,
+				B235B8DC8145CD2B4743C6C5 /* ExportView.swift in Sources */,
+				C88978279E064FCD953A0C4D /* OrbSlamPass.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -585,6 +688,21 @@
 				4A30E9F960C27B8D72A18223 /* LiveTracker.swift in Sources */,
 				1CC315D90B2B0952DB0C8781 /* GuidanceMonitor.swift in Sources */,
 				6B1A85C7EEC066C73696EB67 /* LiveGuidance.swift in Sources */,
+				5F0A11E1C0DE4A0B9E000003 /* PrerollRecorder.swift in Sources */,
+				71FA6F1B40C323CF48DD6734 /* CameraControl.swift in Sources */,
+				2158ECF6464E47063DA6601E /* MapView.swift in Sources */,
+				996EEAEC5EDAE3931577260B /* Maths.swift in Sources */,
+				82B0A531E085CCAD4B9CCFE1 /* Odometry.swift in Sources */,
+				F57F557DD0B2248200799A4E /* InertialAlign.swift in Sources */,
+				FDB485D49041F6517160D740 /* Pipeline.swift in Sources */,
+				90CAEA5D9792216D00C23147 /* LiveOdometry.swift in Sources */,
+				D35C684F17F0DCE261DF3A9F /* RecordingPass.swift in Sources */,
+				63626D172CB2526547897E5D /* CameraDelay.swift in Sources */,
+				AA11C0DE00000000000A0002 /* ArkitReference.swift in Sources */,
+				AA11C0DE00000000000B0002 /* LoopClosing.swift in Sources */,
+				2903A5DEC2DFD93AFA9B224D /* ResultExport.swift in Sources */,
+				EE2361180CACFCDBA97A98EA /* ExportView.swift in Sources */,
+				A060AC9EFE19076752647603 /* OrbSlamPass.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -655,6 +773,7 @@
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -669,11 +788,12 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OBJC_BRIDGING_HEADER = StrayScanner/BridgeHeader.h;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -717,6 +837,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -725,10 +846,11 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OBJC_BRIDGING_HEADER = StrayScanner/BridgeHeader.h;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
@@ -745,7 +867,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"StrayScanner/Preview Content\"";
-				DEVELOPMENT_TEAM = 994C2WLGU3;
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = StrayScanner/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
@@ -754,7 +876,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.4;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.keke.StrayScanner;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phone2vio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = StrayScanner/BridgeHeader.h;
@@ -773,7 +895,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"StrayScanner/Preview Content\"";
-				DEVELOPMENT_TEAM = 994C2WLGU3;
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = StrayScanner/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
@@ -782,7 +904,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.4;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.keke.StrayScanner;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phone2vio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = StrayScanner/BridgeHeader.h;
@@ -799,16 +921,16 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"StrayScanner/Preview Content\"";
-				DEVELOPMENT_TEAM = 994C2WLGU3;
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = "StrayScanner/Info-debug.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 14.3;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.3;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.keke.StrayScannerDebug;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phone2vio.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = StrayScanner/BridgeHeader.h;
@@ -826,16 +948,16 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"StrayScanner/Preview Content\"";
-				DEVELOPMENT_TEAM = 994C2WLGU3;
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = "StrayScanner/Info-debug.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 14.3;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.3;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.keke.StrayScannerDebug;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phone2vio.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = StrayScanner/BridgeHeader.h;
@@ -853,7 +975,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 2QREBG9C6Y;
 				INFOPLIST_FILE = StrayScannerTests/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.3;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -877,7 +999,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 2QREBG9C6Y;
 				INFOPLIST_FILE = StrayScannerTests/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.3;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

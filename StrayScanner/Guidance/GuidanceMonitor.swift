@@ -47,6 +47,12 @@ struct GuidanceConfig {
     var stillFlow: Float = 0.7         // px per frame: below this and `stillTurn` the phone is at rest
     var stillTurn: Double = 5          // deg/s
     var startAfter: Double = 3.0       // s of motion without a first map before the start hint
+    var collectFrom: Int = 40          // mappable points from which a frame counts as located
+    var enoughAfter: Double = 12       // s of located frames the odometry wants before it fixes the scale
+    // Mean image value (0-255) below which it is too dark. In the phone's recordings of
+    // 30 Nov 2026 tracking held at 90 and above, was patchy at 30-40 and gone below 20.
+    var darkBelow: Float = 28
+    var darkAfter: Double = 0.7        // s it must stay dark before the message shows
 }
 
 final class GuidanceMonitor {
@@ -60,6 +66,14 @@ final class GuidanceMonitor {
     private var shown = GuidanceState()
     private var shownUntil: Double = 0
     private var turns: [(t: Double, rate: Double)] = []
+    private var darkSince: Double?
+    /// Seconds so far in which the odometry could place the frames, of those it still
+    /// keeps (`forget`). Its scale is reliable from `config.enoughAfter` on; a shorter
+    /// recording still gives a result, with a scale that tends to be a few percent off
+    /// (docs/OWN_VIO.md, stage 3f).
+    private(set) var collected: Double = 0
+    private var stretches: [(t: Double, dt: Double)] = []   // what `collected` is made of
+    private var oldest = 0                                  // stretches before this one are forgotten
 
     init(config: GuidanceConfig = GuidanceConfig()) {
         self.config = config
@@ -67,6 +81,9 @@ final class GuidanceMonitor {
 
     func reset() {
         lastTime = nil
+        collected = 0
+        stretches.removeAll()
+        oldest = 0
         hadMap = false
         movingTime = 0
         lowSince = nil
@@ -75,6 +92,7 @@ final class GuidanceMonitor {
         shown = GuidanceState()
         shownUntil = 0
         turns.removeAll()
+        darkSince = nil
     }
 
     func update(_ s: LiveTrackerStats) -> GuidanceState {
@@ -87,6 +105,10 @@ final class GuidanceMonitor {
         turns.removeAll { $0.t < t - cfg.turnWindow }
         let turn = turns.map { $0.rate }.reduce(0, +) / Double(max(turns.count, 1))
         let moving = s.flow >= cfg.stillFlow || rate >= cfg.stillTurn
+        if s.mappable >= cfg.collectFrom && dt > 0 {
+            collected += dt
+            stretches.append((t, dt))
+        }
 
         var now = GuidanceState()
         if !hadMap {
@@ -112,6 +134,15 @@ final class GuidanceMonitor {
                 now = cause(s, turn, level: .warning)
             }
         }
+        // Too dark: said whatever the number of points is. In the dark the points that are
+        // left are noise, and the camera's long exposure blurs every motion.
+        if s.brightness > 0 && s.brightness < cfg.darkBelow { if darkSince == nil { darkSince = t } } else { darkSince = nil }
+        if let since = darkSince, t - since >= cfg.darkAfter {
+            let isLost = now.level == .error
+            now = GuidanceState(level: isLost ? .error : .warning, code: isLost ? "lost_dark" : "warn_dark",
+                                message: isLost ? "Tracking lost: too dark. Go where there is more light."
+                                                : "Too dark here. Go where there is more light, or switch a light on.")
+        }
         // A message stays for a moment so that it can be read, and a warning never replaces
         // an error that is still being shown.
         if now.level != .ok && now.level.rawValue >= shown.level.rawValue {
@@ -122,6 +153,20 @@ final class GuidanceMonitor {
             shownUntil = now.level == .ok ? 0 : t + cfg.holdFor
         }
         return shown
+    }
+
+    /// Frames before `time` no longer count: the odometry gave them up before the recording
+    /// (LiveOdometry.keptSince), and its final fit will not have them.
+    func forget(before time: Double) {
+        while oldest < stretches.count && stretches[oldest].t < time {
+            collected -= stretches[oldest].dt
+            oldest += 1
+        }
+        if oldest > 1000 {
+            stretches.removeFirst(oldest)
+            oldest = 0
+        }
+        collected = max(collected, 0)
     }
 
     /// Why are there too few mappable points?

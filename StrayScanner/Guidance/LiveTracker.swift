@@ -38,6 +38,17 @@ struct LiveTrackerConfig {
     var verify: Bool = true             // new corners must be followable into the previous image
     var levels: Int = 1                 // image pyramid levels
     var minTexture: Float = 0.002       // smaller eigenvalue of the window gradients, per pixel
+    // Points stuck to the image. In a dark picture the sensor's own pattern is as strong as
+    // the scene, and points are found on it: they stay where they are in the image while
+    // the camera turns, and tell the odometry that it does not move (74f9907916, 36-48 s:
+    // up to 65 % of the points, the path at 20-40 % of its length). A point is given up if
+    // the gyro has moved the image by `stuckAfter` px (at 240 rows) since it was last
+    // checked and the point has moved less than `stuckShare` of that. Only in pictures
+    // darker than `stuckBelow` (mean, 0-255): in a bright one a point that stays in place
+    // while the camera turns is one the camera circles, as in an object scan. 0: off.
+    var stuckBelow: Float = 0
+    var stuckAfter: Float = 2.0
+    var stuckShare: Float = 0.25
 }
 
 struct LiveTrackerStats {
@@ -50,6 +61,7 @@ struct LiveTrackerStats {
     var turnRate: Double = 0      // rad/s, mean since the previous frame
     var flow: Float = 0           // median image motion, px at working resolution
     var brightness: Float = 0     // mean, 0-255
+    var stuck: Int = 0            // points given up in this frame because they stayed in place while the camera turned
 }
 
 /// Gray image as floats, row by row.
@@ -65,7 +77,9 @@ struct GrayImage {
     }
 
     /// Average over `factor` x `factor` blocks of an 8 bit image (the luma plane of a frame).
-    init(luma: UnsafePointer<UInt8>, width: Int, height: Int, bytesPerRow: Int, factor: Int) {
+    /// With `linear`, the averages are turned from the camera's encoding (gamma 2.2) into
+    /// values proportional to the light.
+    init(luma: UnsafePointer<UInt8>, width: Int, height: Int, bytesPerRow: Int, factor: Int, linear: Bool = false) {
         let w = width / factor, h = height / factor
         self.width = w
         self.height = h
@@ -92,6 +106,9 @@ struct GrayImage {
                     }
                     o[y * w + x] = Float(sum) * norm
                 }
+            }
+            if linear {
+                for i in 0..<(w * h) { o[i] = 255 * powf(o[i] / 255, 2.2) }
             }
         }
         self.data = out
@@ -157,12 +174,16 @@ struct GrayImage {
 
 final class LiveTracker {
     private struct Point {
+        let id: Int                 // the same for as long as the point is followed
         var x: Float
         var y: Float
         var born: Double
         var residual: SIMD2<Float>  // image motion the gyro did not explain, px per second
         var firstRay: SIMD3<Float>  // direction at the first sighting, in the frame `attitude` refers to
         var mappable: Bool
+        var checkedAt = SIMD2<Float>(0, 0)   // where the point was when it was last checked for being stuck
+        var turned = SIMD2<Float>(0, 0)      // image motion by the gyro since then
+        var checking = false
     }
 
     private struct Level {
@@ -172,6 +193,7 @@ final class LiveTracker {
 
     private(set) var config: LiveTrackerConfig
     private var points: [Point] = []
+    private var nextID = 0
     private var previous: [Level] = []
     private var previousTime: Double = 0
     private var hasPrevious = false
@@ -186,6 +208,10 @@ final class LiveTracker {
     init(config: LiveTrackerConfig = LiveTrackerConfig()) {
         self.config = config
     }
+
+    /// The points of the last processed frame, at working resolution: what an odometry
+    /// takes as input (the same point keeps its id from frame to frame).
+    var tracks: [(id: Int, x: Float, y: Float)] { points.map { ($0.id, $0.x, $0.y) } }
 
     func reset() {
         points.removeAll()
@@ -293,6 +319,18 @@ final class LiveTracker {
                 n.x = q.x
                 n.y = q.y
                 n.residual = (q - pred) / Float(dt)
+                if cfg.stuckBelow > 0 {
+                    if !n.checking { n.checking = true; n.checkedAt = SIMD2<Float>(p.x, p.y); n.turned = SIMD2<Float>(0, 0) }
+                    n.turned += pred - SIMD2<Float>(p.x, p.y)
+                    let should = simd_length(n.turned)
+                    if should >= cfg.stuckAfter * Float(image.height) / 240 {
+                        if stats.brightness < cfg.stuckBelow && simd_distance(q, n.checkedAt) < cfg.stuckShare * should {
+                            stats.stuck += 1
+                            continue
+                        }
+                        n.checkedAt = q; n.turned = SIMD2<Float>(0, 0)
+                    }
+                }
                 if !n.mappable {
                     // A point can be placed in 3D once it has been seen from two places:
                     // its direction, with the rotation taken out, must have changed.
@@ -335,7 +373,8 @@ final class LiveTracker {
                           simd_distance(back, c) < cfg.forwardBackward else { continue }
                 }
                 let ray = attitude * simd_normalize(SIMD3<Float>((c.x - cx) / fx, (c.y - cy) / fy, 1))
-                points.append(Point(x: c.x, y: c.y, born: timestamp, residual: base, firstRay: ray, mappable: false))
+                nextID += 1
+                points.append(Point(id: nextID, x: c.x, y: c.y, born: timestamp, residual: base, firstRay: ray, mappable: false))
                 stats.added += 1
             }
         }

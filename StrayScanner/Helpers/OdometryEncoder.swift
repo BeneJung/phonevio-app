@@ -14,7 +14,6 @@ import AVFoundation
 class OdometryEncoder {
     let path: URL
     let q_AC = simd_quatf(ix: 1.0, iy: 0.0, iz: 0.0, r: 0.0)
-    var transforms: [simd_float4x4] = []
     let fileHandle: FileHandle
     
     init(url: URL) {
@@ -32,7 +31,6 @@ class OdometryEncoder {
 
     func add(frame: ARFrame, currentFrame: Int) {
         let transform = frame.camera.transform
-        transforms.append(transform)
         let xyz: vector_float3 = getTranslation(T: transform)
         let q_WA = simd_quatf(transform)
         let q: vector_float4 = (q_WA * q_AC).vector

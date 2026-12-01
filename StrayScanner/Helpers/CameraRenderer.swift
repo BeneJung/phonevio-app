@@ -17,6 +17,13 @@ let vertexData: [Float] = [
      1.0,  1.0, 0.0, 0.0
 ]
 
+/// How strongly the depth is laid over the camera image: 0 camera only, 1 depth only.
+let DepthOverlayUserDefaultsKey: String = "DepthOverlayStrength"
+var depthOverlayStrength: Float {
+    UserDefaults.standard.object(forKey: DepthOverlayUserDefaultsKey) == nil ? 0.45
+        : min(max(UserDefaults.standard.float(forKey: DepthOverlayUserDefaultsKey), 0), 1)
+}
+
 enum RenderMode {
     case depth
     case rgb
@@ -46,6 +53,8 @@ class CameraRenderer {
     func render(frame: ARFrame) {
         switch (renderMode) {
             case .depth:
+                // The camera image with the depth over it as colour.
+                updateRGBTexture(frame: frame)
                 updateDepthTexture(frame: frame)
                 renderDepth()
             case .rgb:
@@ -95,7 +104,16 @@ class CameraRenderer {
         renderEncoder.setRenderPipelineState(depthPipelineState)
         renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
         renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 1)
-        renderEncoder.setFragmentTexture(depthTexture, index: 0)
+        guard rgbTextureY != nil, rgbTextureCbCr != nil, depthTexture != nil else {
+            renderEncoder.endEncoding()
+            commandBuffer.commit()
+            return
+        }
+        renderEncoder.setFragmentTexture(rgbTextureY, index: 0)
+        renderEncoder.setFragmentTexture(rgbTextureCbCr, index: 1)
+        renderEncoder.setFragmentTexture(depthTexture, index: 2)
+        var strength = depthOverlayStrength
+        renderEncoder.setFragmentBytes(&strength, length: MemoryLayout<Float>.size, index: 0)
         renderEncoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         renderEncoder.popDebugGroup()
         renderEncoder.endEncoding()
@@ -147,7 +165,7 @@ class CameraRenderer {
         let depthPipeline = MTLRenderPipelineDescriptor()
         depthPipeline.label = "DepthView"
         depthPipeline.vertexFunction = vertexFunction
-        depthPipeline.fragmentFunction = defaultLibrary.makeFunction(name: "depthFragment")
+        depthPipeline.fragmentFunction = defaultLibrary.makeFunction(name: "depthOverlayFragment")
         depthPipeline.vertexDescriptor = imagePlaneVertexDescriptor
         depthPipeline.colorAttachments[0].pixelFormat = depthLayer.pixelFormat
         depthPipeline.rasterSampleCount = 1
