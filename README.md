@@ -1,5 +1,5 @@
 
-# phone2vio app (a fork of Stray Scanner)
+# phone2vio app (built on Stray Scanner)
 
 This fork records on any iPhone, with or without LiDAR, and computes the camera's path and
 a map on the phone: our own visual-inertial odometry while recording and afterwards, and
@@ -9,8 +9,8 @@ phone". In short:
 
 ```bash
 mkdir phone2vio-app && cd phone2vio-app
-git clone <orbslam3-ios-repo-url> orbslam3-ios
-git clone <app-repo-url> app/scanner
+git clone https://github.com/BeneJung/orbslam3-ios.git orbslam3-ios
+git clone https://github.com/BeneJung/phone2vio-ios.git app/scanner
 orbslam3-ios/scripts/build_all.sh
 open app/scanner/StrayScanner.xcworkspace   # choose your team and bundle identifier, then Run
 ```
