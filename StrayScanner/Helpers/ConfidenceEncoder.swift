@@ -19,9 +19,13 @@ class ConfidenceEncoder {
     private var previousFrame: Int = -1
     public var status: Status = Status.allGood
 
-    init(outDirectory: URL) {
+    /// `create`: make the folder at once, as a recording made with ARKit always has it (empty
+    /// without depth). False for the camera alone (5 Dec 2026), which has no confidence pictures:
+    /// its recordings have no confidence folder.
+    init(outDirectory: URL, create: Bool = true) {
         self.baseDirectory = outDirectory
         self.ciContext = CIContext()
+        if !create { return }
         do {
             try FileManager.default.createDirectory(at: outDirectory.absoluteURL, withIntermediateDirectories: true, attributes: nil)
         } catch let error {

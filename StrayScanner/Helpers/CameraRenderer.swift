@@ -8,7 +8,8 @@
 
 import Foundation
 import Metal
-import ARKit
+import UIKit
+import CoreVideo
 
 let vertexData: [Float] = [
     -1.0, -1.0, 1.0, 1.0,
@@ -44,13 +45,27 @@ class CameraRenderer {
     
     public var renderMode: RenderMode = RenderMode.depth 
 
+    /// How the screen is turned and the size of the view the picture fills; the picture is
+    /// turned to match (the source's display transform: ARKit's own, or the same worked out from
+    /// the picture's size for the camera alone, FrameDisplay). Before 4 Dec 2026 the screen was
+    /// always portrait and the turn was fixed in `vertexData`, which is what this gives in portrait.
+    private var orientation: UIInterfaceOrientation = .portrait
+    private var viewport: CGSize = .zero
+    private var vertices: [Float] = vertexData
+
+    func show(orientation: UIInterfaceOrientation, viewport: CGSize) {
+        self.orientation = orientation
+        self.viewport = viewport
+    }
+
     init(rgbLayer: CAMetalLayer, depthLayer: CAMetalLayer) {
         self.rgbLayer = rgbLayer
         self.depthLayer = depthLayer
         initMetal()
     }
 
-    func render(frame: ARFrame) {
+    func render(frame: CameraFrame, source: FrameSource) {
+        updateVertices(source: source)
         switch (renderMode) {
             case .depth:
                 // The camera image with the depth over it as colour.
@@ -76,7 +91,7 @@ class CameraRenderer {
         renderEncoder.setCullMode(.none)
         renderEncoder.label = "CustomCameraViewEncoder"
         renderEncoder.setRenderPipelineState(rgbPipelineState)
-        renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
+        renderEncoder.setVertexBytes(vertices, length: vertices.count * MemoryLayout<Float>.size, index: 0)
         renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 1)
         renderEncoder.setFragmentTexture(rgbTextureY, index: 0)
         renderEncoder.setFragmentTexture(rgbTextureCbCr, index: 1)
@@ -102,7 +117,7 @@ class CameraRenderer {
         renderEncoder.setCullMode(.none)
         renderEncoder.label = "DepthEncoder"
         renderEncoder.setRenderPipelineState(depthPipelineState)
-        renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
+        renderEncoder.setVertexBytes(vertices, length: vertices.count * MemoryLayout<Float>.size, index: 0)
         renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 1)
         guard rgbTextureY != nil, rgbTextureCbCr != nil, depthTexture != nil else {
             renderEncoder.endEncoding()
@@ -176,14 +191,31 @@ class CameraRenderer {
         commandQueue = device.makeCommandQueue()
     }
 
-    private func updateRGBTexture(frame: ARFrame) {
-        let colorImage = frame.capturedImage
+    /// Texture coordinates for the four corners of the view: where each corner of the screen
+    /// (0,0 top left to 1,1 bottom right) lies in the camera picture. The view has the picture's
+    /// shape as shown, so nothing is cut off. Passed with each draw (setVertexBytes), so a frame
+    /// still on the GPU never reads coordinates that are being changed.
+    private func updateVertices(source: FrameSource) {
+        guard viewport.width > 0, viewport.height > 0 else { return }
+        let turned = FrameDisplayOrientation(rawValue: orientation.rawValue) ?? .portrait
+        let toCamera = source.displayTransform(for: turned, viewportSize: viewport).inverted()
+        // Corners in the order of vertexData: bottom left, bottom right, top left, top right.
+        let corners = [CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0)]
+        for (i, corner) in corners.enumerated() {
+            let p = corner.applying(toCamera)
+            vertices[4 * i + 2] = Float(p.x)
+            vertices[4 * i + 3] = Float(p.y)
+        }
+    }
+
+    private func updateRGBTexture(frame: CameraFrame) {
+        let colorImage = frame.image
         rgbTextureY = createTexture(fromPixelBuffer: colorImage, pixelFormat: .r8Unorm, planeIndex: 0)!
         rgbTextureCbCr = createTexture(fromPixelBuffer: colorImage, pixelFormat: .rg8Unorm, planeIndex: 1)!
     }
 
-    private func updateDepthTexture(frame: ARFrame) {
-        guard let sceneDepth = frame.sceneDepth else { return }
+    private func updateDepthTexture(frame: CameraFrame) {
+        guard let sceneDepth = frame.depth else { return }
         let depthImage = sceneDepth.depthMap
         depthTexture = createTexture(fromPixelBuffer: depthImage, pixelFormat: .r32Float, planeIndex: 0)
     }

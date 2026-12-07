@@ -7,8 +7,6 @@
 //
 
 import Foundation
-import ARKit
-import AVFoundation
 
 class DistortionEncoder {
     private let distortionDirectory: URL
@@ -18,9 +16,11 @@ class DistortionEncoder {
         self.distortionDirectory = datasetDirectory.appendingPathComponent("distortion", isDirectory: true)
     }
 
-    func add(frame: ARFrame, currentFrame: Int) {
-        guard let calibration = frame.capturedDepthData?.cameraCalibrationData,
-              let lookupTable = calibration.lensDistortionLookupTable else { return }
+    /// The calibration's lookup table comes with the frame (FrameSource.swift, 5 Dec 2026): from
+    /// ARKit's capturedDepthData (none on the rear camera), or from the depth's calibration of the
+    /// camera alone. A frame without one writes nothing, as before.
+    func add(frame: CameraFrame, currentFrame: Int) {
+        guard let lookupTable = frame.lensDistortionLookupTable else { return }
 
         if !isInitialized {
             isInitialized = true

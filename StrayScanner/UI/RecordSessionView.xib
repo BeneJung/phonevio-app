@@ -9,7 +9,7 @@
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <objects>
-        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="RecordSessionViewController" customModule="StrayScanner" customModuleProvider="target">
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="RecordSessionViewController" customModule="PhoneVIO" customModuleProvider="target">
             <connections>
                 <outlet property="depthView" destination="hCd-f8-w77" id="DPh-hN-bvs"/>
                 <outlet property="fpsButton" destination="Fgc-yD-8VQ" id="Fat-e7-tV3"/>
@@ -24,21 +24,21 @@
             <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
             <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
             <subviews>
-                <view contentMode="top" translatesAutoresizingMaskIntoConstraints="NO" id="hCd-f8-w77" userLabel="DepthView" customClass="MetalView" customModule="StrayScanner" customModuleProvider="target">
+                <view contentMode="top" translatesAutoresizingMaskIntoConstraints="NO" id="hCd-f8-w77" userLabel="DepthView" customClass="MetalView" customModule="PhoneVIO" customModuleProvider="target">
                     <rect key="frame" x="-25.666666666666657" y="44" width="441.33333333333326" height="588"/>
                     <color key="backgroundColor" name="MediumGrey"/>
                     <constraints>
                         <constraint firstAttribute="width" secondItem="hCd-f8-w77" secondAttribute="height" multiplier="1440:1920" id="ki7-KE-kpm"/>
                     </constraints>
                 </view>
-                <view hidden="YES" tag="1" contentMode="top" translatesAutoresizingMaskIntoConstraints="NO" id="qwG-2k-qYO" userLabel="RGBView" customClass="MetalView" customModule="StrayScanner" customModuleProvider="target">
+                <view hidden="YES" tag="1" contentMode="top" translatesAutoresizingMaskIntoConstraints="NO" id="qwG-2k-qYO" userLabel="RGBView" customClass="MetalView" customModule="PhoneVIO" customModuleProvider="target">
                     <rect key="frame" x="-25.666666666666657" y="44" width="441.33333333333326" height="588"/>
                     <color key="backgroundColor" name="MediumGrey"/>
                     <constraints>
                         <constraint firstAttribute="width" secondItem="qwG-2k-qYO" secondAttribute="height" multiplier="1440:1920" id="SmV-5Z-Xkh"/>
                     </constraints>
                 </view>
-                <view tag="2" contentMode="scaleToFill" insetsLayoutMarginsFromSafeArea="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Iec-uU-r0Y" customClass="RecordButton" customModule="StrayScanner" customModuleProvider="target">
+                <view tag="2" contentMode="scaleToFill" insetsLayoutMarginsFromSafeArea="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Iec-uU-r0Y" customClass="RecordButton" customModule="PhoneVIO" customModuleProvider="target">
                     <rect key="frame" x="150" y="680" width="90" height="90"/>
                     <color key="backgroundColor" systemColor="systemBackgroundColor"/>
                     <constraints>

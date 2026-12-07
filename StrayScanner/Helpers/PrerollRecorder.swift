@@ -1,6 +1,6 @@
 //
 //  PrerollRecorder.swift
-//  phonevio
+//  PhoneVIO
 //
 //  What the camera and the IMU deliver before the recording starts, kept so that the pass
 //  over a finished recording can start where the live odometry started: the live one runs
@@ -17,9 +17,11 @@
 //
 //  Frames come in on the main thread, IMU samples on the motion queue.
 //
+//  The pieces are made like the recording of the source they come from (5 Dec 2026): with the
+//  camera alone each piece has its capture.json and no pose columns, as the recording has.
+//
 
 import Foundation
-import ARKit
 import CoreMotion
 
 final class PrerollRecorder {
@@ -45,7 +47,9 @@ final class PrerollRecorder {
     private let staging: URL
     private var pieces: [Piece] = []      // main thread; the last one is being written while `active`
     private var active = false            // main thread
-    private var configuration: ARWorldTrackingConfiguration?
+    private var format: FrameSourceFormat?
+    private var kind: CaptureSourceKind = .arkit
+    private var captureInfo: (() -> [String: Any]?)?
     private var fpsDivider = 2
     private var count = 0
     private let imuLock = NSLock()
@@ -58,26 +62,28 @@ final class PrerollRecorder {
     }
 
     /// Starts keeping frames. At most 30 frames a second are kept: the full pass takes no more.
-    func start(configuration: ARWorldTrackingConfiguration, fpsDivider: Int) {
+    func start(format: FrameSourceFormat, kind: CaptureSourceKind, captureInfo: (() -> [String: Any]?)?, fpsDivider: Int) {
         discard()
         try? FileManager.default.removeItem(at: staging)   // left over from a screen that ended abruptly
-        self.configuration = configuration
+        self.format = format
+        self.kind = kind
+        self.captureInfo = captureInfo
         self.fpsDivider = max(fpsDivider, 2)
-        let rows = Int(configuration.videoFormat.imageResolution.height)
+        let rows = format.height
         videoRows = rows / max(1, rows / workingRows)
         active = true
     }
 
     /// Every camera frame before the recording; `neededSince` from the live odometry.
-    func add(frame: ARFrame, neededSince: Double?) {
-        guard active, let configuration = configuration else { return }
+    func add(frame: CameraFrame, neededSince: Double?) {
+        guard active, let format = format else { return }
         let t = frame.timestamp
         if pieces.isEmpty || t - pieces[pieces.count - 1].first >= pieceSeconds {
             closeCurrent()
             let directory = staging.appendingPathComponent(String(format: "%06d", count), isDirectory: true)
             count += 1
             let piece = Piece(directory: directory,
-                              encoder: DatasetEncoder(arConfiguration: configuration, fpsDivider: fpsDivider,
+                              encoder: DatasetEncoder(format: format, kind: kind, captureInfo: captureInfo, fpsDivider: fpsDivider,
                                                       directory: directory, depth: false, videoRows: videoRows),
                               first: t, last: t)
             piece.written.enter()
