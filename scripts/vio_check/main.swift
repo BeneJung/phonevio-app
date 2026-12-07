@@ -3,7 +3,7 @@
 //  tracks from a file, and writes the trajectory in the form the offline tools read. With
 //  it the Swift odometry is compared against the Python one on the same tracks.
 //
-//  build:  ./build.sh [<out binary>]   (Our VIO's sources, StrayScanner/OurVIO, with the app's readers of a
+//  build:  ./build.sh [<out binary>]   (Our VIO's sources, PhoneVIO/OurVIO, with the app's readers of a
 //          recording; ../our_vio_build.sh)
 //  usage:  vio_check <euroc folder> <tracks.csv> <out.txt> [seed=0] [inertial=1] [minS=12] [lens=0]
 //  tracks: frame,id,x,y  (scripts/track_dump, or the Python front end written out)

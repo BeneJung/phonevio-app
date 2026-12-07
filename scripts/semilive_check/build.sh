@@ -1,9 +1,9 @@
 #!/bin/bash
-# build.sh <app sources (StrayScanner/StrayScanner)> <main.swift> <out> [<OrbSlamSwift module folder>]: the app's own
+# build.sh <app sources (PhoneVIO/PhoneVIO)> <main.swift> <out> [<OrbSlamSwift module folder>]: the app's own
 # files for the computations (MapView, the readers of a recording, OrbSlamPass, VideoEncoder) with stubs, for Mac
-# Catalyst, as scripts/profiling and the earlier checks build them. Our VIO: its sources in StrayScanner/OurVIO,
+# Catalyst, as scripts/profiling and the earlier checks build them. Our VIO: its sources in PhoneVIO/OurVIO,
 # compiled in as in the app.
-# ORB-SLAM3: its Swift port (StrayScanner/OrbSlamSwift), compiled in as in the app since 5 Dec 2026 (until then the
+# ORB-SLAM3: its Swift port (PhoneVIO/OrbSlamSwift), compiled in as in the app since 5 Dec 2026 (until then the
 # C++ framework's Mac slice, retag_ar.py; and with a fourth argument the port as a module, port_engine.swift), and
 # the vocabulary linked beside <out> (where a Mac binary's Bundle.main finds it). A fourth argument is ignored.
 set -euo pipefail

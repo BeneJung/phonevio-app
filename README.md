@@ -9,9 +9,9 @@ It records video, camera intrinsics and motion sensor data on any iPhone, with o
 LiDAR, and computes the camera's path and a map of the scene on the phone, while recording and
 at full quality afterwards, with two methods:
 
-- **Our VIO**, our own visual-inertial odometry (`StrayScanner/OurVIO`);
+- **Our VIO**, our own visual-inertial odometry (`PhoneVIO/OurVIO`);
 - **ORB-SLAM3**, our plain 1:1 Swift port of upstream ORB-SLAM3 (commit 4452a3c), the method we
-  compare with (`StrayScanner/OrbSlamSwift`, see its README.md).
+  compare with (`PhoneVIO/OrbSlamSwift`, see its README.md).
 
 Recordings, results and the export formats are read by the Python tools of
 [phonevio](https://github.com/BeneJung/phonevio) (section "The app: everything on the phone").
@@ -21,21 +21,21 @@ Recordings, results and the export formats are read by the Python tools of
 ```bash
 git clone https://github.com/BeneJung/phonevio-ios.git PhoneVIO && cd PhoneVIO
 scripts/make_vocabulary/build.sh   # vocabulary/ORBvoc.bin (49 MB, not in git), once
-open StrayScanner.xcodeproj        # scheme PhoneVIO; choose your team and bundle identifier, then Run
+open PhoneVIO.xcodeproj        # scheme PhoneVIO; choose your team and bundle identifier, then Run
 ```
 
-The app is pure Swift (no CocoaPods, no C++). `StrayScanner.xcworkspace` only wraps the project.
+The app is pure Swift (no CocoaPods, no C++).
 
 ## What this fork adds
 
-- `StrayScanner/OurVIO`: Our VIO, our own odometry and live tracker, without UIKit. It is a
+- `PhoneVIO/OurVIO`: Our VIO, our own odometry and live tracker, without UIKit. It is a
   plain copy of its Swift sources, made by `scripts/import_our_vio.sh <folder with the sources>`:
   edit the sources, not the copy.
-- `StrayScanner/OrbSlamSwift`: the Swift port of ORB-SLAM3 (GPLv3).
-- `StrayScanner/Guidance`: hints while recording, the map view, the passes over a stored
+- `PhoneVIO/OrbSlamSwift`: the Swift port of ORB-SLAM3 (GPLv3).
+- `PhoneVIO/Guidance`: hints while recording, the map view, the passes over a stored
   recording.
-- `StrayScanner/Odometry`: the recording's files for the odometry, the export
-  (`StrayScanner/Views/ExportView.swift`).
+- `PhoneVIO/Odometry`: the recording's files for the odometry, the export
+  (`PhoneVIO/Views/ExportView.swift`).
 - `scripts/`: command line checks that compile the same Swift files on the Mac (the checks of
   the ORB-SLAM3 port against the C++ ORB-SLAM3 are in `scripts/oss_check`, see
   `scripts/oss_check/PORTLIB.md`).
@@ -61,7 +61,7 @@ Documentation can be found under the [docs](docs/) directory. The document [docs
 ## Related projects
 
 - [StrayVisualizer](https://github.com/kekeblom/StrayVisualizer): a project to visualize the raw data collected by the app
-- [MATLAB Scripts](https://github.com/PyojinKim/StrayScannerVisualizer): a set of tools to work with the data format in Matlab
+- [MATLAB Scripts](https://github.com/PyojinKim/PhoneVIOVisualizer): a set of tools to work with the data format in Matlab
 - [Autolabel](https://github.com/ethz-asl/autolabel): an interactive volumetric labeling tool
 
 ## Contributing

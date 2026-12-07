@@ -1,8 +1,8 @@
 //
-//  whole_fit: the whole-recording fit (StrayScanner/OurVIO/WholeFit.swift) on the Mac, from
+//  whole_fit: the whole-recording fit (PhoneVIO/OurVIO/WholeFit.swift) on the Mac, from
 //  the dumps of final_check, to compare it with the Python prototype and with ARKit.
 //
-//  Build: ./build.sh [<out binary>]   (Our VIO's sources, StrayScanner/OurVIO, with the app's readers of a
+//  Build: ./build.sh [<out binary>]   (Our VIO's sources, PhoneVIO/OurVIO, with the app's readers of a
 //         recording; ../our_vio_build.sh)
 //  Run:   whole_fit <tracks> <odometry dump> <start trajectory.txt> <out.txt> [name=value ...]
 //         <tracks>: final_check tracks=; <odometry dump>: final_check dumpOdometry= (.frames, .imu)

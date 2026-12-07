@@ -10,7 +10,7 @@
 //  sanitizer, so that a data race shows up even when the results happen to agree. Needs no OpenCV.
 //  Exit code 0 only if everything is identical (and TSan found nothing; it aborts otherwise).
 //
-//  build:  swiftc -O -sanitize=thread StrayScanner/OrbSlamSwift/OrbCV.swift \
+//  build:  swiftc -O -sanitize=thread PhoneVIO/OrbSlamSwift/OrbCV.swift \
 //              scripts/orbcv_check/thread_check.swift -o <output file>        (from the app folder)
 //  usage:  <output file>
 //

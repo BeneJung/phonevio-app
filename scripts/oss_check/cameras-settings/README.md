@@ -30,7 +30,7 @@ models. The other three tools test the parts one by one:
 cd "$(git rev-parse --show-toplevel)/scripts/oss_check/cameras-settings"   # from inside the repository (app/PhoneVIO)
 
 # build and run (OrbSlamSwift folder or a sandbox copy of it, output folder, EuRoC frames, cross-model cases)
-./build.sh ../../../StrayScanner/OrbSlamSwift <out> run 100 50000
+./build.sh ../../../PhoneVIO/OrbSlamSwift <out> run 100 50000
 ```
 
 Exit 0 only if everything is identical (`ALL IDENTICAL`). Building takes about a minute, the run
@@ -86,7 +86,7 @@ C++ members that are uninitialised for a sensor (calibration2_ / originalCalib2_
 Rectified, b_ / bf_ for mono, the IMU values for non-inertial sensors, insertKFsWhenLost_) are not
 written by the oracle; the port has nil / 0 / identity there.
 
-## Result (4 Dec 2026, sandbox copy of StrayScanner/OrbSlamSwift)
+## Result (4 Dec 2026, sandbox copy of PhoneVIO/OrbSlamSwift)
 
 ```
 Settings (class): 137 cases, 102 identical to the C++ (20 with rectification maps), 35 stop in the C++, the class and settingsStereoLoad; class == settingsStereoLoad in 102

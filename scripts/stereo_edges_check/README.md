@@ -1,11 +1,11 @@
 # stereo_edges_check
 
-Moved 4 Dec 2026: the checked file(s) now live in `StrayScanner/OrbSlamSwift` (wired in by the
+Moved 4 Dec 2026: the checked file(s) now live in `PhoneVIO/OrbSlamSwift` (wired in by the
 extensions' design, PORTING.md part "Extensions"). build.sh adds a file only if the OrbSlamSwift
 folder given does not have it already, so the commands below work with the app's folder or a
 snapshot; the staging / file argument is kept for older snapshots and is otherwise ignored.
 
-Check of the stereo parts of `StrayScanner/OrbSlamSwift/{G2oTypes,OptimizableTypes,G2oStandardTypes}.swift` (G2oStereoTypes.swift was merged into them on 4 Dec 2026) (OrbSlamSwift/README.md E1, E2, E5 for
+Check of the stereo parts of `PhoneVIO/OrbSlamSwift/{G2oTypes,OptimizableTypes,G2oStandardTypes}.swift` (G2oStereoTypes.swift was merged into them on 4 Dec 2026) (OrbSlamSwift/README.md E1, E2, E5 for
 two-camera rigs): every optimiser error term of ORB-SLAM3's stereo, RGB-D and two-camera paths,
 against the original C++ (C++ ORB-SLAM3 static library `~/.orbslam3-upstream/build/macos/liborbslam3.a` with
 its bundled g2o).
@@ -15,7 +15,7 @@ its bundled g2o).
 From the repository root (`app/PhoneVIO`):
 
 ```
-scripts/stereo_edges_check/build.sh StrayScanner/OrbSlamSwift StrayScanner/OrbSlamSwift <outdir> run [n_edges [n_ba]]
+scripts/stereo_edges_check/build.sh PhoneVIO/OrbSlamSwift PhoneVIO/OrbSlamSwift <outdir> run [n_edges [n_ba]]
 ```
 
 - `n_edges`: random cases per edge type (default 3000); `n_ba`: problems per kind (default 50).

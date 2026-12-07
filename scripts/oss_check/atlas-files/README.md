@@ -1,6 +1,6 @@
 # atlas-files
 
-Checks `StrayScanner/OrbSlamSwift/AtlasFile.swift` and `SystemAtlas.swift` (OrbSlamSwift/README.md E6 / E8): the
+Checks `PhoneVIO/OrbSlamSwift/AtlasFile.swift` and `SystemAtlas.swift` (OrbSlamSwift/README.md E6 / E8): the
 atlas file format, MD5 (System::CalculateCheckSum), `System.SaveAtlas` / `LoadAtlas` (also through
 `System.LoadAtlasFromFile` in the settings, the C++ path), exact continuation after a load, and a second
 session in the loaded atlas against the original C++.

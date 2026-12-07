@@ -34,7 +34,7 @@
 #     (build line in its header) measures that order: G2oOptimizer.swift's left-to-right sums without FMA differ
 #     from Eigen in about 20 % of the coefficients; where that rounding reaches a float output the test fails here.
 #   example (from the repository root, app/PhoneVIO):
-#     scripts/oss_check/optimizer/build.sh StrayScanner/OrbSlamSwift /tmp/opt run stereo_tum_vi
+#     scripts/oss_check/optimizer/build.sh PhoneVIO/OrbSlamSwift /tmp/opt run stereo_tum_vi
 #   opt_check <out>/<mode> [-v] [test ...] re-checks single tests (-v lists every compared category).
 #
 # Data: ~/.orbslam3-upstream/datasets (EuRoC, TUM-VI, TUM RGB-D), the upstream settings / timestamp / IMU /

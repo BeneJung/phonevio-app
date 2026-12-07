@@ -3,10 +3,10 @@
 //  scripts/live_check (shots=1). Runs inside the iOS simulator, where UIKit exists:
 //
 //  build:  xcrun -sdk iphonesimulator swiftc -O -target arm64-apple-ios17.0-simulator -wmo \
-//              ../../StrayScanner/OurVIO/*.swift ../../StrayScanner/OrbSlamSwift/*.swift \
-//              ../../StrayScanner/Guidance/MapView.swift ../../StrayScanner/Guidance/DuringRecording.swift ../../StrayScanner/Guidance/OrbSlamPass.swift \
-//              ../../StrayScanner/Guidance/RecordingReader.swift ../../StrayScanner/Guidance/OurVIOAdapter.swift ../../StrayScanner/Guidance/Tuning.swift \
-//              ../../StrayScanner/Helpers/VideoEncoder.swift ../../StrayScanner/Helpers/FrameSource.swift ../../StrayScanner/Odometry/*.swift \
+//              ../../PhoneVIO/OurVIO/*.swift ../../PhoneVIO/OrbSlamSwift/*.swift \
+//              ../../PhoneVIO/Guidance/MapView.swift ../../PhoneVIO/Guidance/DuringRecording.swift ../../PhoneVIO/Guidance/OrbSlamPass.swift \
+//              ../../PhoneVIO/Guidance/RecordingReader.swift ../../PhoneVIO/Guidance/OurVIOAdapter.swift ../../PhoneVIO/Guidance/Tuning.swift \
+//              ../../PhoneVIO/Helpers/VideoEncoder.swift ../../PhoneVIO/Helpers/FrameSource.swift ../../PhoneVIO/Odometry/*.swift \
 //              stubs.swift main.swift -o map_render
 //  usage:  xcrun simctl spawn booted map_render <shot.json> <out.png> [small|large]
 //

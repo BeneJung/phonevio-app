@@ -1,6 +1,6 @@
 # map-serialization
 
-Checks `StrayScanner/OrbSlamSwift/MapSerialization.swift` (PreSave / PostLoad of Atlas, Map, KeyFrame,
+Checks `PhoneVIO/OrbSlamSwift/MapSerialization.swift` (PreSave / PostLoad of Atlas, Map, KeyFrame,
 MapPoint; OrbSlamSwift/README.md E6 / E8) and the Map.swift / Atlas.swift parts it uses against the original
 ORB-SLAM3 C++ (C++ ORB-SLAM3 build in `~/.orbslam3-upstream`, `liborbslam3.a`, never rebuilt).
 

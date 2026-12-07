@@ -6,8 +6,8 @@
 //  both files read back must give the same millimetres, and the app's reader (LidarDepth)
 //  the same distances at a grid of points. Times and sizes per picture.
 //
-//  build:  ../our_vio_build.sh depth_d16z_check ../../StrayScanner/Helpers/DepthEncoder.swift main.swift
-//          (Our VIO's sources, StrayScanner/OurVIO, with the app's readers)
+//  build:  ../our_vio_build.sh depth_d16z_check ../../PhoneVIO/Helpers/DepthEncoder.swift main.swift
+//          (Our VIO's sources, PhoneVIO/OurVIO, with the app's readers)
 //  usage:  depth_d16z_check <recording folder with depth/ and confidence/> <out folder>
 //  output: <out>/depth/*.d16z and <out>/confidence (a link), for the Python importer's check
 //

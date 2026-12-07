@@ -9,7 +9,7 @@ its guards (PORTLIB.md).
 
 Expected: the same results as before, except where a guard of the port acts (upstream crashes, hangs
 or reads undefined memory there). Every difference found is listed below, with the guard or the
-deviation of the port's README (`StrayScanner/OrbSlamSwift/README.md`, "Guards", "Deviations") that
+deviation of the port's README (`PhoneVIO/OrbSlamSwift/README.md`, "Guards", "Deviations") that
 covers it, or as a difference that is not covered.
 
 ## Setup
@@ -17,7 +17,7 @@ covers it, or as a difference that is not covered.
 - C++: `~/.orbslam3-upstream`, built with `scripts/orbslam3_upstream/build_all.sh` on 7 Dec 2026
   (library 105 s). OpenCV 4.10, the upstream checkout and the datasets were reused read-only from an
   older build folder on the same machine (README.md there, "Last built").
-- Port: `StrayScanner/OrbSlamSwift` as in the working tree of 7 Dec 2026 (no change to the port in this
+- Port: `PhoneVIO/OrbSlamSwift` as in the working tree of 7 Dec 2026 (no change to the port in this
   step). Library cache `~/.cache/oss_portlib` (Swift only, keyed by the port's sources).
 - Vocabulary: `vocabulary/ORBvoc.bin` (byte-identical to the `dist/ORBvoc.bin` the C++ build wrote).
 - C++ result caches of the checks (`OSS_CACHE`, `ORACLE_CACHE`, `OSS_ORACLE_CACHE`) pointed at an empty

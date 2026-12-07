@@ -11,7 +11,7 @@
 # Details: the header comments of main.swift and oracle.cpp.
 #
 #   build.sh <OrbSlamSwift folder> <work dir>      e.g.
-#   scripts/oss_check/solver/build.sh StrayScanner/OrbSlamSwift /tmp/solver_check
+#   scripts/oss_check/solver/build.sh PhoneVIO/OrbSlamSwift /tmp/solver_check
 #
 # Exit code 0 if every problem passes.
 set -euo pipefail

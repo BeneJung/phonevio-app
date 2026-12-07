@@ -13,7 +13,7 @@
 # With "run": the oracle writes <outdir>/edges.txt (n_edges cases per edge type, default 3000) and
 # <outdir>/ba.txt (n_ba problems per kind, default 50); check_swift compares both; the two files are
 # deleted afterwards (they are regenerated on every run). Exit 0 only if everything passes.
-# The file(s) live in StrayScanner/OrbSlamSwift: a file the OrbSlamSwift folder already has is not added
+# The file(s) live in PhoneVIO/OrbSlamSwift: a file the OrbSlamSwift folder already has is not added
 # a second time, so the tool runs against the app's folder (or a snapshot of it) as it is, and still
 # against older snapshots that lacked them.
 # The <staging folder> argument is then only a fallback (any folder will do).

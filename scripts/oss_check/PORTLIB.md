@@ -1,7 +1,7 @@
 # portlib: OrbSlamSwift oracle checks link a cached port library
 
-The checks in this folder compare the Swift port (`StrayScanner/OrbSlamSwift`) with the C++
-ORB-SLAM3 build, unit by unit (see `StrayScanner/OrbSlamSwift/README.md`, "How the port is
+The checks in this folder compare the Swift port (`PhoneVIO/OrbSlamSwift`) with the C++
+ORB-SLAM3 build, unit by unit (see `PhoneVIO/OrbSlamSwift/README.md`, "How the port is
 checked"). Instead of compiling the whole port inside every check build, the port is compiled once
 per port version (source fingerprint) into a cached library; every check compiles only its own
 files and links it.
@@ -102,7 +102,7 @@ not part of the app.
 ## What builds against the port (6 Dec 2026)
 
 Every script that compiles the port, Swift side and C++ oracle, built against it on 6 Dec 2026 (built, not run:
-the last results and the open ones are in StrayScanner/OrbSlamSwift/README.md, "How the port is checked").
+the last results and the open ones are in PhoneVIO/OrbSlamSwift/README.md, "How the port is checked").
 loop-closing, keyframe-mappoint, tracking and orbcv-extractor were changed on 7 Dec 2026 (parts for code
 that is not in the port removed); they and the other checks were built and run against the plain
 upstream build on 7 Dec 2026, except those listed under "Not run" in `RESULTS_UPSTREAM_2026-12-07.md`:

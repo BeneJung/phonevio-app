@@ -11,7 +11,7 @@
 #   build.sh <OrbSlamSwift folder> <outdir>
 #
 # The folder argument lets the same check run on a sandbox copy or on the app's real folder
-# (StrayScanner/OrbSlamSwift). Then run everything with run.sh <outdir> (see run.sh).
+# (PhoneVIO/OrbSlamSwift). Then run everything with run.sh <outdir> (see run.sh).
 set -euo pipefail
 SWIFTDIR="$(cd "$1" && pwd)"
 mkdir -p "$2"

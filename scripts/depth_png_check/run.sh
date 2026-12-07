@@ -9,11 +9,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HERE/../.."
 WORK="$1"; PY="${2:-python3}"; shift; [ $# -gt 0 ] && shift
 mkdir -p "$WORK"
-CC="$APP/StrayScanner/CCode"
+CC="$APP/PhoneVIO/CCode"
 xcrun --sdk macosx clang++ -arch arm64 -mmacosx-version-min=12.0 -std=c++17 -fobjc-arc -Os -w \
   -I "$CC" "$CC/lodepng.cpp" "$CC/PngEncoder.mm" "$HERE/lodepng_harness.mm" \
   -framework Foundation -o "$WORK/lodepng_harness"
-xcrun --sdk macosx swiftc -O "$APP/StrayScanner/Helpers/DepthEncoder.swift" "$HERE/main.swift" \
+xcrun --sdk macosx swiftc -O "$APP/PhoneVIO/Helpers/DepthEncoder.swift" "$HERE/main.swift" \
   -o "$WORK/depth_png_swift"
 "$WORK/depth_png_swift" pixelbuffer
 "$PY" "$HERE/check.py" "$WORK" "$@"

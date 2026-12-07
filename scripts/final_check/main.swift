@@ -3,7 +3,7 @@
 //  folder as the app stores it: rgb.mp4, odometry.csv, imu.csv. The Mac check of what the
 //  phone computes after a recording.
 //
-//  build:  ./build.sh [<out binary>]   (Our VIO's sources, StrayScanner/OurVIO, with the app's readers of a
+//  build:  ./build.sh [<out binary>]   (Our VIO's sources, PhoneVIO/OurVIO, with the app's readers of a
 //          recording; ../our_vio_build.sh)
 //  usage:  final_check <recording folder> <out.txt> [name=value ...]
 //  output: <out.txt>      time [ns, IMU clock] x y z qx qy qz qw

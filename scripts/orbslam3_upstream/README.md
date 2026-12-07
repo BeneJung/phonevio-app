@@ -1,7 +1,7 @@
 # Plain upstream ORB-SLAM3 for the Mac (the C++ side of the port's checks)
 
 The checks in `scripts/oss_check` (and `orb_check`, `orbcv_check`, `kb8_check`, `stereo_check`,
-`settings_stereo_check`, `stereo_edges_check`) compare the Swift port `StrayScanner/OrbSlamSwift`
+`settings_stereo_check`, `stereo_edges_check`) compare the Swift port `PhoneVIO/OrbSlamSwift`
 with the original C++ ORB-SLAM3. This folder builds that C++: upstream ORB-SLAM3 at commit
 4452a3c (4452a3c4ab75b1cde34e5505a36ec3f9edcdc4c4, https://github.com/UZ-SLAMLab/ORB_SLAM3),
 headless, as a static library for the Mac (arm64), with Xcode's compiler and no CMake for

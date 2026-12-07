@@ -7,7 +7,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$(cd "$HERE/../.." && pwd)"
-PORT="$APP/StrayScanner/OrbSlamSwift"
+PORT="$APP/PhoneVIO/OrbSlamSwift"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 

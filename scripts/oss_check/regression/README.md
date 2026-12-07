@@ -8,7 +8,7 @@ port folder, runs it on our 8 recordings in `code/runs` (advio-15, iphone-lego1.
 
 The port is deterministic, so a change that is meant to keep the results (a refactoring, a comment, a
 guard that acts only where upstream crashes) must leave all 16 runs identical. A change that is meant
-to change results needs a new baseline and a note in `StrayScanner/OrbSlamSwift/README.md`.
+to change results needs a new baseline and a note in `PhoneVIO/OrbSlamSwift/README.md`.
 
 ## The baseline
 
@@ -23,7 +23,7 @@ Runs against this baseline:
 - 6 Dec 2026, after the last two guards (`OptimizerInertial.swift` `tcwOf`, the zero rotation in
   `Sim3Solver.swift`): `REGRESSION: IDENTICAL (16 runs)`.
 - Not rerun since: the clean-up of 7 Dec 2026 changed only comments and documents in the port itself
-  (it also changed some unit checks, see StrayScanner/OrbSlamSwift/README.md, "When the checks last
+  (it also changed some unit checks, see PhoneVIO/OrbSlamSwift/README.md, "When the checks last
   ran"), and moved this script and its baseline into the repository (the script is a rewrite of the one used
   in those runs, with the same cases and comparison).
 

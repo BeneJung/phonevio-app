@@ -1,10 +1,10 @@
 # kb8_check
 
-Checks the fisheye camera of the Swift port, `StrayScanner/OrbSlamSwift/KannalaBrandt8.swift`
+Checks the fisheye camera of the Swift port, `PhoneVIO/OrbSlamSwift/KannalaBrandt8.swift`
 (OrbSlamSwift/README.md E5), bit for bit against the original C++ `ORB_SLAM3::KannalaBrandt8` of the C++ ORB-SLAM3 build
 `~/.orbslam3-upstream/build/macos/liborbslam3.a` and its OpenCV 4.10 (Mac, arm64).
 
-`KannalaBrandt8.swift` lives in `StrayScanner/OrbSlamSwift`. build.sh adds the file only if the OrbSlamSwift folder given does not have
+`KannalaBrandt8.swift` lives in `PhoneVIO/OrbSlamSwift`. build.sh adds the file only if the OrbSlamSwift folder given does not have
 it already, so the tool runs against the app's folder or a snapshot of it; the file argument is kept
 for older snapshots and is otherwise ignored.
 
@@ -22,7 +22,7 @@ for older snapshots and is otherwise ignored.
 
 ```sh
 S="$(git rev-parse --show-toplevel)"   # the repository root (app/PhoneVIO); run inside the repository
-"$S/scripts/kb8_check/build.sh" "$S/StrayScanner/OrbSlamSwift" "$S/StrayScanner/OrbSlamSwift/KannalaBrandt8.swift" <outdir> run [scale]
+"$S/scripts/kb8_check/build.sh" "$S/PhoneVIO/OrbSlamSwift" "$S/PhoneVIO/OrbSlamSwift/KannalaBrandt8.swift" <outdir> run [scale]
 ```
 
 `scale` multiplies the number of random cases (default 1). The run exits with 0 only if every
@@ -34,7 +34,7 @@ come from a fixed-seed xorshift64*, so the run is reproducible.
 
 ## Result
 
-4 Dec 2026, against `StrayScanner/OrbSlamSwift` after the move (cameras-settings unit of the
+4 Dec 2026, against `PhoneVIO/OrbSlamSwift` after the move (cameras-settings unit of the
 extensions workflow, and again at the gate after layer 0), scale 1:
 
 ```

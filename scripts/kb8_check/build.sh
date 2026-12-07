@@ -10,10 +10,10 @@
 #   <outdir>/check_swift  the OrbSlamSwift folder (or a snapshot of it) + KannalaBrandt8.swift + main.swift
 # and with "run" runs both: oracle writes <outdir>/kb8.txt, check_swift compares (exit 0 = all identical).
 # scale multiplies the number of random cases (default 1).
-# The file(s) live in StrayScanner/OrbSlamSwift: a file the OrbSlamSwift folder already has is not added
+# The file(s) live in PhoneVIO/OrbSlamSwift: a file the OrbSlamSwift folder already has is not added
 # a second time, so the tool runs against the app's folder (or a snapshot of it) as it is, and still
 # against older snapshots that lacked them.
-# The <KannalaBrandt8.swift> argument is then ignored (give StrayScanner/OrbSlamSwift/KannalaBrandt8.swift).
+# The <KannalaBrandt8.swift> argument is then ignored (give PhoneVIO/OrbSlamSwift/KannalaBrandt8.swift).
 set -euo pipefail
 SWIFTDIR="$(cd "$1" && pwd)"
 KB8="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"

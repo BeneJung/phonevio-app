@@ -13,7 +13,7 @@
 # With "run": the oracle writes the cases to <outdir>/work (framesPerSequence frames of each of the
 # five sequences, default 100, plus synthetic cases; about 0.4 GB at 100), stereo_check compares,
 # and the case files are deleted again. Exit code 0 only if every case is bit-identical.
-# The file(s) live in StrayScanner/OrbSlamSwift: a file the OrbSlamSwift folder already has is not added
+# The file(s) live in PhoneVIO/OrbSlamSwift: a file the OrbSlamSwift folder already has is not added
 # a second time, so the tool runs against the app's folder (or a snapshot of it) as it is, and still
 # against older snapshots that lacked them.
 set -euo pipefail
@@ -22,7 +22,7 @@ SWIFTDIR="$(cd "$1" && pwd)"
 mkdir -p "$2"
 OUT="$(cd "$2" && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-STAGING="$HERE/../../StrayScanner/OrbSlamSwift"   # fallback for snapshots without the files
+STAGING="$HERE/../../PhoneVIO/OrbSlamSwift"   # fallback for snapshots without the files
 TUMVI_YAML="$HERE/../oss_check/reference/settings/Stereo_TUM-VI.yaml"
 
 W=${ORBSLAM3_UPSTREAM_WORK:-$HOME/.orbslam3-upstream}; SRC=$W/src/ORB_SLAM3; CV=$W/build/macos/opencv

@@ -13,7 +13,7 @@
 #
 # lie_check exits 0 only if every compared value is bit-identical (Sophus, g2o SE3Quat / Sim3,
 # Converter, ComputeF12, Triangulate incl. its true/false result; see main.swift). The folder
-# argument lets the same script check a sandbox copy or the real StrayScanner/OrbSlamSwift folder.
+# argument lets the same script check a sandbox copy or the real PhoneVIO/OrbSlamSwift folder.
 # Paths may contain spaces. The oracle also takes [seed] [n random per op] (default 20261203, 1000).
 #
 # This file is part of the verification of a translation of ORB-SLAM3 and is therefore under the

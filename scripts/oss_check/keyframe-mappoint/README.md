@@ -1,6 +1,6 @@
 # keyframe-mappoint
 
-Checks the extension parts of `StrayScanner/OrbSlamSwift/KeyFrame.swift`, `MapPoint.swift` and
+Checks the extension parts of `PhoneVIO/OrbSlamSwift/KeyFrame.swift`, `MapPoint.swift` and
 `KeyFrameDatabase.swift` against the original ORB-SLAM3 C++ (OrbSlamSwift/README.md E1-E5 right camera, E9
 locks). The monocular paths of the same files
 are checked by `scripts/oss_check/keyframe` and `scripts/oss_check/map`.

@@ -20,7 +20,7 @@
 #                         zero)
 # With "run" it then runs run.sh <outdir> [n_edges [n_ba]] (what is compared: run.sh).
 # The folder argument lets the same check run on a sandbox copy or on the app's real folder
-# (StrayScanner/OrbSlamSwift).
+# (PhoneVIO/OrbSlamSwift).
 set -euo pipefail
 SWIFTDIR="$(cd "$1" && pwd)"
 mkdir -p "$2"

@@ -1,6 +1,6 @@
 # oss_check/local-mapping
 
-Check of the OrbSlamSwift unit "local-mapping" (`StrayScanner/OrbSlamSwift/LocalMapping.swift`)
+Check of the OrbSlamSwift unit "local-mapping" (`PhoneVIO/OrbSlamSwift/LocalMapping.swift`)
 against the original ORB-SLAM3 C++ (the C++ ORB-SLAM3 build, `~/.orbslam3-upstream/src/ORB_SLAM3`, linked from
 `~/.orbslam3-upstream/build/macos/liborbslam3.a`). The port side (`main.swift`, `lm_check`) is pure Swift;
 only the oracle (`oracle.cpp`) links the C++.

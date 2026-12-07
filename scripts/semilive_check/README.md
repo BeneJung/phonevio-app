@@ -8,10 +8,10 @@ the app.
 ## Build
 
 ```
-./build.sh ../../StrayScanner main.swift <out binary> [<Swift port module folder>]
+./build.sh ../../PhoneVIO main.swift <out binary> [<Swift port module folder>]
 ```
 
-ORB-SLAM3 is its Swift port (StrayScanner/OrbSlamSwift), compiled into the binary with the app's
+ORB-SLAM3 is its Swift port (PhoneVIO/OrbSlamSwift), compiled into the binary with the app's
 files as in the app since 5 Dec 2026 (whole module); ORBvoc.bin is linked beside the binary.
 `ORB_RESIZE=carotene` takes the picture pyramid of OpenCV's Mac build, as scripts/oss_run does
 (the Mac Catalyst build otherwise takes the iPhone's), to compare with that runner.
@@ -87,6 +87,6 @@ DatasetEncoder.wrapUp turns into the recording's status), and before it what was
 different names: the settings and the camera delay are kept in the binary's UserDefaults domain.
 
 `GPU_LIB=<shaders.metallib>` (environment): the Metal kernels for "Points followed on the GPU"
-(udb.OwnTrackerGPU=1), compiled from StrayScanner/Shaders/Shaders.metal with the app's flags
+(udb.OwnTrackerGPU=1), compiled from PhoneVIO/Shaders/Shaders.metal with the app's flags
 (`xcrun -sdk macosx metal -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast`, then
 `metallib`); without it the tracker asked for the GPU falls back to the processor and says so.

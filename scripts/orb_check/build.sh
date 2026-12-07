@@ -6,5 +6,5 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 SLICE="${ORBSLAM3_UPSTREAM_WORK:-$HOME/.orbslam3-upstream}/dist/ORBSLAM3.xcframework/macos-arm64"
 swiftc -O -I "$SLICE/Headers" -L "$SLICE" -lORBSLAM3 -lc++ -framework Accelerate \
-  StrayScanner/OrbSlamSwift/*.swift scripts/orb_check/main.swift -o "$1"
+  PhoneVIO/OrbSlamSwift/*.swift scripts/orb_check/main.swift -o "$1"
 chmod +x "$1"

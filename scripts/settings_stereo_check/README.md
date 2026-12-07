@@ -1,11 +1,11 @@
 # settings_stereo_check
 
-Moved 4 Dec 2026: the checked file(s) now live in `StrayScanner/OrbSlamSwift` (wired in by the
+Moved 4 Dec 2026: the checked file(s) now live in `PhoneVIO/OrbSlamSwift` (wired in by the
 extensions' design, PORTING.md part "Extensions"). build.sh adds a file only if the OrbSlamSwift
 folder given does not have it already, so the commands below work with the app's folder or a
 snapshot; the staging / file argument is kept for older snapshots and is otherwise ignored.
 
-This tool checks two files in `StrayScanner/OrbSlamSwift` (OrbSlamSwift/README.md E11, and the camera reading for E5):
+This tool checks two files in `PhoneVIO/OrbSlamSwift` (OrbSlamSwift/README.md E11, and the camera reading for E5):
 
 - `SettingsStereo.swift`: the stereo, RGB-D and fisheye parts of ORB-SLAM3's `Settings`;
 - `CVStereoRectify.swift`: the OpenCV 4.10 functions `stereoRectify`, `initUndistortRectifyMap` (CV_32F) and `remap` (INTER_LINEAR, 8UC1).
@@ -24,10 +24,10 @@ They are compared bit for bit with the original C++. That is the C++ ORB-SLAM3 b
 cd scripts/settings_stereo_check   # from the repository root
 
 # build only (OrbSlamSwift folder or a snapshot of it, staging folder, output folder)
-./build.sh "../../StrayScanner/OrbSlamSwift" "../../StrayScanner/OrbSlamSwift" <outdir>
+./build.sh "../../PhoneVIO/OrbSlamSwift" "../../PhoneVIO/OrbSlamSwift" <outdir>
 
 # build and run: 100 EuRoC stereo pairs per sequence, 200 random cases of each kind
-./build.sh "../../StrayScanner/OrbSlamSwift" "../../StrayScanner/OrbSlamSwift" <outdir> run 100 200
+./build.sh "../../PhoneVIO/OrbSlamSwift" "../../PhoneVIO/OrbSlamSwift" <outdir> run 100 200
 ```
 
 The run exits with 0 only if everything is identical. It prints `ALL IDENTICAL` or the number of failures.
@@ -114,7 +114,7 @@ EuRoC V1_01_easy: 100/100 stereo pairs identical (72192000 pixels)
 ALL IDENTICAL
 ```
 
-Re-run 4 Dec 2026 against `StrayScanner/OrbSlamSwift` (the files moved there; cameras-settings unit of
+Re-run 4 Dec 2026 against `PhoneVIO/OrbSlamSwift` (the files moved there; cameras-settings unit of
 the extensions workflow, after Settings.init reads all six sensors): the same numbers, ALL IDENTICAL.
 That unit's own tool, `scripts/oss_check/cameras-settings`, also compares the `Settings` class itself
 with the C++ on 137 cases.

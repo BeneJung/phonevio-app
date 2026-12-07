@@ -2,16 +2,16 @@
 # import_our_vio.sh <folder with the method's Swift sources: <package>/Sources/<Name>> [<destination>]
 #
 # Our VIO, our own visual-inertial odometry, is written in its own source tree; the app takes a plain copy of
-# its Swift files, compiled into the app targets like any other app file (StrayScanner/OurVIO/, in the Xcode
+# its Swift files, compiled into the app targets like any other app file (PhoneVIO/OurVIO/, in the Xcode
 # project's group OurVIO). This script makes that copy:
-#   1. removes the *.swift files of <destination> (default: StrayScanner/OurVIO next to this folder), so that a
+#   1. removes the *.swift files of <destination> (default: PhoneVIO/OurVIO next to this folder), so that a
 #      file the source no longer has goes too;
 #   2. copies every <folder>/*.swift into it, with the names of the source mapped to the app's: in comments and
 #      strings the source's name becomes "Our VIO", in identifiers its prefix becomes OurVIO (e.g. ...Frame ->
 #      OurVIOFrame), in lower-case paths our_vio; lines that import the source as a module are dropped.
 #      '#if SWIFT_PACKAGE' branches stay as they are: the app does not define SWIFT_PACKAGE, so they are inert;
 #   3. compares the point tracker's Metal kernels of the source (<folder>/Resources/Tracker.metal) with the app's
-#      copy in StrayScanner/Shaders/Shaders.metal (check_metal_copy.sh). The app compiles the kernels with its
+#      copy in PhoneVIO/Shaders/Shaders.metal (check_metal_copy.sh). The app compiles the kernels with its
 #      renderer's shaders into its default library, so they are not copied; a difference is reported (exit 1)
 #      and must be carried over by hand.
 # A new or removed file must also be added to or removed from the Xcode project (targets PhoneVIO and
@@ -20,7 +20,7 @@ set -euo pipefail
 if [ $# -lt 1 ]; then echo "usage: import_our_vio.sh <folder with the Swift sources> [<destination>]"; exit 2; fi
 H="$(cd "$(dirname "$0")" && pwd)"
 SRC="$(cd "$1" && pwd)"
-DST="${2:-$H/../StrayScanner/OurVIO}"
+DST="${2:-$H/../PhoneVIO/OurVIO}"
 mkdir -p "$DST"
 DST="$(cd "$DST" && pwd)"
 ls "$SRC"/*.swift > /dev/null

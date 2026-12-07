@@ -1,6 +1,6 @@
 # oss_check/frame
 
-Checks `StrayScanner/OrbSlamSwift/Frame.swift` (and the free functions it calls in
+Checks `PhoneVIO/OrbSlamSwift/Frame.swift` (and the free functions it calls in
 `FrameStereo.swift`) bit for bit against the ORIGINAL `ORB_SLAM3::Frame` of the C++ ORB-SLAM3 build
 `~/.orbslam3-upstream/src/ORB_SLAM3`, linked from `~/.orbslam3-upstream/build/macos/liborbslam3.a` (never
 rebuilt). One build script, two parts:

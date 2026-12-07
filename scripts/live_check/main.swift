@@ -4,7 +4,7 @@
 //  live odometry, with the IMU arriving in between. Writes what the phone would have at
 //  the end and what it would have shown on the way.
 //
-//  build:  ./build.sh [<out binary>]   (Our VIO's sources, StrayScanner/OurVIO, with the app's readers of a
+//  build:  ./build.sh [<out binary>]   (Our VIO's sources, PhoneVIO/OurVIO, with the app's readers of a
 //          recording; ../our_vio_build.sh)
 //  usage:  live_check <euroc folder> <out.txt> [name=value ...]
 //  output: <out.txt>       final trajectory, time [ns] x y z qx qy qz qw

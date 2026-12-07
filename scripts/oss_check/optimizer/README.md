@@ -80,8 +80,8 @@ The port has a documented deviation for each of these cases:
 From the repository root (app/PhoneVIO):
 
 ```
-scripts/oss_check/optimizer/build.sh StrayScanner/OrbSlamSwift /tmp/opt run                 # all five modes
-LOCKS=1 scripts/oss_check/optimizer/build.sh StrayScanner/OrbSlamSwift /tmp/opt run stereo_tum_vi
+scripts/oss_check/optimizer/build.sh PhoneVIO/OrbSlamSwift /tmp/opt run                 # all five modes
+LOCKS=1 scripts/oss_check/optimizer/build.sh PhoneVIO/OrbSlamSwift /tmp/opt run stereo_tum_vi
 KEEP_DUMPS=1 ...      # keep the dumps (0.3-1 GB per mode)
 SKIP_ORACLE=1 ...     # rebuild only opt_check, reuse kept dumps
 /tmp/opt/opt_check /tmp/opt/<mode> [-v] [test ...]                                         # single tests

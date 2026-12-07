@@ -2,7 +2,7 @@
 //  How far a stored path is from ARKit's path of the same recording, as the app works it
 //  out (ArkitReference.swift). The Mac check of the comparison and of the choice between runs.
 //
-//  build:  ./build.sh [<out binary>]   (Our VIO's sources, StrayScanner/OurVIO, with the app's readers of a
+//  build:  ./build.sh [<out binary>]   (Our VIO's sources, PhoneVIO/OurVIO, with the app's readers of a
 //          recording; ../our_vio_build.sh)
 //  usage:  reference_check <recording folder> <trajectory.txt> [more trajectories ...]
 //  output: per trajectory: pairs, share covered, distance [cm] without and with the size

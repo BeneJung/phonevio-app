@@ -1,11 +1,11 @@
 # stereo_check
 
-Moved 4 Dec 2026: the checked file(s) now live in `StrayScanner/OrbSlamSwift` (wired in by the
+Moved 4 Dec 2026: the checked file(s) now live in `PhoneVIO/OrbSlamSwift` (wired in by the
 extensions' design, PORTING.md part "Extensions"). build.sh adds a file only if the OrbSlamSwift
 folder given does not have it already, so the commands below work with the app's folder or a
 snapshot; the staging / file argument is kept for older snapshots and is otherwise ignored.
 
-Checks `StrayScanner/OrbSlamSwift/FrameStereo.swift` (per-frame stereo and depth
+Checks `PhoneVIO/OrbSlamSwift/FrameStereo.swift` (per-frame stereo and depth
 association of ORB-SLAM3's Frame, OrbSlamSwift/README.md E1-E5) bit for bit against the original C++.
 
 ## Command
@@ -15,7 +15,7 @@ association of ORB-SLAM3's Frame, OrbSlamSwift/README.md E1-E5) bit for bit agai
 Example (the app's port, 100 frames per sequence, about 1.5 min, 0.4 GB of case files in
 `<outdir>/work`, deleted at the end):
 
-    scripts/stereo_check/build.sh StrayScanner/OrbSlamSwift <outdir> run 100
+    scripts/stereo_check/build.sh PhoneVIO/OrbSlamSwift <outdir> run 100
 
 Exit code 0 and `STEREO CHECK PASSED` only if every compared section of every case is
 bit-identical. Without `run` it only builds `<outdir>/stereo_oracle` and `<outdir>/stereo_check`;

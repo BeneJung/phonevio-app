@@ -4,12 +4,12 @@
 # imports ORBSLAM3 (an older snapshot, which calls the orbcv_* C functions) is linked against the
 # ORBSLAM3 xcframework of the C++ build (dist/ of its work folder, PORTLIB.md).
 #   scripts/oss_run/build.sh <output file> [<OrbSlamSwift folder>]
-# Without the second argument the app's own StrayScanner/OrbSlamSwift is compiled; with it, any
+# Without the second argument the app's own PhoneVIO/OrbSlamSwift is compiled; with it, any
 # copy of the folder (a sandbox) is.
 set -euo pipefail
 if [ $# -lt 1 ]; then echo "usage: build.sh <output file> [<OrbSlamSwift folder>]"; exit 1; fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SWIFTDIR="$(cd "${2:-$HERE/../../StrayScanner/OrbSlamSwift}" && pwd)"
+SWIFTDIR="$(cd "${2:-$HERE/../../PhoneVIO/OrbSlamSwift}" && pwd)"
 mkdir -p "$(dirname "$1")"
 OUT="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 LINK=()

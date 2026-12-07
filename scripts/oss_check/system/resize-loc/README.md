@@ -1,6 +1,6 @@
 # oss_check/system/resize-loc
 
-Check of two parts of `System.TrackMonocular` (StrayScanner/OrbSlamSwift/System.swift) added at the gate of
+Check of two parts of `System.TrackMonocular` (PhoneVIO/OrbSlamSwift/System.swift) added at the gate of
 layer 2 (4 Dec 2026). The rest of the unit "system" is checked by `scripts/oss_check/system`.
 
     scripts/oss_check/system/resize-loc/build.sh <OrbSlamSwift folder> <outdir> run [<n> [<loc frames> <on> <off>]]

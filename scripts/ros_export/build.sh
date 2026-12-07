@@ -3,5 +3,5 @@
 #   scripts/ros_export/build.sh <output file>
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-swiftc -O -swift-version 5 StrayScanner/ROSBridge/*.swift scripts/ros_export/main.swift -o "$1"
+swiftc -O -swift-version 5 PhoneVIO/ROSBridge/*.swift scripts/ros_export/main.swift -o "$1"
 chmod +x "$1"

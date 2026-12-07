@@ -2,7 +2,7 @@
 
 `ORBvoc.bin` (49 MB, not in git) is the ORB vocabulary of upstream ORB-SLAM3
 (`Vocabulary/ORBvoc.txt`, commit 4452a3c) in a binary layout that the port loads in 0.1-0.2 s
-(`ORBVocabulary.loadFromBinaryFile`, StrayScanner/OrbSlamSwift/ORBVocabulary.swift). The Xcode
+(`ORBVocabulary.loadFromBinaryFile`, PhoneVIO/OrbSlamSwift/ORBVocabulary.swift). The Xcode
 project copies it into the app; without it the build fails ("Build input file cannot be found").
 
 Make it once after cloning:

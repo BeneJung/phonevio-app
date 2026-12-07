@@ -16,7 +16,7 @@
 #     run: runs the oracle on code/runs/<recording> (default iphone-lego1, all frames, real-time pacing)
 #          into <out dir>/work, then ov_check on it. Pass: "OPTIMIZER-VISUAL CHECK PASSED", exit 0.
 #   example (from the repository root, app/PhoneVIO):
-#     scripts/oss_check/optimizer-visual/build.sh StrayScanner/OrbSlamSwift /tmp/ov run iphone-lego1
+#     scripts/oss_check/optimizer-visual/build.sh PhoneVIO/OrbSlamSwift /tmp/ov run iphone-lego1
 #
 # Other recordings: build.sh <folder> <out> run iphone-pots1   (or advio-15: 1552 frames, 217 keyframes,
 # about 900 cases; the Swift side then takes ~10 min). SKIP_ORACLE=1 build.sh ... rebuilds only ov_check.
@@ -34,7 +34,7 @@
 # bit-identical on iphone-lego1, iphone-pots1 and advio-15; merge cases pass, 2 of 8 on advio-15 within
 # 2e-9 (map points whose C++ observations are in address order, PORTING.md section 4).
 #
-# The folder argument lets the same script check a sandbox copy or the real StrayScanner/OrbSlamSwift
+# The folder argument lets the same script check a sandbox copy or the real PhoneVIO/OrbSlamSwift
 # folder. Paths may contain spaces. Never rebuilds the ORB-SLAM3 libraries.
 #
 # This file is part of the verification of a translation of ORB-SLAM3 and is therefore under the

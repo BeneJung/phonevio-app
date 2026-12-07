@@ -14,7 +14,7 @@ scripts/oss_check/g2o-types/build.sh <OrbSlamSwift folder> <outdir> run [n_edges
 # or: build.sh <folder> <outdir>   and later   run.sh <outdir> [n_edges [n_ba]]
 ```
 
-`<OrbSlamSwift folder>` is `StrayScanner/OrbSlamSwift` or a sandbox copy. Defaults: 3000 random cases
+`<OrbSlamSwift folder>` is `PhoneVIO/OrbSlamSwift` or a sandbox copy. Defaults: 3000 random cases
 per stereo edge type, 50 small problems per kind. Build about 3 to 4 minutes (four C++ oracles in
 parallel, three Swift programs with `-O -wmo`, the app's build mode), run under a minute. The case
 files (about 80 MB) are deleted after each step; logs stay in `<outdir>/logs`.

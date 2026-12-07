@@ -33,7 +33,7 @@ and the global BA. It also covers the extensions in this file:
 ```sh
 T="$(git rev-parse --show-toplevel)/scripts/oss_check/loop-closing"   # from inside the repository (app/PhoneVIO)
 # OrbSlamSwift folder (or a sandbox copy), output folder, specs
-bash "$T/build.sh" "$T/../../../StrayScanner/OrbSlamSwift" <out> --run fr3 room1-split advio-15:inertial:0:nolc
+bash "$T/build.sh" "$T/../../../PhoneVIO/OrbSlamSwift" <out> --run fr3 room1-split advio-15:inertial:0:nolc
 # the check alone on an existing work folder (one case, without the threads replay):
 <out>/lc_check vocabulary/ORBvoc.bin <settings.yaml> <out>/w_<spec> -case 4 -nothreads
 ```

@@ -15,7 +15,7 @@
 # and with "run" runs the check: exit 0 = all identical. Case files go to <outdir>/cases and are
 # deleted at the end. frames: EuRoC stereo pairs per sequence (default 100); random: random cases per
 # kind (default 200).
-# The file(s) live in StrayScanner/OrbSlamSwift: a file the OrbSlamSwift folder already has is not added
+# The file(s) live in PhoneVIO/OrbSlamSwift: a file the OrbSlamSwift folder already has is not added
 # a second time, so the tool runs against the app's folder (or a snapshot of it) as it is, and still
 # against older snapshots that lacked them.
 # The <staging folder> argument is then only a fallback (any folder will do).

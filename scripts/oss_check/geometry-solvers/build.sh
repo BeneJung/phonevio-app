@@ -12,9 +12,9 @@
 #     with "run": run.sh <out dir> [frames.txt]  (oracle writes twoview.bin / mlpnp.bin / sim3.bin,
 #                 gs_check compares bit for bit; exit 0 only if every comparison passes, see main.swift)
 #   example (real folder):
-#     scripts/oss_check/geometry-solvers/build.sh StrayScanner/OrbSlamSwift /tmp/gs run   (from the repository root, app/PhoneVIO)
+#     scripts/oss_check/geometry-solvers/build.sh PhoneVIO/OrbSlamSwift /tmp/gs run   (from the repository root, app/PhoneVIO)
 #
-# The folder argument lets the same script check a sandbox copy or the real StrayScanner/OrbSlamSwift
+# The folder argument lets the same script check a sandbox copy or the real PhoneVIO/OrbSlamSwift
 # folder. Paths may contain spaces. Never rebuilds the ORB-SLAM3 libraries.
 #
 # This file is part of the verification of a translation of ORB-SLAM3 and is therefore under the

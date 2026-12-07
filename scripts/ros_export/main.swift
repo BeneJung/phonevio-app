@@ -3,7 +3,7 @@
 //  PhoneVIO: ROS 2 bridge (ROSBridge), Mac command line
 //
 //  Exports a recording in EuRoC layout, with a trajectory and a map if given, as one ROS 2
-//  bag in MCAP (StrayScanner/ROSBridge/ROSBagExport.swift). `--selftest` writes a small bag
+//  bag in MCAP (PhoneVIO/ROSBridge/ROSBagExport.swift). `--selftest` writes a small bag
 //  with one message of every type and known values, for checking with other readers.
 //
 //  build:  scripts/ros_export/build.sh <output file>

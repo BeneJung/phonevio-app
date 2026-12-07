@@ -18,7 +18,7 @@
 #   <outdir>/check_swift <outdir>/data [test names]
 # <recording> defaults to code/runs/iphone-lego1. Pass: "OPTIMIZER-INERTIAL CHECK PASSED", exit 0.
 # The folder argument lets the same check run on a sandbox copy or on the app's real folder
-# (StrayScanner/OrbSlamSwift). The C++ run is threaded, so every run makes other dumps; the replay
+# (PhoneVIO/OrbSlamSwift). The C++ run is threaded, so every run makes other dumps; the replay
 # compares whatever the dumps hold.
 set -euo pipefail
 SWIFTDIR="$(cd "$1" && pwd)"
