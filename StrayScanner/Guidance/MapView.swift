@@ -1,6 +1,6 @@
 //
 //  MapView.swift
-//  phone2vio live map
+//  phonevio live map
 //
 //  Draws what the odometry on the phone has so far: the path of the camera and the points
 //  of its map, seen from a camera that can be turned with one finger and zoomed with two.

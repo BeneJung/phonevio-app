@@ -1,6 +1,6 @@
 //
 //  LoopClosing.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  Loop closing for our own odometry, after the recording (docs/OWN_VIO.md, "Four
 //  improvements", 1 Dec 2026). The odometry follows points from picture to picture and

@@ -1,6 +1,6 @@
 //
 //  Maths.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  The numerical tools the odometry needs, written out so that the same files compile into
 //  the app and into the command line check on the Mac (scripts/vio_check) with nothing but

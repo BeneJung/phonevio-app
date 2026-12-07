@@ -1,6 +1,6 @@
 //
 //  PrerollRecorder.swift
-//  phone2vio
+//  phonevio
 //
 //  What the camera and the IMU deliver before the recording starts, kept so that the pass
 //  over a finished recording can start where the live odometry started: the live one runs

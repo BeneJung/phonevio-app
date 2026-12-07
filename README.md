@@ -1,16 +1,16 @@
 
-# phone2vio app (built on Stray Scanner)
+# phonevio app (built on Stray Scanner)
 
 This fork records on any iPhone, with or without LiDAR, and computes the camera's path and
 a map on the phone: our own visual-inertial odometry while recording and afterwards, and
 ORB-SLAM3 afterwards. How to build, install and use it is in the README of
-[phone2vio](https://github.com/BeneJung/phone2vio), section "The app: everything on the
+[phonevio](https://github.com/BeneJung/phonevio), section "The app: everything on the
 phone". In short:
 
 ```bash
-mkdir phone2vio-app && cd phone2vio-app
+mkdir phonevio-app && cd phonevio-app
 git clone https://github.com/BeneJung/orbslam3-ios.git orbslam3-ios
-git clone https://github.com/BeneJung/phone2vio-ios.git app/scanner
+git clone https://github.com/BeneJung/phonevio-ios.git app/scanner
 orbslam3-ios/scripts/build_all.sh
 open app/scanner/StrayScanner.xcworkspace   # choose your team and bundle identifier, then Run
 ```

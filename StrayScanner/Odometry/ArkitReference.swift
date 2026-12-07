@@ -1,6 +1,6 @@
 //
 //  ArkitReference.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  ARKit's own path of a recording, and how far a path of ours is from it.
 //

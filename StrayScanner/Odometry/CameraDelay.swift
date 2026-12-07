@@ -1,9 +1,9 @@
 //
 //  CameraDelay.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  How far the timestamps of the frames are behind the IMU clock, from the recording
-//  itself: the port of the time offset in phone2vio/selfcalib/gyro_visual.py.
+//  itself: the port of the time offset in phonevio/selfcalib/gyro_visual.py.
 //
 //  Between two frames about 66 ms apart the image moves mostly because the camera turned.
 //  The turn that explains the tracked points best gives the camera's rotation rate; the

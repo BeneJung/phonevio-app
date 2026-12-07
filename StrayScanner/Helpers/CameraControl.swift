@@ -1,6 +1,6 @@
 //
 //  CameraControl.swift
-//  phone2vio
+//  phonevio
 //
 //  Keeps the camera's focus (and, if chosen, exposure and white balance) fixed while
 //  recording. With autofocus the lens moves during a recording and the camera's focal

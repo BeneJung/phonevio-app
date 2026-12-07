@@ -1,6 +1,6 @@
 //
 //  LiveOdometry.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  The odometry while recording: takes the points of the live tracker frame by frame and
 //  the IMU as it arrives, and gives back the path and the map as they grow.

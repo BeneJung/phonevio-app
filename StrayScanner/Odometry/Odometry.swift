@@ -1,9 +1,9 @@
 //
 //  Odometry.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  Monocular visual-inertial odometry that takes the rotation from the gyro: the port of
-//  phone2vio/vio/vo.py (see there and docs/OWN_VIO.md for the reasoning and measurements).
+//  phonevio/vio/vo.py (see there and docs/OWN_VIO.md for the reasoning and measurements).
 //
 //  With the rotation known, what is left is linear: a point X seen from position p along
 //  the world direction d satisfies d x (X - p) = 0. So the translation direction between

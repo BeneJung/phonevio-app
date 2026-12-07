@@ -1,6 +1,6 @@
 //
 //  RecordingPass.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  The careful pass over a finished recording, apart from the live preview: reads the
 //  stored video and IMU back, tracks with the preview's settings on every frame the

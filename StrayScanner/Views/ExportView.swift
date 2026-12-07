@@ -1,6 +1,6 @@
 //
 //  ExportView.swift
-//  phone2vio
+//  phonevio
 //
 //  One page for everything that leaves the phone: what to include (the phone's result,
 //  the recording itself or both), the format of the path, and under "Advanced" the choices

@@ -1,8 +1,8 @@
 //
 //  Pipeline.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
-//  From tracks and IMU to a trajectory in metres: the port of phone2vio/vio/pipeline.py.
+//  From tracks and IMU to a trajectory in metres: the port of phonevio/vio/pipeline.py.
 //  Metres come from the accelerometer inside the bundle adjustment or, whenever the
 //  odometry never switched to metres, from fitting scale and gravity to the finished
 //  trajectory.

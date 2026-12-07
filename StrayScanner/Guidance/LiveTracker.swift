@@ -1,10 +1,10 @@
 //
 //  LiveTracker.swift
-//  phone2vio live guidance
+//  phonevio live guidance
 //
 //  Point tracker that runs while recording, so the app knows how well the odometry will
 //  be able to follow the motion. It is the tracker of the offline pipeline
-//  (phone2vio/vio/frontend.py) at half the working resolution:
+//  (phonevio/vio/frontend.py) at half the working resolution:
 //
 //  - the search for every point starts where the gyro says the point went, so only the few
 //    pixels caused by translation are left for the image search (Lucas-Kanade);

@@ -1,5 +1,5 @@
 //
-//  Replays a recording exported by phone2vio (a EuRoC folder) through the live chain of
+//  Replays a recording exported by phonevio (a EuRoC folder) through the live chain of
 //  the app the way the phone would see it: image by image through the tracker and the
 //  live odometry, with the IMU arriving in between. Writes what the phone would have at
 //  the end and what it would have shown on the way.

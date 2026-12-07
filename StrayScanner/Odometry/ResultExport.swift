@@ -1,6 +1,6 @@
 //
 //  ResultExport.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  What the phone computed, written in the formats other tools read. The result is stored
 //  once (phone_vio/trajectory.txt, map.ply); the files handed out are made from that when
@@ -195,7 +195,7 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
     try? fm.removeItem(at: target)
     try fm.createDirectory(at: target, withIntermediateDirectories: true)
     var written: [String] = []
-    var readme = "Export from phone2vio.\n"
+    var readme = "Export from phonevio.\n"
 
     if options.recording {
         // The recording as stored, by hard links where possible: no second copy of the video.
@@ -228,7 +228,7 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
         if stored.orbSlam3 { sets.append("orbslam3_") }
         if stored.preview && (options.preview || !(stored.full || stored.orbSlam3)) { sets.append("live_") }
         if sets.isEmpty && !options.recording {
-            throw NSError(domain: "phone2vio", code: 1, userInfo: [NSLocalizedDescriptionKey: "No result is stored for this recording."])
+            throw NSError(domain: "phonevio", code: 1, userInfo: [NSLocalizedDescriptionKey: "No result is stored for this recording."])
         }
         let out = target.appendingPathComponent("result")
         if !sets.isEmpty { try fm.createDirectory(at: out, withIntermediateDirectories: true) }

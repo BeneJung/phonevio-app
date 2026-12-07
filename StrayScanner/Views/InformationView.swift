@@ -153,7 +153,7 @@ This app is free software under the GNU General Public License, version 3 (GPLv3
 
 It builds on Stray Scanner by Stray Robots (MIT licence) and on ORB-SLAM3 (GPLv3), which includes DBoW2 and g2o (BSD licences).
 """)
-                link(text: "Source code of this app", destination: "https://github.com/BeneJung/phone2vio-ios")
+                link(text: "Source code of this app", destination: "https://github.com/BeneJung/phonevio-ios")
                 link(text: "The GPLv3", destination: "https://www.gnu.org/licenses/gpl-3.0.html")
                 link(text: "Stray Scanner", destination: "https://github.com/StrayRobots/scanner")
                 link(text: "ORB-SLAM3", destination: "https://github.com/UZ-SLAMLab/ORB_SLAM3")

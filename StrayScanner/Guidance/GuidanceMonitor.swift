@@ -1,6 +1,6 @@
 //
 //  GuidanceMonitor.swift
-//  phone2vio live guidance
+//  phonevio live guidance
 //
 //  Turns what the live tracker sees into what the person recording should know.
 //
@@ -17,7 +17,7 @@
 //  turning so fast that points leave the image before they are of use, a view with nothing
 //  to track, and turning on the spot (points are tracked, but never seen from a second place).
 //
-//  Where the numbers come from: docs/OWN_VIO.md in the phone2vio repository, "Live guidance".
+//  Where the numbers come from: docs/OWN_VIO.md in the phonevio repository, "Live guidance".
 //
 
 import Foundation

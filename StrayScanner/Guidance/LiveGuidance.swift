@@ -1,6 +1,6 @@
 //
 //  LiveGuidance.swift
-//  phone2vio live guidance
+//  phonevio live guidance
 //
 //  Connects the live tracker and the guidance rules to the recording screen: feeds them
 //  camera frames and gyro samples, shows a banner (yellow for a warning, red for an error),

@@ -1,5 +1,5 @@
 //
-//  Runs the odometry of the app on a recording exported by phone2vio (a EuRoC folder) with
+//  Runs the odometry of the app on a recording exported by phonevio (a EuRoC folder) with
 //  tracks from a file, and writes the trajectory in the form the offline tools read. With
 //  it the Swift odometry is compared against the Python one on the same tracks.
 //

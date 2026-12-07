@@ -1,9 +1,9 @@
 //
 //  InertialAlign.swift
-//  phone2vio odometry on the phone
+//  phonevio odometry on the phone
 //
 //  Metric scale, gravity and gap bridging for the visual odometry, from the accelerometer:
-//  the port of phone2vio/vio/inertial.py.
+//  the port of phonevio/vio/inertial.py.
 //
 //  The accelerometer measures specific force f in the phone frame; with the orientation R
 //  the acceleration in the world frame is p'' = R (f - b) + g (b: bias, g: gravity).

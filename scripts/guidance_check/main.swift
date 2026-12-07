@@ -1,6 +1,6 @@
 //
 //  Runs the live tracker and the guidance rules of the app on a recording exported by
-//  phone2vio (a EuRoC folder), so both can be checked against what the offline odometry
+//  phonevio (a EuRoC folder), so both can be checked against what the offline odometry
 //  did on the same data.
 //
 //  build:  swiftc -O ../../StrayScanner/Guidance/*.swift main.swift -o guidance_check
