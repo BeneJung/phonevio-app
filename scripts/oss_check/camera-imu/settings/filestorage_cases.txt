@@ -1,0 +1,734 @@
+# filestorage_cases.txt (scripts/oss_check/camera-imu): documents for the FileStorage check.
+# Each document starts with a line "=== <name>"; the lines up to the next "=== " are its text.
+# Markers: <TAB> tab, <CR> carriage return, <BOM> UTF-8 byte order mark, a line <NOEOL> removes the
+# line end after the previous line. The oracle writes each document to a file and reads it with
+# cv::FileStorage(file, READ); the Swift FileStorage reads the same file. Lines before the first
+# "=== " (this header) are ignored.
+=== scalar 0: 1500
+%YAML:1.0
+key: 1500
+next: 7
+=== scalar 1: -7
+%YAML:1.0
+key: -7
+next: 7
+=== scalar 2: +5
+%YAML:1.0
+key: +5
+next: 7
+=== scalar 3: 010
+%YAML:1.0
+key: 010
+next: 7
+=== scalar 4: 0x1F
+%YAML:1.0
+key: 0x1F
+next: 7
+=== scalar 5: -0x10
+%YAML:1.0
+key: -0x10
+next: 7
+=== scalar 6: 08
+%YAML:1.0
+key: 08
+next: 7
+=== scalar 7: 4294967297
+%YAML:1.0
+key: 4294967297
+next: 7
+=== scalar 8: 2147483648
+%YAML:1.0
+key: 2147483648
+next: 7
+=== scalar 9: -2147483649
+%YAML:1.0
+key: -2147483649
+next: 7
+=== scalar 10: 447.0372
+%YAML:1.0
+key: 447.0372
+next: 7
+=== scalar 11: 2.400000e-03
+%YAML:1.0
+key: 2.400000e-03
+next: 7
+=== scalar 12: 3.e-03
+%YAML:1.0
+key: 3.e-03
+next: 7
+=== scalar 13: .3205e3
+%YAML:1.0
+key: .3205e3
+next: 7
+=== scalar 14: 4.350e+02
+%YAML:1.0
+key: 4.350e+02
+next: 7
+=== scalar 15: -.5
+%YAML:1.0
+key: -.5
+next: 7
+=== scalar 16: 1.
+%YAML:1.0
+key: 1.
+next: 7
+=== scalar 17: 1e3
+%YAML:1.0
+key: 1e3
+next: 7
+=== scalar 18: 1E3
+%YAML:1.0
+key: 1E3
+next: 7
+=== scalar 19: 1.5E3
+%YAML:1.0
+key: 1.5E3
+next: 7
+=== scalar 20: 1e
+%YAML:1.0
+key: 1e
+next: 7
+=== scalar 21: 1e+
+%YAML:1.0
+key: 1e+
+next: 7
+=== scalar 22: 1.5x
+%YAML:1.0
+key: 1.5x
+next: 7
+=== scalar 23: 12abc
+%YAML:1.0
+key: 12abc
+next: 7
+=== scalar 24: 1_000
+%YAML:1.0
+key: 1_000
+next: 7
+=== scalar 25: 1.5.3
+%YAML:1.0
+key: 1.5.3
+next: 7
+=== scalar 26: 2.5
+%YAML:1.0
+key: 2.5
+next: 7
+=== scalar 27: 3.5
+%YAML:1.0
+key: 3.5
+next: 7
+=== scalar 28: -2.5
+%YAML:1.0
+key: -2.5
+next: 7
+=== scalar 29: 3e9
+%YAML:1.0
+key: 3e9
+next: 7
+=== scalar 30: -3e9
+%YAML:1.0
+key: -3e9
+next: 7
+=== scalar 31: 1e400
+%YAML:1.0
+key: 1e400
+next: 7
+=== scalar 32: 1e-400
+%YAML:1.0
+key: 1e-400
+next: 7
+=== scalar 33: .inf
+%YAML:1.0
+key: .inf
+next: 7
+=== scalar 34: -.inf
+%YAML:1.0
+key: -.inf
+next: 7
+=== scalar 35: +.inf
+%YAML:1.0
+key: +.inf
+next: 7
+=== scalar 36: .Inf
+%YAML:1.0
+key: .Inf
+next: 7
+=== scalar 37: .NaN
+%YAML:1.0
+key: .NaN
+next: 7
+=== scalar 38: .nan
+%YAML:1.0
+key: .nan
+next: 7
+=== scalar 39: inf
+%YAML:1.0
+key: inf
+next: 7
+=== scalar 40: nan
+%YAML:1.0
+key: nan
+next: 7
+=== scalar 41: 0
+%YAML:1.0
+key: 0
+next: 7
+=== scalar 42: -0
+%YAML:1.0
+key: -0
+next: 7
+=== scalar 43: -0.0
+%YAML:1.0
+key: -0.0
+next: 7
+=== scalar 44: 0.1
+%YAML:1.0
+key: 0.1
+next: 7
+=== scalar 45: 1500 # comment
+%YAML:1.0
+key: 1500 # comment
+next: 7
+=== scalar 46: 1.5 # comment
+%YAML:1.0
+key: 1.5 # comment
+next: 7
+=== scalar 47: 1.5# comment
+%YAML:1.0
+key: 1.5# comment
+next: 7
+=== scalar 48: PinHole
+%YAML:1.0
+key: PinHole
+next: 7
+=== scalar 49: PinHole # comment
+%YAML:1.0
+key: PinHole # comment
+next: 7
+=== scalar 50: "PinHole" # comment
+%YAML:1.0
+key: "PinHole" # comment
+next: 7
+=== scalar 51: 'PinHole'
+%YAML:1.0
+key: 'PinHole'
+next: 7
+=== scalar 52: 'it''s'
+%YAML:1.0
+key: 'it''s'
+next: 7
+=== scalar 53: "a\tb"
+%YAML:1.0
+key: "a\tb"
+next: 7
+=== scalar 54: "q\x41\101\a\"z"
+%YAML:1.0
+key: "q\x41\101\a\"z"
+next: 7
+=== scalar 55: "esc \\ \' \n \r"
+%YAML:1.0
+key: "esc \\ \' \n \r"
+next: 7
+=== scalar 56: "\x"
+%YAML:1.0
+key: "\x"
+next: 7
+=== scalar 57: "unterminated
+%YAML:1.0
+key: "unterminated
+next: 7
+=== scalar 58: 'unterminated
+%YAML:1.0
+key: 'unterminated
+next: 7
+=== scalar 59: a b c
+%YAML:1.0
+key: a b c
+next: 7
+=== scalar 60: a b   
+%YAML:1.0
+key: a b   
+next: 7
+=== scalar 61: x:y
+%YAML:1.0
+key: x:y
+next: 7
+=== scalar 62: x: y
+%YAML:1.0
+key: x: y
+next: 7
+=== scalar 63: my atlas # not a comment
+%YAML:1.0
+key: my atlas # not a comment
+next: 7
+=== scalar 64: "my atlas # not a comment"
+%YAML:1.0
+key: "my atlas # not a comment"
+next: 7
+=== scalar 65: !!str 5
+%YAML:1.0
+key: !!str 5
+next: 7
+=== scalar 66: !str 5
+%YAML:1.0
+key: !str 5
+next: 7
+=== scalar 67: !int 3
+%YAML:1.0
+key: !int 3
+next: 7
+=== scalar 68: !int 3.7
+%YAML:1.0
+key: !int 3.7
+next: 7
+=== scalar 69: !float 3
+%YAML:1.0
+key: !float 3
+next: 7
+=== scalar 70: !str abc
+%YAML:1.0
+key: !str abc
+next: 7
+=== scalar 71: !!opencv-matrix
+%YAML:1.0
+key: !!opencv-matrix
+next: 7
+=== scalar 72: !! x
+%YAML:1.0
+key: !! x
+next: 7
+=== scalar 73: |
+%YAML:1.0
+key: |
+next: 7
+=== scalar 74: >
+%YAML:1.0
+key: >
+next: 7
+=== scalar 75: ?
+%YAML:1.0
+key: ?
+next: 7
+=== scalar 76: -
+%YAML:1.0
+key: -
+next: 7
+=== scalar 77: - 5
+%YAML:1.0
+key: - 5
+next: 7
+=== scalar 78: [1, 2, 3]
+%YAML:1.0
+key: [1, 2, 3]
+next: 7
+=== scalar 79: [1, 2,]
+%YAML:1.0
+key: [1, 2,]
+next: 7
+=== scalar 80: [1 2]
+%YAML:1.0
+key: [1 2]
+next: 7
+=== scalar 81: []
+%YAML:1.0
+key: []
+next: 7
+=== scalar 82: {a: 1, b: 2}
+%YAML:1.0
+key: {a: 1, b: 2}
+next: 7
+=== scalar 83: {a: 1]
+%YAML:1.0
+key: {a: 1]
+next: 7
+=== scalar 84: [1, [2, 3], {c: 4}]
+%YAML:1.0
+key: [1, [2, 3], {c: 4}]
+next: 7
+=== scalar 85: [a, 'b', "c"]
+%YAML:1.0
+key: [a, 'b', "c"]
+next: 7
+=== scalar 86: ~
+%YAML:1.0
+key: ~
+next: 7
+=== scalar 87: null
+%YAML:1.0
+key: null
+next: 7
+=== scalar 88: true
+%YAML:1.0
+key: true
+next: 7
+=== scalar 89: Yes
+%YAML:1.0
+key: Yes
+next: 7
+=== scalar 90: @x
+%YAML:1.0
+key: @x
+next: 7
+=== scalar 91: `x`
+%YAML:1.0
+key: `x`
+next: 7
+=== scalar 92: %x
+%YAML:1.0
+key: %x
+next: 7
+=== scalar 93: &a 5
+%YAML:1.0
+key: &a 5
+next: 7
+=== scalar 94: *a
+%YAML:1.0
+key: *a
+next: 7
+=== scalar 95: 1.0<TAB>
+%YAML:1.0
+key: 1.0<TAB>
+next: 7
+=== scalar 96: 1.0 <TAB>
+%YAML:1.0
+key: 1.0 <TAB>
+next: 7
+=== scalar 97: abc<TAB>def
+%YAML:1.0
+key: abc<TAB>def
+next: 7
+=== scalar 98: "a<TAB>b"
+%YAML:1.0
+key: "a<TAB>b"
+next: 7
+=== scalar 99: 5:
+%YAML:1.0
+key: 5:
+next: 7
+=== scalar 100: -.
+%YAML:1.0
+key: -.
+next: 7
+=== scalar 101: +.
+%YAML:1.0
+key: +.
+next: 7
+=== scalar 102: .
+%YAML:1.0
+key: .
+next: 7
+=== scalar 103: .5.
+%YAML:1.0
+key: .5.
+next: 7
+=== scalar 104: 0.
+%YAML:1.0
+key: 0.
+next: 7
+=== scalar 105: 00
+%YAML:1.0
+key: 00
+next: 7
+=== scalar 106: 0b101
+%YAML:1.0
+key: 0b101
+next: 7
+=== scalar 107: 0o17
+%YAML:1.0
+key: 0o17
+next: 7
+=== scalar 108: 1e+5
+%YAML:1.0
+key: 1e+5
+next: 7
+=== scalar 109: 1E+5
+%YAML:1.0
+key: 1E+5
+next: 7
+=== scalar 110: +1.5e-3
+%YAML:1.0
+key: +1.5e-3
+next: 7
+=== scalar 111:   12
+%YAML:1.0
+key:   12
+next: 7
+=== scalar 112: 1,5
+%YAML:1.0
+key: 1,5
+next: 7
+=== settings excerpt
+%YAML:1.0
+# Generated by phonevio.
+File.version: "1.0"
+
+Camera.type: "PinHole"
+Camera1.fx: 447.0372
+Camera1.k1: 0.000000
+
+Camera.fps: 30
+IMU.T_b_c1: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: f
+   data: [0.00000000, -1.00000000, 0.00000000, 0.00000000,
+         -1.00000000, 0.00000000, 0.00000000, 0.00000000,
+         0.00000000, 0.00000000, -1.00000000, 0.00000000,
+         0.00000000, 0.00000000, 0.00000000, 1.00000000]
+
+IMU.NoiseGyro: 2.400000e-03
+=== matrix dt d
+%YAML:1.0
+T: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: d
+   data: [0.0148655429818, -0.999880929698, 0.00414029679422, -0.0216401454975,
+         0.999557249008, 0.0149672133247, 0.025715529948, -0.064676986768,
+         -0.0257744366974, 0.00375618835797, 0.999660727178, 0.00981073058949,
+         0.0, 0.0, 0.0, 1.0]
+=== matrix 3x4 ints octal
+%YAML:1.0
+T: !!opencv-matrix
+  rows: 3
+  cols: 4
+  dt: f
+  data: [ 1, 0, 0, 010,
+          0, 1, 0, 0x10,
+          0, 0, 1, -3 ]
+=== matrix wrong count
+%YAML:1.0
+T: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: f
+   data: [1, 2, 3]
+=== matrix missing dt
+%YAML:1.0
+T: !!opencv-matrix
+   rows: 4
+   cols: 4
+   data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+=== matrix 2x4
+%YAML:1.0
+T: !!opencv-matrix
+   rows: 2
+   cols: 4
+   dt: f
+   data: [1, 0, 0, 0, 0, 1, 0, 0]
+=== matrix rows real
+%YAML:1.0
+T: !!opencv-matrix
+   rows: 3.6
+   cols: 4.4
+   dt: f
+   data: [1, 0, 0, 0.5, 0, 1, 0, 0.25, 0, 0, 1, 0.125, 0, 0, 0, 1]
+=== matrix string element
+%YAML:1.0
+T: !!opencv-matrix
+   rows: 1
+   cols: 1
+   dt: f
+   data: [abc]
+=== matrix comment inside
+%YAML:1.0
+T: !!opencv-matrix
+   rows: 4 # rows
+   cols: 4
+   dt: "f"
+   data: [1, 0, 0, 0,   # first row
+          0, 1, 0, 0,
+          0, 0, 1, 0, 0, 0, 0, 1]
+=== map without tag
+%YAML:1.0
+T:
+   rows: 4
+   cols: 4
+   dt: f
+   data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+after: 1
+=== empty value then key
+%YAML:1.0
+a: 1
+b:
+c: 2
+=== duplicate key
+%YAML:1.0
+a: 1
+a: 2
+b: 3
+=== deeper line after scalar
+%YAML:1.0
+a: 1
+  b: 2
+=== shallower line
+%YAML:1.0
+  a: 1
+ b: 2
+=== indented document
+%YAML:1.0
+  a: 1
+  b: 2
+=== key without space
+%YAML:1.0
+a:b
+c: 2
+=== inline map value
+%YAML:1.0
+a: x:y
+c: 2
+=== nested map
+%YAML:1.0
+outer:
+  inner: 1
+  other: two
+last: 3.5
+=== nested deep
+%YAML:1.0
+a:
+  b:
+    c:
+      d: 1
+    e: 2
+f: 3
+=== block seq
+%YAML:1.0
+list:
+  - 1
+  - two
+  - [3, 4]
+next: 5
+=== block seq same indent
+%YAML:1.0
+list:
+- 1
+- 2
+next: 5
+=== tab after value
+%YAML:1.0
+a: 1<TAB>
+c: 2
+=== tab indent
+%YAML:1.0
+<TAB>a: 1
+=== tab in comment
+%YAML:1.0
+a: 1 # x<TAB>y
+c: 2
+=== no header
+a: 1
+b: 2
+=== yaml 2
+%YAML:2.0
+a: 1
+=== yaml space
+%YAML 1.0
+a: 1
+=== header only
+%YAML:1.0
+=== header and comment
+%YAML:1.0
+# nothing
+=== empty file
+<NOEOL>
+=== bom
+<BOM>%YAML:1.0
+a: 1
+=== crlf
+%YAML:1.0<CR>
+a: 1<CR>
+b: "x"<CR>
+c: 2.5<CR>
+=== no final eol
+%YAML:1.0
+a: 1
+b: 2
+<NOEOL>
+=== no final eol string
+%YAML:1.0
+a: PinHole
+<NOEOL>
+=== document markers
+%YAML:1.0
+---
+a: 1
+...
+=== document marker then key
+%YAML:1.0
+---
+a: 1
+---
+b: 2
+=== quoted key
+%YAML:1.0
+"a": 1
+=== quoted key second
+%YAML:1.0
+z: 0
+"a": 1
+=== key with spaces
+%YAML:1.0
+a b: 1
+c d : 2
+=== key with colon
+%YAML:1.0
+key with : colon: 1
+=== key starting with digit
+%YAML:1.0
+3d: 1
+=== key starting with digit second
+%YAML:1.0
+a: 0
+3d: 1
+=== key starting with dash
+%YAML:1.0
+a: 0
+-b: 1
+=== empty key
+%YAML:1.0
+a: 0
+ : 1
+=== missing colon
+%YAML:1.0
+a: 0
+b 1
+=== comment lines
+%YAML:1.0
+a: 1
+# comment
+   # indented comment
+b: 2
+=== flow root
+%YAML:1.0
+{a: 1, b: [1, 2]}
+=== seq root
+%YAML:1.0
+- 1
+- 2
+=== scalar root
+%YAML:1.0
+5
+=== flow multi line
+%YAML:1.0
+a: [1, 2,
+   3, 4]
+b: 1
+=== flow multi line shallow
+%YAML:1.0
+a: [1, 2,
+3, 4]
+b: 1
+=== long string
+%YAML:1.0
+a: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+=== utf8 string
+%YAML:1.0
+a: "Gómez Rodríguez"
+b: Zürich
+=== real settings tail
+%YAML:1.0
+ORBextractor.nFeatures: 1500
+ORBextractor.scaleFactor: 1.2
+Viewer.ViewpointY: -0.7
+System.LoadAtlasFromFile: "atlas.osa"
+System.thFarPoints: 20.0
+loopClosing: 1

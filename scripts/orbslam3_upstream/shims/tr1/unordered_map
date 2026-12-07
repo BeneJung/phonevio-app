@@ -1,0 +1,9 @@
+// g2o (as bundled with ORB-SLAM3) asks for the pre-C++11 header <tr1/unordered_map>, which
+// Apple's standard library does not have. The C++11 container under the old name.
+#pragma once
+#include <unordered_map>
+namespace std { namespace tr1 {
+using std::unordered_map;
+using std::unordered_multimap;
+using std::hash;
+} }

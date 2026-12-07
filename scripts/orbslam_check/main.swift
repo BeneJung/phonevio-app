@@ -1,9 +1,9 @@
 //
 //  Runs the app's ORB-SLAM3 pass (OrbSlamPass.swift) on a recording folder as the app
-//  stores it, on the Mac, against the Mac part of the framework built in orbslam3-ios.
+//  stores it, on the Mac, with the Swift port compiled in (scripts/orbslam_check/build.sh).
 //
 //  build:  see scripts/orbslam_check/build.sh
-//  usage:  orbslam_check <recording folder> <ORBvoc.bin> <out folder> [delay=0.015] [pace=0] [keep=1] [repeat=1]
+//  usage:  orbslam_check <recording folder> <ORBvoc.bin> <out folder> [delay=0] [pace=0] [repeat=1]
 //  output: <out>/orbslam3_trajectory.txt (time [ns] x y z qx qy qz qw, camera in the world),
 //          orbslam3_map.ply, shot.json (for scripts/map_render)
 //
@@ -11,16 +11,14 @@ import Foundation
 import simd
 
 let args = CommandLine.arguments
-guard args.count >= 4 else { print("usage: orbslam_check <recording folder> <ORBvoc.bin> <out folder> [delay=0.015]"); exit(1) }
-var delay = 0.015
+guard args.count >= 4 else { print("usage: orbslam_check <recording folder> <ORBvoc.bin> <out folder> [delay=0]"); exit(1) }
+var delay = 0.0
 var pace = 0.0
-var keep = true
 var repeats = 1
 for a in args.dropFirst(4) {
     let kv = a.split(separator: "=")
     if kv[0] == "delay" { delay = Double(kv[1])! }
     if kv[0] == "pace" { pace = Double(kv[1])! }
-    if kv[0] == "keep" { keep = kv[1] != "0" }
     if kv[0] == "repeat" { repeats = Int(kv[1])! }
 }
 /// Memory this process holds [MB], as Activity Monitor counts it.
@@ -33,11 +31,11 @@ func memoryNow() -> Double {
 }
 // repeat=n: the pass n times in this process, to see what memory each run leaves behind.
 for run in 1..<repeats {
-    _ = try? runOrbSlamPass(directory: URL(fileURLWithPath: args[1]), vocabulary: URL(fileURLWithPath: args[2]), delay: delay, pace: pace, keepYoungMaps: keep)
+    _ = try? runOrbSlamPass(directory: URL(fileURLWithPath: args[1]), vocabulary: URL(fileURLWithPath: args[2]), delay: delay, pace: pace)
     print(String(format: "after run %d: %.0f MB held", run, memoryNow()))
 }
 do {
-    let out = try runOrbSlamPass(directory: URL(fileURLWithPath: args[1]), vocabulary: URL(fileURLWithPath: args[2]), delay: delay, pace: pace, keepYoungMaps: keep)
+    let out = try runOrbSlamPass(directory: URL(fileURLWithPath: args[1]), vocabulary: URL(fileURLWithPath: args[2]), delay: delay, pace: pace)
     let folder = args[3]
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     var text = ""
@@ -59,6 +57,12 @@ do {
     print(String(format: "frames %d, located %d, poses %d, maps %d, keyframes %d, map points %d; loading %.1f s, tracking %.1f s (%.1f ms per frame); path %.2f m, fastest %.2f m/s",
                  out.frames, out.located, out.ns.count, out.maps, out.keyframes, out.points.count, out.loadSeconds, out.trackSeconds,
                  1000 * out.trackSeconds / Double(max(out.frames, 1)), out.pathLength, out.fastest))
+    print(String(format: "decoder %.2f ms, working image %.2f ms, ORB-SLAM3 %.2f ms per frame (%d decoded, %d handed)",
+                 1000 * out.decodeSeconds / Double(max(out.framesDecoded, 1)), 1000 * out.reduceSeconds / Double(max(out.frames, 1)),
+                 1000 * out.slamSeconds / Double(max(out.frames, 1)), out.framesDecoded, out.frames))
+    if let reference = readArkitPath(URL(fileURLWithPath: args[1])), let c = compareToArkit(ns: out.ns, p: out.p, reference: reference) {
+        print(String(format: "from ARKit %.4f m (scaled %.4f m), covered %.3f", c.rmse, c.rmseScaled, c.covered))
+    }
     if repeats > 1 { print(String(format: "after run %d: %.0f MB held", repeats, memoryNow())) }
 } catch {
     print("failed: \(error)")

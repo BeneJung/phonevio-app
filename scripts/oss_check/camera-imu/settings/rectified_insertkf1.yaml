@@ -1,0 +1,52 @@
+%YAML:1.0
+# Synthetic settings for the camera-imu check (scripts/oss_check/camera-imu): a Rectified camera
+# (no distortion read), only newWidth, InsertKFsWhenLost: 1, a rotation about z in T_b_c1 with
+# a translation, numbers written in several forms.
+File.version: "1.0"
+
+Camera.type: "Rectified"
+Camera1.fx: 4.350e+02
+Camera1.fy: 435.25
+Camera1.cx: .3205e3
+Camera1.cy: 2.41e2
+
+Camera.width: 640
+Camera.height: 480
+Camera.newWidth: 320
+Camera.fps: 30
+Camera.RGB: 1
+
+IMU.T_b_c1: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: f
+   data: [ 0.8660254, -0.5, 0., 0.012,
+           0.5, 0.8660254, 0., -0.034,
+           0., 0., 1., 0.0056,
+           0., 0., 0., 1. ]
+
+IMU.NoiseGyro: 0.004
+IMU.NoiseAcc: 0.04
+IMU.GyroWalk: 0.0001
+IMU.AccWalk: 0.001
+IMU.Frequency: 100.
+IMU.InsertKFsWhenLost: 1
+
+ORBextractor.nFeatures: 2000
+ORBextractor.scaleFactor: 1.15
+ORBextractor.nLevels: 10
+ORBextractor.iniThFAST: 25
+ORBextractor.minThFAST: 9
+
+System.thFarPoints: 15.5
+
+Viewer.KeyFrameSize: 0.05
+Viewer.KeyFrameLineWidth: 1.0
+Viewer.GraphLineWidth: 0.9
+Viewer.PointSize: 2.0
+Viewer.CameraSize: 0.08
+Viewer.CameraLineWidth: 3.0
+Viewer.ViewpointX: 0.0
+Viewer.ViewpointY: -0.7
+Viewer.ViewpointZ: -1.8
+Viewer.ViewpointF: 500.0
