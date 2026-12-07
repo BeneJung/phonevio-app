@@ -4,14 +4,16 @@
 //  live odometry, with the IMU arriving in between. Writes what the phone would have at
 //  the end and what it would have shown on the way.
 //
-//  build:  swiftc -O ../../StrayScanner/Guidance/LiveTracker.swift ../../StrayScanner/Guidance/RecordingPass.swift \
-//              ../../StrayScanner/Odometry/*.swift main.swift -o live_check
+//  build:  ./build.sh [<out binary>]   (Our VIO's sources, StrayScanner/OurVIO, with the app's readers of a
+//          recording; ../our_vio_build.sh)
 //  usage:  live_check <euroc folder> <out.txt> [name=value ...]
 //  output: <out.txt>       final trajectory, time [ns] x y z qx qy qz qw
 //          <out.txt>.live  the same frames at the scale known when each came in
-//          <out.txt>.fits  the fits of the live scale: time, scale, final scale, |g|, stencils, seconds
+//          <out.txt>.fits  the fits of the live scale: time, scale, final scale, |g|, stencils, seconds, relative scale sigma
 //          <out.txt>.log   last line: summary
 //          <out.txt>.shot_<n>.json  with shots=1: the pictures of the map at a third, two thirds, the end, and the final one
+//          <out.txt>.mounting.json  with mounting=1: the camera-IMU rotation from the whole recording's tracks
+//                                   (MountingCalibration.swift; measured only, the live chain keeps calibration.json's)
 //
 import Foundation
 import ImageIO
@@ -51,7 +53,36 @@ let cam = calib["camera"] as! [String: Any]
 func num(_ k: String) -> Float { Float(truncating: cam[k] as! NSNumber) }
 let M = (calib["R_imu_cam"] as! [[NSNumber]]).map { $0.map { Double(truncating: $0) } }
 
+// Lens distortion of calibration.json (k1 k2 p1 p2, radial-tangential, normalised coordinates;
+// zeros for the phone's own recordings, a dataset's Kalibr values for ADVIO). Used only with
+// lens=1: on advio-15 it moved our result away from ARKit although it fits the gyro better
+// (docs/OWN_VIO.md, "ADVIO's lens", 4 Dec 2026); off reproduces all runs before that day.
+let lensK = ((calib["distortion"] as? [NSNumber]) ?? []).map { Double(truncating: $0) } + [0, 0, 0, 0]
+var useLens = false
+/// The point seen at (xd, yd) in focal lengths, distortion taken out (fixed-point iteration).
+func undistortNormalised(_ xd: Double, _ yd: Double) -> (Double, Double) {
+    let (k1, k2, p1, p2) = (lensK[0], lensK[1], lensK[2], lensK[3])
+    if !useLens || (k1 == 0 && k2 == 0 && p1 == 0 && p2 == 0) { return (xd, yd) }
+    var x = xd, y = yd
+    for _ in 0..<20 {
+        let r2 = x * x + y * y
+        let radial = 1 + k1 * r2 + k2 * r2 * r2
+        x = (xd - (2 * p1 * x * y + p2 * (r2 + 2 * x * x))) / radial
+        y = (yd - (p1 * (r2 + 2 * y * y) + 2 * p2 * x * y)) / radial
+    }
+    return (x, y)
+}
+
+/// The point at (x, y) in focal lengths without distortion as the lens shows it (lens=1).
+func distortNormalised(_ x: Double, _ y: Double) -> (Double, Double) {
+    let (k1, k2, p1, p2) = (lensK[0], lensK[1], lensK[2], lensK[3])
+    if !useLens || (k1 == 0 && k2 == 0 && p1 == 0 && p2 == 0) { return (x, y) }
+    let r2 = x * x + y * y, radial = 1 + k1 * r2 + k2 * r2 * r2
+    return (x * radial + 2 * p1 * x * y + p2 * (r2 + 2 * x * x), y * radial + p1 * (r2 + 2 * y * y) + 2 * p2 * x * y)
+}
+
 var tcfg = LiveTrackerConfig()
+var refound = 0, hinted = 0, relabelled = 0   // lost map points found again, and hints given (refind=)
 tcfg.cameraDelay = 0           // the export already put the image stamps on the IMU clock
 tcfg.gyroBuffer = Int.max / 2
 var cfg = LiveOdometryConfig()
@@ -65,20 +96,35 @@ var loops = 1       // play the recording this often, back and forth, to make a 
 var recordAt = -1.0 // s: "record" pressed this long after the first image; what came before is the warm-up the app has now
 var every = 1       // only every n-th image (as the full pass's frame choice at half the rate)
 var startAt = 0.0   // s: images before this are left out (the app before the warm-up: the odometry starts with the recording)
+var measureMounting = false   // the camera-IMU rotation from the tracks at the end, logged only (MountingCalibration.swift)
+var mountingDump: String?     // with mounting=1, for the Python twin: <path>.rays (t id x y z ... per frame), <path>.json
 for a in args.dropFirst(3) {
-    let kv = a.split(separator: "="); let v = Double(kv[1])!
+    let kv = a.split(separator: "=")
+    if kv[0] == "mountingDump" { mountingDump = String(kv[1]); continue }
+    let v = Double(kv[1])!
     switch kv[0] {
+    case "lens": useLens = v > 0
+    case "mounting": measureMounting = v > 0
     case "height": tcfg.workingHeight = Int(v)
+    case "refind": tcfg.refindRadius = Float(v)   // px at working resolution, 0 off: lost map points found again (LiveTrackerConfig.refindRadius)
+    case "refindNCC": tcfg.refindMinNCC = Float(v)
+    case "refindMargin": tcfg.refindMargin = Float(v)
+    case "refindAge": tcfg.refindRelabelAge = Double(v)
+    case "geoGate": tcfg.geometricGate = Float(v)   // px at 240 rows, 0 off (LiveTrackerConfig.geometricGate)
     case "minDistance": tcfg.minDistance = Float(v)
     case "window": tcfg.window = Int(v)
     case "fb": tcfg.forwardBackward = Float(v)
     case "border": tcfg.border = Int(v)
     case "gainRadius": tcfg.gainRadius = Int(v)
     case "seed": cfg.odometry.seed = UInt64(v)
+    case "triUnc": cfg.odometry.triUncertaintyPx = v   // px at 480 rows, 0 off (OdometryConfig.triUncertaintyPx)
     case "alignWindow": cfg.alignWindow = v
     case "alignEvery": cfg.alignEvery = v
     case "alignAfter": cfg.alignAfter = v
     case "minStencils": cfg.minStencils = Int(v)
+    case "certain": cfg.scaleCertainty = v   // relative sigma of the scale a fit must reach, 0 off (LiveOdometryConfig.scaleCertainty)
+    case "certainAfter": cfg.certainAfter = v
+    case "certainMin": cfg.certainMinStencils = Int(v)
     case "keep": cfg.odometry.keepSeconds = v
     case "lag": lag = v
     case "delay": delay = v
@@ -93,12 +139,15 @@ for a in args.dropFirst(3) {
     case "record": recordAt = v
     case "from": startAt = v
     case "drop": cfg.dropBeforeRecording = v > 0
-    case "segSigma": InertialAlignConfig.checkSegmentStepSigma = v
-    case "scaleStep": InertialAlignConfig.checkScaleStepSigma = v
-    case "pathSide": InertialAlignConfig.checkPathSide = v
-    case "pathSideWeak": InertialAlignConfig.checkPathSideWeak = v
-    case "weakBelow": InertialAlignConfig.checkWeakBelow = v
-    case "strongAbove": InertialAlignConfig.checkStrongAbove = v
+    case "segSigma": cfg.align.segmentStepSigma = v
+    case "scaleStep": cfg.align.scaleStepSigma = v
+    case "pathSide": cfg.align.pathSide = v
+    case "shortSpan": cfg.align.shortSpan = v   // s, an extra shorter stencil (InertialAlignConfig.shortSpan)
+    case "stencilVis": cfg.align.stencilVisualSigma = v   // m, stencils weighted by the accelerometer noise (InertialAlignConfig.stencilVisualSigma)
+    case "lever": cfg.align.leverArm = v > 0   // lever arm as unknowns of the alignment (InertialAlignConfig.leverArm)
+    case "pathSideWeak": cfg.align.pathSideWeak = v
+    case "weakBelow": cfg.align.weakBelow = v
+    case "strongAbove": cfg.align.strongAbove = v
     case "every": every = Int(v)
     case "keepLongest": cfg.keepLongest = v
     case "dropBatch": cfg.dropBatch = Int(v)
@@ -172,6 +221,8 @@ func save(_ s: LiveMapSnapshot, _ name: String) {
 }
 var pressed = false
 var previousT = -Double.infinity
+// With mounting=1: every frame's tracks as rays, for the estimate at the end.
+var mountT: [Double] = [], mountIds: [[Int32]] = [], mountRays: [[SIMD3<Float>]] = [], mountFocal = 0.0
 for (k, f) in files.enumerated() {
     if stamps[k] < stamps[0] + startAt { continue }
     if every > 1 && k % every != 0 { continue }
@@ -199,10 +250,29 @@ for (k, f) in files.enumerated() {
     }
     let half = 0.5 * (1 - s)
     let fx = num("fx") * s, fy = num("fy") * s, cx = num("cx") * s - half, cy = num("cy") * s - half
-    _ = tracker.process(image: image, timestamp: t, fx: fx, fy: fy, cx: cx, cy: cy)
+    var hintCount = 0
+    if tcfg.refindRadius > 0 {   // where the map puts its lost points, on the image as the lens shows it
+        tracker.refindHints = live.lostPointsSeen(t: t, following: tracker.tracks.map { $0.id }).map { h in
+            let (xd, yd) = distortNormalised(h.x, h.y)
+            return (h.id, Float(xd) * fx + cx, Float(yd) * fy + cy)
+        }
+        hintCount = tracker.refindHints.count
+    }
+    let stats = tracker.process(image: image, timestamp: t, fx: fx, fy: fy, cx: cx, cy: cy)
+    refound += stats.refound; hinted += hintCount; relabelled += stats.relabelled
     trackMs += Date().timeIntervalSince(tic) * 1000
     used += 1
-    if let shot = live.addFrame(t: t, tracks: tracker.tracks, fx: fx, fy: fy, cx: cx, cy: cy, rows: image.height) {
+    // The tracker works on the image as it is; the odometry gets the positions without the lens.
+    let seen = tracker.tracks.map { tr -> (id: Int, x: Float, y: Float) in
+        let (xu, yu) = undistortNormalised(Double((tr.x - cx) / fx), Double((tr.y - cy) / fy))
+        return (tr.id, Float(xu) * fx + cx, Float(yu) * fy + cy)
+    }
+    if measureMounting {
+        mountT.append(t); mountIds.append(seen.map { Int32(truncatingIfNeeded: $0.id) })
+        mountRays.append(seen.map { simd_normalize(SIMD3<Float>(($0.x - cx) / fx, ($0.y - cy) / fy, 1)) })
+        mountFocal = Double((fx * fy).squareRoot()) * cfg.referenceRows / Double(max(image.height, 1))
+    }
+    if let shot = live.addFrame(t: t, tracks: seen, fx: fx, fy: fy, cx: cx, cy: cy, rows: image.height) {
         if shots, let before = lastShot {
             for (i, share) in [1.0 / 3, 2.0 / 3].enumerated() where before.frames < Int(share * Double(files.count)) && shot.frames >= Int(share * Double(files.count)) {
                 save(shot, "\(i + 1)")
@@ -234,10 +304,10 @@ var begun = false
 shown.valid = od.segment.map { begun = begun || $0 >= 0; return begun }
 try trajectoryText(shown, clockOffset: final.clockOffset - delay).write(toFile: args[2] + ".live", atomically: true, encoding: .utf8)
 
-var fitText = "time,scale,final_scale,gravity_norm,stencils,seconds\n"
+var fitText = "time,scale,final_scale,gravity_norm,stencils,seconds,scale_sigma\n"
 for f in live.fits {
     let fs = f.frame >= off && f.frame - off < res.scale.count ? res.scale[f.frame - off] : .nan
-    fitText += String(format: "%.2f,%.5f,%.5f,%.3f,%d,%.4f\n", f.time, f.scale, fs, f.gravityNorm, f.stencils, f.seconds)
+    fitText += String(format: "%.2f,%.5f,%.5f,%.3f,%d,%.4f,%.4f\n", f.time, f.scale, fs, f.gravityNorm, f.stencils, f.seconds, f.scaleSigma)
 }
 try fitText.write(toFile: args[2] + ".fits", atomically: true, encoding: .utf8)
 
@@ -265,6 +335,7 @@ report += String(format: "tracker %.1f ms per frame; odometry step median %.2f m
                  1000 * (live.snapshotSeconds.max() ?? 0), live.snapshotSeconds.count, final.seconds, final.preroll, peak, firstScale, res.t[n - 1] - res.t[0], final.pathLength,
                  lastShot?.points.count ?? 0)
 report += String(format: "frames given up before the recording: %d\n", live.droppedFrames)
+if tcfg.refindRadius > 0 { report += String(format: "lost map points found again: %d of %d hints (%d by a young track taking the old id)\n", refound, hinted, relabelled) }
 report += String(format: "metres from %@, maps %d, by vision %.1f %%, points %d, keyframes %d, %.2f s\n", res.metresFrom, maps,
                  100 * vision, od.points.count, od.keyframes.count, total + final.seconds)
 if loops > 1 {
@@ -275,6 +346,34 @@ if loops > 1 {
     for l in 2...loops { line += String(format: " %.1f", 100 * simd_length(at(Double(l) * span - 0.02) - at(Double(l % 2) * span - (l % 2 == 1 ? 0.02 : 0)))) }
     report = line + "\n" + report
     print(line)
+}
+if measureMounting {
+    // The frames are on the IMU clock already (cameraDelay 0): the delay is searched around 0.
+    let imuT = imu.map { $0.t }, gyro = imu.map { V3($0.v[0], $0.v[1], $0.v[2]) }
+    var delay0 = 0.0
+    if let path = mountingDump {
+        var text = ""
+        for k in 0..<mountT.count {
+            text += String(format: "%.9f", mountT[k])
+            for (i, id) in mountIds[k].enumerated() {
+                let r = mountRays[k][i]
+                text += String(format: " %d %.9g %.9g %.9g", id, r.x, r.y, r.z)
+            }
+            text += "\n"
+        }
+        try text.write(toFile: path + ".rays", atomically: true, encoding: .utf8)
+        let rows = (0..<3).map { r in (0..<3).map { c in cfg.mounting[c][r] } }
+        try JSONSerialization.data(withJSONObject: ["focal": mountFocal, "R_imu_cam": rows, "seed": Int(cfg.odometry.seed)])
+            .write(to: URL(fileURLWithPath: path + ".json"))
+    }
+    if let e = estimateCameraDelay(t: mountT, ids: mountIds, rays: mountRays, imuT: imuT, gyro: gyro.map { cfg.mounting.transpose * $0 }), e.trusted { delay0 = e.delay }
+    if let m = estimateMounting(t: mountT, ids: mountIds, rays: mountRays, imuT: imuT, deviceGyro: gyro, start: cfg.mounting, delay: delay0,
+                                focal: mountFocal, dim: [], odometry: cfg.odometry, assumedDelay: 0, estimateDelay: true, delaySearch: 0.06) {
+        report += m.logLines(applied: false).joined(separator: "\n") + "\n"
+        try JSONSerialization.data(withJSONObject: m.json, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: args[2] + ".mounting.json"))
+    } else {
+        report += "camera-IMU rotation not estimated: too few located pairs of frames\n"
+    }
 }
 try report.write(toFile: args[2] + ".log", atomically: true, encoding: .utf8)
 print(report.split(separator: "\n").suffix(2).joined(separator: "\n"))

@@ -1,6 +1,6 @@
 //
 //  LiveGuidance.swift
-//  phonevio live guidance
+//  PhoneVIO live guidance
 //
 //  Connects the live tracker and the guidance rules to the recording screen: feeds them
 //  camera frames and gyro samples, shows a banner (yellow for a warning, red for an error),
@@ -20,7 +20,8 @@
 //
 
 import UIKit
-import ARKit
+import CoreVideo
+import simd
 import CoreMotion
 
 let GuidanceUserDefaultsKey: String = "LiveGuidance"
@@ -157,6 +158,31 @@ final class LiveGuidance: NSObject {
     private let slowLimit: Double = 0.05  // s per frame
     private var slowFrames = 0             // main thread only
     private var tooSlow = false            // main thread only
+    // Before a recording: whether the odometry has a map and finds the camera in it. A
+    // recording started then has a path from its first frame, and what the map was built
+    // from goes into it (PrerollRecorder). The record button waits for this. Main thread only.
+    private(set) var ready = false
+    // Counted in pictures of the map, which the odometry gives every 0.2 s, not in frames:
+    // most frames come without one, and counting those as "no map" (as the first version
+    // did, 1 Dec 2026) kept the button locked for good.
+    private var readyFrames = 0            // pictures of the map in a row with the camera located in it
+    private var lostFrames = 0             // pictures in a row without
+    private let readyAfter = 2             // 0.4 s: not on the first one that happens to fit
+    private let lostAfter = 4              // 0.8 s: a short loss does not lock the button again
+    private var lastShot: LiveMapSnapshot? // the newest picture of the map, for the frames between two
+    private var loggedShot: LiveMapSnapshot?   // the same for the log; used on `queue` only
+    /// Called on the main thread when `ready` changes.
+    var onReady: ((Bool) -> Void)?
+    // A loss of the map is said when it happens, with its cause and a count. It cannot be
+    // said earlier: measured on 55 losses, neither the tracker's count of points nor the
+    // odometry's own falls more than a tenth of a second before the map is gone
+    // (docs/OWN_VIO.md, "Hints from the odometry itself"). Main thread only.
+    private var wasLocated = false
+    private var mapsBefore = 0
+    private var losses = 0                 // in this recording
+    private var lossText = ""
+    private var lossUntil: CFTimeInterval = 0
+    private var lastCause: (code: String, at: CFTimeInterval)?
 
     override init() {
         super.init()
@@ -202,11 +228,11 @@ final class LiveGuidance: NSObject {
         progress.textColor = .white
         progress.layer.cornerRadius = 10
         progress.layer.masksToBounds = true
+        progress.numberOfLines = 0
         overlay.addSubview(progress)
 
         toggle.translatesAutoresizingMaskIntoConstraints = false
-        toggle.titleLabel?.font = UIFont(name: "CourierNewPSMT", size: 15)
-        toggle.setTitleColor(.white, for: .normal)
+        toggle.tintColor = .white
         toggle.backgroundColor = UIColor.black.withAlphaComponent(0.55)
         toggle.layer.cornerRadius = 12
         toggle.layer.masksToBounds = true
@@ -224,6 +250,8 @@ final class LiveGuidance: NSObject {
             banner.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -32),
             progress.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -12),
             progress.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -12),
+            // Beside the small map in the other corner (150 wide), not over it.
+            progress.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -186),
             toggle.leadingAnchor.constraint(equalTo: anchor.leadingAnchor),
             toggle.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -17),
         ])
@@ -317,8 +345,10 @@ final class LiveGuidance: NSObject {
     }
 
     private func updateToggle() {
-        toggle.setTitle(tooSlow ? "Hints n/a" : (enabled ? "Hints on" : "Hints off"), for: .normal)
-        toggle.accessibilityLabel = enabled ? "Recording hints are on" : "Recording hints are off"
+        // A lamp: lit while the hints are shown, struck through while not, faint where they cannot be given.
+        toggle.setImage(UIImage(systemName: enabled && !tooSlow ? "lightbulb.fill" : "lightbulb.slash"), for: .normal)
+        toggle.alpha = tooSlow ? 0.5 : 1
+        toggle.accessibilityLabel = tooSlow ? "Recording hints are not available" : enabled ? "Recording hints are on" : "Recording hints are off"
     }
 
     func add(gyro data: CMGyroData) {
@@ -328,14 +358,17 @@ final class LiveGuidance: NSObject {
 
     /// Call for every camera frame, on the main thread. Frames are skipped while the
     /// previous one is still being worked on, so the camera view never waits for this.
-    func add(frame: ARFrame) {
+    func add(frame: CameraFrame) {
         // Always: the odometry runs from the moment the screen opens, hints on or off.
         guard frame.timestamp - lastProcessed >= frameSpacing else { return }
         busyLock.lock()
         let stillBusy = busy
         busyLock.unlock()
-        if stillBusy { return }
-        let buffer = frame.capturedImage
+        if stillBusy {
+            Markers.live.emitEvent("frame dropped")   // the one before is still being worked on
+            return
+        }
+        let buffer = frame.image
         guard CVPixelBufferGetPlaneCount(buffer) >= 1 else { return }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
@@ -346,30 +379,41 @@ final class LiveGuidance: NSObject {
         // The small copy is made here; the frame itself is not kept.
         let image = GrayImage(luma: base.assumingMemoryBound(to: UInt8.self), width: width, height: height,
                               bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), factor: factor)
-        let K = frame.camera.intrinsics
+        let K = frame.intrinsics
         let s = Float(1) / Float(factor)
+        // The principal point at working resolution, where the pixels read lie (as the pass,
+        // `TrackingLane.take`); before 4 Dec 2026 the tracker had cx * s (0.33 working pixels off
+        // at 240 rows) and the odometry 0.08 off.
+        let half = 0.5 * (1 - s) + GrayImage.sampleShift(factor: factor) * s
         let t = frame.timestamp
+        // How long the camera exposed this picture: with the turn rate and the focal length it
+        // gives the smear in pixels, the one number that joins light and motion. ARKit always
+        // gives it; the camera alone may not know it for a picture (nil: an empty cell, never 0).
+        let exposure = frame.exposureDuration
         busyLock.lock()
         busy = true
         busyLock.unlock()
         lastProcessed = t
         queue.async {
             let started = CACurrentMediaTime()
-            let stats = self.tracker.process(image: image, timestamp: t, fx: K.columns.0.x * s, fy: K.columns.1.y * s,
-                                             cx: K.columns.2.x * s, cy: K.columns.2.y * s)
+            let stats = Markers.interval("live tracker", in: Markers.live) {
+                self.tracker.process(image: image, timestamp: t, fx: K.columns.0.x * s, fy: K.columns.1.y * s,
+                                     cx: K.columns.2.x * s - half, cy: K.columns.2.y * s - half)
+            }
             if let since = self.currentLive?.keptSince { self.monitor.forget(before: since) }
             let state = self.monitor.update(stats)
             let collected = self.monitor.collected
             let enough = self.monitor.config.enoughAfter
             let took = CACurrentMediaTime() - started
             // The odometry takes the same points. A block of `factor` pixels became one:
-            // the centre of working pixel x is at (x + 0.5) * factor - 0.5 of the frame,
-            // and the principal point moves alike.
+            // the centre of working pixel x is at (x + 0.5) * factor - 0.5 of the frame (less
+            // half a pixel for an even factor, `sampleShift`), and the principal point moves alike.
             var shot: LiveMapSnapshot?
             if let live = self.currentLive {
-                let half = 0.5 * (1 - s)
-                shot = live.addFrame(t: t, tracks: self.tracker.tracks, fx: K.columns.0.x * s, fy: K.columns.1.y * s,
-                                     cx: K.columns.2.x * s - half, cy: K.columns.2.y * s - half, rows: image.height)
+                shot = Markers.interval("live odometry", in: Markers.live) {
+                    live.addFrame(t: t, tracks: self.tracker.tracks, fx: K.columns.0.x * s, fy: K.columns.1.y * s,
+                                  cx: K.columns.2.x * s - half, cy: K.columns.2.y * s - half, rows: image.height)
+                }
             }
             // The tracked points of this frame for the camera picture, split into those with
             // a place in the map and the rest. Before the recording there is no map: all are
@@ -386,7 +430,8 @@ final class LiveGuidance: NSObject {
                 }
             }
             let tookAll = CACurrentMediaTime() - started
-            self.write(stats, state, took, collected, tookAll - took)
+            if let shot = shot { self.loggedShot = shot }
+            self.write(stats, state, took, collected, tookAll - took, self.loggedShot, exposure)
             self.busyLock.lock()
             self.busy = false
             self.busyLock.unlock()
@@ -398,13 +443,53 @@ final class LiveGuidance: NSObject {
                     self.tooSlow = true
                     self.updateToggle()
                 }
+                let loss = self.noteLoss(shot, state)
                 if self.enabled {
-                    self.show(self.tooSlow ? GuidanceState() : state)
-                    self.showMeter(self.tooSlow ? nil : stats.mappable, state.level)
+                    self.show(self.tooSlow ? GuidanceState() : (loss ?? state))
+                    // The reserve: what the odometry itself has to hold on to, the fewest
+                    // points that fitted a position since the last look. Before there is a
+                    // map, the tracker's count of points that could go into one.
+                    if let shot = shot { self.lastShot = shot }
+                    if let shot = self.lastShot, shot.hasMap, !self.tooSlow {
+                        let least = shot.located ? shot.fittingLeast : 0
+                        self.showMeter(least, least < 20 ? .error : least < 40 ? .warning : .ok)
+                    } else {
+                        self.showMeter(self.tooSlow ? nil : stats.mappable, state.level)
+                    }
                     self.showProgress(self.tooSlow ? nil : collected, enough)
                 }
+                self.updateReady(shot)
             }
         }
+    }
+
+    /// Notes when the map is lost and when a new one starts, and gives what to say about it
+    /// for the next seconds (nil: nothing). `state` is what the monitor says of the same frame:
+    /// its last warning names the cause.
+    private func noteLoss(_ shot: LiveMapSnapshot?, _ state: GuidanceState) -> GuidanceState? {
+        let now = CACurrentMediaTime()
+        if state.level != .ok { lastCause = (state.code, now) }
+        if let shot = shot {
+            if wasLocated && !shot.located && shot.hasMap {
+                if recording { losses += 1 }
+                var why = ""
+                if let cause = lastCause, now - cause.at < 2 {
+                    if cause.code.contains("turn") { why = ": turned too fast" }
+                    else if cause.code.contains("dark") { why = ": too dark" }
+                    else if cause.code.contains("plain") { why = ": nothing to hold on to in view" }
+                    else if cause.code.contains("spot") { why = ": turned on the spot" }
+                }
+                lossText = "Map lost" + why + ". Move sideways slowly: a new one starts."
+                lossUntil = now + 3
+            } else if shot.maps > mapsBefore && mapsBefore >= 1 && shot.located {
+                lossText = "A new map has started."
+                    + (recording && losses > 0 ? " Lost \(losses) time\(losses == 1 ? "" : "s") in this recording." : "")
+                lossUntil = now + 2.5
+            }
+            wasLocated = shot.located
+            mapsBefore = shot.maps
+        }
+        return now < lossUntil ? GuidanceState(level: wasLocated ? .warning : .error, code: "map_lost", message: lossText) : nil
     }
 
     private func showMeter(_ mappable: Int?, _ level: GuidanceLevel) {
@@ -419,6 +504,27 @@ final class LiveGuidance: NSObject {
         case .warning: meter.progressTintColor = .systemYellow
         case .error: meter.progressTintColor = .systemRed
         }
+    }
+
+    /// Before a recording, hints on or off: says whether the recording can start, in the
+    /// place where the scale's progress stands while recording.
+    private func updateReady(_ shot: LiveMapSnapshot?) {
+        guard !recording else { return }
+        // Where the tracker cannot keep up nothing can be judged, and nothing is held back.
+        // Otherwise only a new picture of the map says anything; the frames between two say nothing.
+        if let shot = shot {
+            if shot.hasMap && shot.located { readyFrames += 1; lostFrames = 0 } else { lostFrames += 1; readyFrames = 0 }
+        } else if !tooSlow && !progress.isHidden {
+            return   // nothing new to say, and what was said last still stands
+        }
+        let now = ready ? lostFrames < lostAfter : (tooSlow || readyFrames >= readyAfter)
+        if now != ready {
+            ready = now
+            onReady?(now)
+        }
+        progress.isHidden = tooSlow
+        progress.text = ready ? "Ready to record" : "Move sideways to build the map.\nHold the button to record anyway."
+        progress.backgroundColor = ready ? UIColor.systemGreen.withAlphaComponent(0.8) : UIColor.black.withAlphaComponent(0.55)
     }
 
     /// Shown while recording, so that stopping too early is a choice made knowingly: until
@@ -479,6 +585,14 @@ final class LiveGuidance: NSObject {
         let new = makeLive()
         map.reset()
         map.isHidden = false
+        ready = false
+        readyFrames = 0
+        lostFrames = 0
+        wasLocated = false
+        mapsBefore = 0
+        lossUntil = 0
+        lastShot = nil
+        onReady?(false)
         queue.async {
             self.tracker.reset()
             self.monitor.reset()
@@ -497,13 +611,15 @@ final class LiveGuidance: NSObject {
     /// odometry did on the same recording.
     func startLog(in directory: URL, recordingFrom frameTime: Double, keepSince: Double?) {
         let url = directory.appendingPathComponent("guidance.csv")
-        let header = "timestamp, level, code, tracked, established, mappable, turn_rate, flow, brightness, seconds, orientation, collected_s, odometry_s\n"
+        let header = "timestamp, level, code, tracked, established, mappable, turn_rate, flow, brightness, seconds, orientation, collected_s, odometry_s, fitting, fitting_least, maps, exposure_s\n"
         FileManager.default.createFile(atPath: url.path, contents: Data(header.utf8), attributes: nil)
         logLock.lock()
         log = try? FileHandle(forWritingTo: url)
         log?.seekToEndOfFile()
         logLock.unlock()
         recording = true
+        losses = 0
+        progress.isHidden = true   // "Ready to record" has done its part; the scale's progress follows if hints are on
         map.isHidden = false
         // The odometry, tracker and map go on: the recording only marks where the result starts.
         let fresh = makeLive()
@@ -592,15 +708,64 @@ final class LiveGuidance: NSObject {
     }
 
     private func write(_ stats: LiveTrackerStats, _ state: GuidanceState, _ took: Double, _ collected: Double,
-                       _ odometry: Double) {
+                       _ odometry: Double, _ shot: LiveMapSnapshot?, _ exposure: Double?) {
         holdLock.lock()
         let held = hold.rawValue
         holdLock.unlock()
         logLock.lock()
         defer { logLock.unlock() }
         guard let log = log else { return }
-        let line = "\(stats.timestamp), \(state.level.rawValue), \(state.code), \(stats.tracked), \(stats.established), \(stats.mappable), \(stats.turnRate), \(stats.flow), \(stats.brightness), \(took), \(held), \(collected), \(odometry)\n"
+        let exposureCell = exposure.map { "\($0)" } ?? ""
+        let line = "\(stats.timestamp), \(state.level.rawValue), \(state.code), \(stats.tracked), \(stats.established), \(stats.mappable), \(stats.turnRate), \(stats.flow), \(stats.brightness), \(took), \(held), \(collected), \(odometry), \(shot?.fitting ?? 0), \(shot?.fittingLeast ?? 0), \(shot?.maps ?? 0), \(exposureCell)\n"
         log.write(Data(line.utf8))
+    }
+}
+
+/// "Camera frames while recording" (settings): the camera's pictures that our own method's
+/// tracker following the recording will choose (`DuringRecordingTracker`), made into its working
+/// image on a queue of low priority, one at a time; the camera's buffer goes back at once. A
+/// picture that comes while the one before is still being made is left out (the tracker counts
+/// it as missing). The same for ORB-SLAM3 following the recording (`DuringRecordingOrbSlam`), on
+/// a queue of its own.
+final class CameraFrameTap {
+    var tracker: DuringRecordingTracker?    // main thread
+    var orbSlam: DuringRecordingOrbSlam?    // main thread
+    private let queue = DispatchQueue(label: "cameraFrames", qos: .utility)
+    private let orbQueue = DispatchQueue(label: "cameraFrames ORB-SLAM3", qos: .utility)
+    private let lock = NSLock()
+    private var busy = false, orbBusy = false
+
+    /// A frame the recorder saved (main thread).
+    func offer(_ frame: CameraFrame) {
+        if let orb = orbSlam, orb.wantsCameraFrame(time: frame.timestamp) {
+            lock.lock()
+            let inFlight = orbBusy
+            orbBusy = true
+            lock.unlock()
+            if !inFlight {
+                let buffer = frame.image, time = frame.timestamp
+                orbQueue.async {
+                    orb.add(camera: buffer, time: time)
+                    self.lock.lock()
+                    self.orbBusy = false
+                    self.lock.unlock()
+                }
+            }
+        }
+        guard let tracker = tracker, tracker.wantsCameraFrame(time: frame.timestamp) else { return }
+        lock.lock()
+        let inFlight = busy
+        busy = true
+        lock.unlock()
+        if inFlight { return }
+        let buffer = frame.image, time = frame.timestamp
+        let rows = tracker.cfg.tracker.workingHeight, linear = tracker.cfg.linear
+        queue.async {
+            if let picture = TrackFrame(camera: buffer, workingHeight: rows, linear: linear) { tracker.add(picture: picture, time: time) }
+            self.lock.lock()
+            self.busy = false
+            self.lock.unlock()
+        }
     }
 }
 

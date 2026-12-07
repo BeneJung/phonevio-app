@@ -1,6 +1,6 @@
 //
 //  Pipeline.swift
-//  phonevio odometry on the phone
+//  Our VIO
 //
 //  From tracks and IMU to a trajectory in metres: the port of phonevio/vio/pipeline.py.
 //  Metres come from the accelerometer inside the bundle adjustment or, whenever the
@@ -11,22 +11,50 @@
 import Foundation
 import simd
 
-struct VioResult {
-    var t: [Double]
-    var p: [V3]            // metres
-    var R: [Rot]           // world <- camera
-    var valid: [Bool]      // frames with a position
-    var fromVision: [Bool] // located against the map (not carried by the IMU)
-    var metresFrom: String // "bundle adjustment", "alignment" or "none"
-    var odometry: OdometryResult
-    var up: V3?            // unit vector against gravity
-    var scale: [Double] = []  // metres per odometry unit at each frame (alignment only)
+public struct VioResult {
+    public var t: [Double]
+    public var p: [V3]            // metres
+    public var R: [Rot]           // world <- camera
+    public var valid: [Bool]      // frames with a position
+    public var fromVision: [Bool] // located against the map (not carried by the IMU)
+    public var metresFrom: String // "bundle adjustment", "alignment" or "none"
+    public var odometry: OdometryResult
+    public var up: V3?            // unit vector against gravity
+    public var scale: [Double] = []  // metres per odometry unit at each frame (alignment only)
+    public var leverArm = V3(0, 0, 0) // m, accelerometer from the camera centre as the alignment estimated it (zero unless asked for)
+}
+
+/// The accelerometer's specific force moved to the camera centre (5 Dec 2026, docs/OWN_VIO.md,
+/// "The lever arm"): the accelerometer sits `leverArm` from the camera centre (m, in the axes the
+/// samples are given in), so f_cam = f - alpha x r - w x (w x r), with the turn rate w and its
+/// rate of change alpha from the gyro by central differences, smoothed over 5 samples. The same
+/// as `make_recording.py --imu-at-camera` (there with r from the camera to the IMU, the other sign).
+public func accelMovedToCamera(imuT: [Double], gyro: [V3], accel: [V3], leverArm r: V3) -> [V3] {
+    let n = min(imuT.count, gyro.count, accel.count)
+    if n < 3 || simd_length(r) == 0 { return accel }
+    var alpha = [V3](repeating: V3(0, 0, 0), count: n)
+    for i in 0..<n {
+        let a = max(i - 1, 0), b = min(i + 1, n - 1)
+        let dt = imuT[b] - imuT[a]
+        if dt > 0 { alpha[i] = (gyro[b] - gyro[a]) / dt }
+    }
+    var out = accel
+    for i in 0..<n {
+        var smooth = V3(0, 0, 0)
+        var count = 0.0
+        for j in max(i - 2, 0)...min(i + 2, n - 1) { smooth += alpha[j]; count += 1 }
+        smooth /= count
+        let w = gyro[i]
+        out[i] = accel[i] - simd_cross(smooth, r) - simd_cross(w, simd_cross(w, r))
+    }
+    return out
 }
 
 /// The alignment on the frames a..<b only. Map segments without a located frame in that
 /// range are left out; the result refers to the frames of the range.
-func inertialAlign(frames a: Int, _ b: Int, t: [Double], R: [Rot], p: [V3], posed: [Bool], segment: [Int],
+public func inertialAlign(frames a: Int, _ b: Int, t: [Double], R: [Rot], p: [V3], posed: [Bool], segment: [Int],
                    imuT: [Double], gyro: [V3], accel: [V3], fitting: [Int] = [],
+                   tieLog: [Double] = [], tieSigma: [Double] = [],
                    config: InertialAlignConfig = InertialAlignConfig()) -> InertialAlignment? {
     if b - a < 3 { return nil }
     var number: [Int: Int] = [:]
@@ -43,21 +71,25 @@ func inertialAlign(frames a: Int, _ b: Int, t: [Double], R: [Rot], p: [V3], pose
     if i1 - i0 < 3 { return nil }
     return inertialAlign(t: Array(t[a..<b]), R: Array(R[a..<b]), p: Array(p[a..<b]), posed: pos, segment: seg,
                          imuT: Array(imuT[i0..<i1]), gyro: Array(gyro[i0..<i1]), accel: Array(accel[i0..<i1]),
-                         fitting: fitting.count == t.count ? Array(fitting[a..<b]) : [], config: config)
+                         fitting: fitting.count == t.count ? Array(fitting[a..<b]) : [],
+                         tieLog: tieLog.count == t.count ? Array(tieLog[a..<b]) : [],
+                         tieSigma: tieSigma.count == t.count ? Array(tieSigma[a..<b]) : [], config: config)
 }
 
 /// The alignment for a recording of any length. The fit takes time and memory that grow
 /// faster than the recording, so a long one is fitted in pieces of about `core` seconds,
 /// each together with `margin` seconds on either side, and the pieces are joined by their
 /// steps from frame to frame. A recording up to core + 2 margin is fitted in one piece.
-func inertialAlignPieces(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment: [Int],
+public func inertialAlignPieces(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment: [Int],
                          imuT: [Double], gyro: [V3], accel: [V3], fitting: [Int] = [], core: Double = 60, margin: Double = 15,
+                         tieLog: [Double] = [], tieSigma: [Double] = [],
                          config: InertialAlignConfig = InertialAlignConfig()) -> InertialAlignment? {
     let N = t.count
     if N < 3 { return nil }
     let T = t[N - 1] - t[0]
     if T <= core + 2 * margin {
-        return inertialAlign(t: t, R: R, p: p, posed: posed, segment: segment, imuT: imuT, gyro: gyro, accel: accel, fitting: fitting, config: config)
+        return inertialAlign(t: t, R: R, p: p, posed: posed, segment: segment, imuT: imuT, gyro: gyro, accel: accel, fitting: fitting,
+                             tieLog: tieLog, tieSigma: tieSigma, config: config)
     }
     let pieces = Int((T / core).rounded(.up))
     let length = T / Double(pieces)
@@ -73,13 +105,18 @@ func inertialAlignPieces(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment:
         if c1 <= c0 { continue }
         let a = index(t[c0] - margin), b = min(N, index(t[c1 - 1] + margin) + 1)
         fits.append((c0, c1, a, inertialAlign(frames: a, b, t: t, R: R, p: p, posed: posed, segment: segment,
-                                             imuT: imuT, gyro: gyro, accel: accel, fitting: fitting, config: config)))
+                                             imuT: imuT, gyro: gyro, accel: accel, fitting: fitting,
+                                             tieLog: tieLog, tieSigma: tieSigma, config: config)))
     }
     let good = fits.indices.filter { fits[$0].fit != nil }
     if good.isEmpty { return nil }
     var out = InertialAlignment(p: [V3](repeating: V3(0, 0, 0), count: N), source: [Int](repeating: 0, count: N),
                                 scale: [Double](repeating: .nan, count: N), gravity: [V3](repeating: V3(0, 0, 0), count: N),
                                 gravityFreeNorm: 0, accelBias: V3(0, 0, 0), stencils: [], log: [])
+    if config.leverArm {   // one lever arm for the whole recording: the median of the pieces', per axis
+        let arms = good.map { fits[$0].fit!.leverArm }
+        out.leverArm = V3(median(arms.map { $0.x }), median(arms.map { $0.y }), median(arms.map { $0.z }))
+    }
     for (i, piece) in fits.enumerated() {
         if let fit = piece.fit {
             for k in piece.c0..<piece.c1 {
@@ -107,8 +144,8 @@ func inertialAlignPieces(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment:
 }
 
 /// The odometry's result in metres.
-func metres(_ res: OdometryResult, inertial: Bool, imuT: [Double], gyro: [V3], accel: [V3]?,
-            core: Double = 60, margin: Double = 15) -> VioResult {
+public func metres(_ res: OdometryResult, inertial: Bool, imuT: [Double], gyro: [V3], accel: [V3]?,
+            core: Double = 60, margin: Double = 15, align: InertialAlignConfig = InertialAlignConfig()) -> VioResult {
     let n = res.t.count
     if inertial, res.metricFrom >= 0, let g = res.gravity {
         return VioResult(t: res.t, p: res.p, R: res.R, valid: [Bool](repeating: true, count: n), fromVision: res.posed,
@@ -116,21 +153,25 @@ func metres(_ res: OdometryResult, inertial: Bool, imuT: [Double], gyro: [V3], a
     }
     if let accel = accel,
        let ir = inertialAlignPieces(t: res.t, R: res.R, p: res.p, posed: res.posed, segment: res.segment,
-                                    imuT: imuT, gyro: gyro, accel: accel, fitting: res.fitting, core: core, margin: margin) {
+                                    imuT: imuT, gyro: gyro, accel: accel, fitting: res.fitting, core: core, margin: margin,
+                                    tieLog: res.tieLog, tieSigma: res.tieSigma, config: align) {
         let g = ir.gravity[n - 1]
+        var logged = res
+        logged.log += ir.log   // what the fit says: gaps bridged, still moments
         return VioResult(t: res.t, p: ir.p, R: res.R, valid: ir.source.map { $0 > 0 }, fromVision: ir.source.map { $0 == 1 },
-                         metresFrom: "alignment", odometry: res, up: -g / simd_length(g), scale: ir.scale)
+                         metresFrom: "alignment", odometry: logged, up: -g / simd_length(g), scale: ir.scale,
+                         leverArm: ir.leverArm)
     }
     return VioResult(t: res.t, p: res.p, R: res.R, valid: res.posed, fromVision: res.posed, metresFrom: "none",
                      odometry: res, up: nil)
 }
 
-func runVio(_ input: OdometryInput, config: OdometryConfig = OdometryConfig(),
+public func runVio(_ input: OdometryInput, config: OdometryConfig = OdometryConfig(),
             core: Double = 60, margin: Double = 15, progress: ((Int, Int) -> Bool)? = nil) -> VioResult {
     let odometry = Odometry(input, config: config)
     odometry.progress = progress
     return metres(odometry.run(), inertial: config.inertial, imuT: input.imuT, gyro: input.gyro, accel: input.accel,
-                  core: core, margin: margin)
+                  core: core, margin: margin, align: config.align)
 }
 
 // MARK: - Part of a result
@@ -138,7 +179,7 @@ func runVio(_ input: OdometryInput, config: OdometryConfig = OdometryConfig(),
 extension OdometryResult {
     /// Frames a..<end only, numbered from 0. Map segments are numbered from the first one
     /// in the part; the map points stay as they are.
-    func frames(from a: Int) -> OdometryResult {
+    public func frames(from a: Int) -> OdometryResult {
         let a = max(0, min(a, t.count))
         // Also with all frames kept: segments may not start at 0 when the odometry gave up
         // frames at the front (Odometry.dropFrames).
@@ -156,7 +197,7 @@ extension OdometryResult {
 
 extension VioResult {
     /// Frames a..<end only, numbered from 0.
-    func frames(from a: Int) -> VioResult {
+    public func frames(from a: Int) -> VioResult {
         let a = max(0, min(a, t.count))
         if a == 0 && (odometry.segment.first { $0 >= 0 } ?? 0) == 0 { return self }
         var out = self
@@ -169,7 +210,7 @@ extension VioResult {
 }
 
 /// Metres along the valid part of a path.
-func pathLength(_ res: VioResult) -> Double {
+public func pathLength(_ res: VioResult) -> Double {
     var length = 0.0
     for k in stride(from: 1, to: res.t.count, by: 1) where res.valid[k] && res.valid[k - 1] {
         length += simd_length(res.p[k] - res.p[k - 1])
@@ -179,7 +220,7 @@ func pathLength(_ res: VioResult) -> Double {
 
 /// Scale to use at every frame where the alignment gave none: the nearest earlier one,
 /// before the first the first one, and `fallback` if there is none at all.
-func filledScale(_ scale: [Double], count n: Int, fallback: Double) -> [Double] {
+public func filledScale(_ scale: [Double], count n: Int, fallback: Double) -> [Double] {
     var out = [Double](repeating: .nan, count: n)
     var last = Double.nan
     for k in 0..<n {
@@ -195,14 +236,14 @@ func filledScale(_ scale: [Double], count n: Int, fallback: Double) -> [Double] 
 
 /// Map points in the frame of a metric trajectory `pm`: a point keeps its place relative
 /// to the frame at which it was put into the map, at that frame's scale.
-func metricPoints(_ map: [(X: V3, born: Int)], odometry p: [V3], metric pm: [V3], scale: [Double]) -> [V3] {
+public func metricPoints(_ map: [(X: V3, born: Int)], odometry p: [V3], metric pm: [V3], scale: [Double]) -> [V3] {
     map.map { pm[$0.born] + scale[$0.born] * ($0.X - p[$0.born]) }
 }
 
 // MARK: - Files
 
 /// time [ns] x y z qx qy qz qw per frame with a position: what the offline tools read.
-func trajectoryText(_ res: VioResult, clockOffset: Double = 0) -> String {
+public func trajectoryText(_ res: VioResult, clockOffset: Double = 0) -> String {
     var out = ""
     for k in 0..<res.t.count where res.valid[k] {
         let q = res.R[k].vector
@@ -213,7 +254,7 @@ func trajectoryText(_ res: VioResult, clockOffset: Double = 0) -> String {
 }
 
 /// A point cloud file (PLY, text). With `colors` (one per point, red green blue) the points are coloured.
-func plyText(_ points: [V3], colors: [SIMD3<UInt8>] = []) -> String {
+public func plyText(_ points: [V3], colors: [SIMD3<UInt8>] = []) -> String {
     let coloured = colors.count == points.count && !points.isEmpty
     var out = "ply\nformat ascii 1.0\nelement vertex \(points.count)\nproperty float x\nproperty float y\nproperty float z\n"
     if coloured { out += "property uchar red\nproperty uchar green\nproperty uchar blue\n" }

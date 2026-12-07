@@ -1,6 +1,6 @@
 //
 //  Odometry.swift
-//  phonevio odometry on the phone
+//  Our VIO
 //
 //  Monocular visual-inertial odometry that takes the rotation from the gyro: the port of
 //  phonevio/vio/vo.py (see there and docs/OWN_VIO.md for the reasoning and measurements).
@@ -18,24 +18,24 @@
 import Foundation
 import simd
 
-struct OdometryConfig {
-    var initParallaxDeg = 1.5      // median rotation-compensated parallax to initialise
-    var initMinTracks = 40
+public struct OdometryConfig {
+    public var initParallaxDeg = 1.5      // median rotation-compensated parallax to initialise
+    public var initMinTracks = 40
     // Per point, before it is triangulated. 1 deg until 1 Dec 2026; with 2 the live chain on
     // the eight recordings goes from 5.8 to 4.5 cm (advio-15 14.2 to 10.3, 9559250e9a 12.7 to
     // 7.9), and the pass over the seven phone recordings is better or equal on each
     // (docs/OWN_VIO.md, "A few settings to choose from" and "Four improvements").
-    var triParallaxDeg = 2.0
-    var reprojPx = 2.0
-    var minPoseInliers = 12
-    var kfParallaxDeg = 2.0
-    var kfMinShared = 0.6          // share of the last keyframe's tracks still visible
-    var kfMaxGap = 20              // frames
-    var window = 8                 // keyframes per bundle adjustment
-    var rotSigmaRad = 0.002        // gyro prior between keyframes: fixed part
-    var rotSigmaRate = 0.002       // ... plus this per second
-    var ransacIterations = 40
-    var bundleAdjust = true
+    public var triParallaxDeg = 2.0
+    public var reprojPx = 2.0
+    public var minPoseInliers = 12
+    public var kfParallaxDeg = 2.0
+    public var kfMinShared = 0.6          // share of the last keyframe's tracks still visible
+    public var kfMaxGap = 20              // frames
+    public var window = 8                 // keyframes per bundle adjustment
+    public var rotSigmaRad = 0.002        // gyro prior between keyframes: fixed part
+    public var rotSigmaRate = 0.002       // ... plus this per second
+    public var ransacIterations = 40
+    public var bundleAdjust = true
     // Cost evaluations per bundle adjustment. 1: no step is taken, and the bundle adjustment
     // only removes points that no longer fit the keyframes of the window. That is the
     // default because it is what measured best (five seeds, eight recordings, tracks of the
@@ -44,68 +44,114 @@ struct OdometryConfig {
     // The Python odometry is at 4.7 cm, and its bundle adjustment turned out to act the
     // same way: its optimiser stops at its cap of 12 evaluations with the cost unchanged in
     // most windows. See docs/OWN_VIO.md, "The odometry on the phone".
-    var baEvaluations = 1
-    var anchors = 0                // keyframes before the window that hold its points in place
-    var biasSigma = 0.01           // rad/s, gyro bias left in the data
-    var biasGain = 0.02            // share of one frame's correction that enters the estimate
+    public var baEvaluations = 1
+    public var anchors = 0                // keyframes before the window that hold its points in place
+    public var biasSigma = 0.01           // rad/s, gyro bias left in the data
+    public var biasGain = 0.02            // share of one frame's correction that enters the estimate
     // Accelerometer inside the bundle adjustment. Off: it needs a bundle adjustment that
     // takes steps (baEvaluations of 5 or more), and measured 5.6 cm that way against 4.8 cm
     // with the alignment afterwards.
-    var inertial = false
-    var metricMinSeconds = 12.0    // located time before the first switch to metres
-    var accelSigma = 0.03          // m/s^2
-    var velPriorSigma = 0.03       // m/s, on the oldest keyframe of the window
-    var accelBiasStepSigma = 0.003 // m/s^2 between two bundle adjustments
-    var accelBiasSigma = 0.1       // m/s^2
-    var gravityStepSigma = 0.02    // m/s^2
+    public var inertial = false
+    public var metricMinSeconds = 12.0    // located time before the first switch to metres
+    public var accelSigma = 0.03          // m/s^2
+    public var velPriorSigma = 0.03       // m/s, on the oldest keyframe of the window
+    public var accelBiasStepSigma = 0.003 // m/s^2 between two bundle adjustments
+    public var accelBiasSigma = 0.1       // m/s^2
+    public var gravityStepSigma = 0.02    // m/s^2
     // What was seen in a frame is given up this long after it: a recording of ten minutes
     // would otherwise hold some hundred megabytes of it. Points not placed in 3D by then
     // start again from the current frame.
-    var keepSeconds = 30.0
-    var seed: UInt64 = 0
-    var trace = false              // for checks: one log line per located frame
+    public var keepSeconds = 30.0
+    public var seed: UInt64 = 0
+    public var trace = false              // for checks: one log line per located frame
     // Points counted per part of the image when a position is chosen (see `locate`); 0: all.
     // 2 per part of 0.2 focal lengths since 1 Dec 2026: on a wall with a regular grid of dots the
     // points of one region drifted together and outvoted the rest (advio-15 at every second
     // frame: 33.5 cm, with this 9.9; at all frames 4.5 to 4.3 cm on the eight recordings).
     // With 3 the eight are at 4.2 cm, but one seed in five still failed on that wall.
-    var perCell = 2
-    var cellSize = 0.2             // of the focal length
-    var jumpShare = 0.5
+    public var perCell = 2
+    public var cellSize = 0.2             // of the focal length
+    // Handover across a loss (docs/OWN_VIO.md, "Across a loss"): tracks that already had a place in
+    // the map before the loss and are placed again by the new map are the same points seen by
+    // both; their two places give the new map's size and shift against the old one. With
+    // `handover` the new map is put into the old one's frame; with `handoverSameMap` as well it
+    // goes on as the same map, so the fit to the accelerometer sees no break. Taken only from
+    // `handoverMinPoints` shared points, with a misfit under `handoverMisfit` of their depth.
+    public var handover = false
+    public var handoverSameMap = true
+    public var handoverMinPoints = 6
+    public var handoverMisfit = 0.1         // of the points' depth: how far a shared point may be from the fit
+    public var handoverMinShare = 0.7       // of the shared points within that
+    public var handoverMaxTurnDeg = 2.0     // between the two sets of points; more means one of the maps is wrong
+    public var handoverFittedOnly = true    // only points that fitted the last located frame before the loss
+    // Triangulation angle while the map runs empty: in a frame with fewer than `lowAngleBelow`
+    // points fitting its position, new points are placed from `lowAngleDeg` instead of
+    // `triParallaxDeg` (docs/OWN_VIO.md, stage 3d: "not tried"). 0: off.
+    public var lowAngleBelow = 0
+    public var lowAngleDeg = 1.0
+    // A new point is accepted by its depth uncertainty instead of the angle `triParallaxDeg`
+    // (VIO survey, 4 Dec 2026; OKVIS2's updateLandmarks): with the rays' directions known to
+    // this many px (at the focal length of `input.focal`), three standard deviations of its
+    // position along the worst direction must stay under 85 % of its nearest depth. With two
+    // rays that is about an angle of 3 sigma / 0.85; it differs from the angle rule where a
+    // third ray or unequal depths change the uncertainty. 0: off (the angle), as until 4 Dec 2026.
+    public var triUncertaintyPx = 0.0
+    // Turning on the spot (after Pirchheim et al. 2013, "Handling pure camera rotation in
+    // keyframe-based SLAM"): when a frame cannot be located but the tracks it shares with the
+    // last located frame have moved by less than `rotationOnlyDeg` (median, the gyro's rotation
+    // taken out), the phone only turned. The position is then held and the map kept, for at
+    // most `rotationOnlyLongest` s; if the map's points fit again, it goes on as the same map.
+    // 0: off (a loss is declared at once, as before).
+    public var rotationOnlyLongest = 0.0
+    public var rotationOnlyDeg = 0.5
+    public var rotationOnlyMinTracks = 20
+    public var rotationOnlyDimBelow: Float = 28   // mean image value under which a frame is not taken as turning (the hints' "too dark")
+    // The fit to the accelerometer (InertialAlign.swift), wherever this odometry's result is put
+    // in metres: while it runs (`inertial`), live, and after a pass.
+    public var align = InertialAlignConfig()
+
+    public init() {}
 }
 
 /// What the odometry works on: tracks as unit rays per frame, and the IMU in the camera frame.
-struct OdometryInput {
-    var t: [Double] = []          // frame times [s]
-    var ids: [[Int]] = []         // per frame: the tracks seen
-    var rays: [[V3]] = []         // per frame: their unit rays in the camera frame
-    var imuT: [Double] = []       // [s], same clock as t
-    var gyro: [V3] = []           // rad/s
-    var accel: [V3]? = nil        // specific force, m/s^2
-    var focal: Double = 500       // px, turns angles into pixels for thresholds
+public struct OdometryInput {
+    public var t: [Double] = []          // frame times [s]
+    public var ids: [[Int]] = []         // per frame: the tracks seen
+    public var rays: [[V3]] = []         // per frame: their unit rays in the camera frame
+    public var imuT: [Double] = []       // [s], same clock as t
+    public var gyro: [V3] = []           // rad/s
+    public var accel: [V3]? = nil        // specific force, m/s^2
+    public var focal: Double = 500       // px, turns angles into pixels for thresholds
+
+    public init() {}
 }
 
-struct OdometryResult {
-    var t: [Double]
-    var R: [Rot]                  // world <- camera
-    var p: [V3]
-    var posed: [Bool]             // position estimated from the map
-    var segment: [Int]            // map segment of each frame (-1 before the first map)
-    var keyframes: [Int]
-    var pointIDs: [Int]
-    var points: [V3]
-    var metricFrom: Int           // frame at which the accelerometer was switched on (-1: never)
-    var gravity: V3?
-    var accelBias: V3?
-    var log: [String]
-    var fitting: [Int] = []       // points that fitted the position of each frame
+public struct OdometryResult {
+    public var t: [Double]
+    public var R: [Rot]                  // world <- camera
+    public var p: [V3]
+    public var posed: [Bool]             // position estimated from the map
+    public var segment: [Int]            // map segment of each frame (-1 before the first map)
+    public var keyframes: [Int]
+    public var pointIDs: [Int]
+    public var points: [V3]
+    public var metricFrom: Int           // frame at which the accelerometer was switched on (-1: never)
+    public var gravity: V3?
+    public var accelBias: V3?
+    public var log: [String]
+    public var fitting: [Int] = []       // points that fitted the position of each frame
+    // For checks (step 4d of "Settings that follow the conditions"): at the first frame of a map
+    // segment, the known log of its scale against the segment before, and that value's sigma
+    // (0: none, the fit's usual loose tie applies).
+    public var tieLog: [Double] = []
+    public var tieSigma: [Double] = []
 }
 
 // MARK: - Geometry with known rotation
 
 /// Direction of p2 - p1 from world directions of the same points. Each point gives
 /// t . (d1 x d2) = 0; two points fix the direction (2-point RANSAC).
-func translationDirection(_ d1: [V3], _ d2: [V3], threshold thr: Double, rng: inout SeededGenerator,
+public func translationDirection(_ d1: [V3], _ d2: [V3], threshold thr: Double, rng: inout SeededGenerator,
                           iterations: Int = 60) -> (t: V3?, inliers: [Bool]) {
     let count = d1.count
     let n = (0..<count).map { simd_cross(d1[$0], d2[$0]) }
@@ -159,7 +205,21 @@ func translationDirection(_ d1: [V3], _ d2: [V3], threshold thr: Double, rng: in
 }
 
 /// Point closest to the rays p_k + l d_k, and its depth along each ray.
-func triangulate(_ d: [V3], _ p: [V3]) -> (X: V3, depths: [Double])? {
+/// Smallest eigenvalue of a symmetric 3x3 matrix (closed form, trigonometric).
+public func smallestEigenvalue(_ A: M3) -> Double {
+    let a = A.columns
+    let p1 = a.1.x * a.1.x + a.2.x * a.2.x + a.2.y * a.2.y
+    let q = (a.0.x + a.1.y + a.2.z) / 3
+    if p1 < 1e-30 { return min(a.0.x, a.1.y, a.2.z) }
+    let p2 = (a.0.x - q) * (a.0.x - q) + (a.1.y - q) * (a.1.y - q) + (a.2.z - q) * (a.2.z - q) + 2 * p1
+    let p = (p2 / 6).squareRoot()
+    let B = (A - M3(diagonal: V3(q, q, q))) * (1 / p)
+    let r = max(-1, min(1, B.determinant / 2))
+    let phi = acos(r) / 3
+    return q + 2 * p * cos(phi + 2 * Double.pi / 3)
+}
+
+public func triangulate(_ d: [V3], _ p: [V3]) -> (X: V3, depths: [Double])? {
     var A = M3(0), b = V3(0, 0, 0)
     for k in 0..<d.count {
         let P = across(d[k])
@@ -178,7 +238,7 @@ func triangulate(_ d: [V3], _ p: [V3]) -> (X: V3, depths: [Double])? {
 /// position is judged by the points that fit it with at most `perCell` counted per part of
 /// the image: many points in one region (a regular pattern on a wall, whose points can slip
 /// together) then do not outvote fewer points spread over the whole picture.
-func locate(_ d: [V3], _ X: [V3], threshold thr: Double, rng: inout SeededGenerator, iterations: Int,
+public func locate(_ d: [V3], _ X: [V3], threshold thr: Double, rng: inout SeededGenerator, iterations: Int,
             start p0: V3, cells: [Int] = [], perCell: Int = 0) -> (p: V3?, inliers: [Bool]) {
     let n = d.count
     let P = d.map { across($0) }
@@ -197,7 +257,7 @@ func locate(_ d: [V3], _ X: [V3], threshold thr: Double, rng: inout SeededGenera
     for _ in 0..<iterations {
         let (a, b) = rng.pair(n)
         let A = P[a] + P[b]
-        if condition(A) > 1e6 { continue }
+        if pairTooFlat(d[a], d[b], A) { continue }
         let ok = inliers(A.inverse * (PX[a] + PX[b]))
         let c = score(ok)
         if c > bestCount { best = ok; bestCount = c }
@@ -220,10 +280,23 @@ func locate(_ d: [V3], _ X: [V3], threshold thr: Double, rng: inout SeededGenera
     return (p, best)
 }
 
+/// `condition(A) > 1e6` for A = P_a + P_b = 2I - da da^T - db db^T of two rays, decided without the
+/// Jacobi sweeps where the answer is clear (4 Dec 2026; they were 40 % of the odometry's time). A's
+/// eigenvalues are 2 and 2 - m, m = ((na + nb) +- sqrt((na - nb)^2 + 4 c^2)) / 2 (na = |da|^2, nb, c = da.db):
+/// the largest 2, the smallest 2 - m+. Away from the limit (smallest 2e-6) by a factor 2 both ways this
+/// decides as the sweeps do, whose error is some 1e-15; nearer, the sweeps decide: always the same answer.
+public func pairTooFlat(_ da: V3, _ db: V3, _ A: M3) -> Bool {
+    let na = simd_dot(da, da), nb = simd_dot(db, db), c = simd_dot(da, db)
+    let smallest = 2 - ((na + nb) + ((na - nb) * (na - nb) + 4 * c * c).squareRoot()) / 2
+    if smallest > 4e-6 { return false }
+    if smallest < 1e-6 { return true }
+    return condition(A) > 1e6
+}
+
 /// Orientation and position of one frame from mapped points, started at (R0, p0), with a
 /// prior that keeps the orientation near R0 (the gyro prediction). Returns (w, p) with
 /// R = R0 exp(w).
-func refinePose(rays: [V3], X: [V3], R0: Rot, p0: V3, sigmaRot: Double, sigmaRay: Double) -> (w: V3, p: V3) {
+public func refinePose(rays: [V3], X: [V3], R0: Rot, p0: V3, sigmaRot: Double, sigmaRay: Double) -> (w: V3, p: V3) {
     let n = rays.count
     let x = leastSquares([0, 0, 0, p0.x, p0.y, p0.z], huber: 1.5, maxIterations: 15) { x in
         let R = R0 * rotation(V3(x[0], x[1], x[2]))
@@ -242,7 +315,7 @@ func refinePose(rays: [V3], X: [V3], R0: Rot, p0: V3, sigmaRot: Double, sigmaRay
 
 /// Orientation of the second view and translation direction from epipolar geometry,
 /// started at the gyro orientation R2 and the 2-point direction t. Returns (w, unit t).
-func refineTwoView(d1: [V3], rays2: [V3], R2: Rot, t: V3, sigmaRot: Double, sigmaRay: Double) -> (w: V3, t: V3) {
+public func refineTwoView(d1: [V3], rays2: [V3], R2: Rot, t: V3, sigmaRot: Double, sigmaRay: Double) -> (w: V3, t: V3) {
     var a = simd_cross(t, abs(t.x) < 0.9 ? V3(1, 0, 0) : V3(0, 1, 0))
     a = simd_normalize(a)
     let b = simd_cross(t, a)
@@ -265,10 +338,10 @@ func refineTwoView(d1: [V3], rays2: [V3], R2: Rot, t: V3, sigmaRot: Double, sigm
 
 // MARK: - The odometry
 
-final class Odometry {
-    private(set) var input: OdometryInput
-    let cfg: OdometryConfig
-    var n: Int { input.t.count }
+public final class Odometry {
+    public private(set) var input: OdometryInput
+    public let cfg: OdometryConfig
+    public var n: Int { input.t.count }
     private var rng: SeededGenerator
     private var index: [[Int: Int]]   // per frame: track id -> position in ids/rays
     private var gyro: GyroRotation
@@ -278,22 +351,22 @@ final class Odometry {
     private var iV: [V3] = [], iW: [V3] = [], iVB: [M3] = [], iWB: [M3] = []
     private var RgM: [M3] = []
 
-    private(set) var R: [Rot] = []
-    private(set) var p: [V3] = []
-    private(set) var v: [V3] = []
-    private(set) var posed: [Bool] = []
-    private(set) var segment: [Int] = []
-    private(set) var fitting: [Int] = []   // points that fitted the position of each frame (0 where none was found)
+    public private(set) var R: [Rot] = []
+    public private(set) var p: [V3] = []
+    public private(set) var v: [V3] = []
+    public private(set) var posed: [Bool] = []
+    public private(set) var segment: [Int] = []
+    public private(set) var fitting: [Int] = []   // points that fitted the position of each frame (0 where none was found)
     private var X: [Int: V3] = [:]
     private var born: [Int: Int] = [:]  // frame at which a point was placed in 3D
-    private(set) var kfs: [Int] = []
+    public private(set) var kfs: [Int] = []
     private var first: [Int: Int] = [:]
     private var bias = V3(0, 0, 0)    // gyro bias still left in the data, camera frame [rad/s]
     private var metric = false
     private var metricFrom = -1
     private var g = V3(0, 0, 0), ba = V3(0, 0, 0)
     private var velUnsureUntil = -1
-    private(set) var log: [String] = []
+    public private(set) var log: [String] = []
     // State of the main loop.
     private var lastTry = 0
     private var located = 0.0   // time with a position from the map, all segments together
@@ -303,10 +376,18 @@ final class Odometry {
     private var mapped = false
     private var speed = 0.0
     private var released = 0    // frames before this one have given up what was seen in them
+    private var lastHandover = false   // the map just started was put into the frame of the one before
+    /// Per frame: too dim to take a frame that cannot be located as turning on the spot (set by the pass).
+    public var dim: [Bool] = []
+    /// Per frame: how much noisier its rays are than a well-lit frame's (1: as usual; set by the
+    /// pass from the brightness if asked for). A noisier frame turns the gyro's orientation less.
+    public var rayNoise: [Double] = []
+    public private(set) var lowAngleFrames = 0   // frames in which points were placed from `lowAngleDeg`
+    private var lastFitted = Set<Int>()   // points that fitted the newest located frame
     /// Called after every frame with (frames done, frames in all); return false to stop.
-    var progress: ((Int, Int) -> Bool)?
+    public var progress: ((Int, Int) -> Bool)?
 
-    init(_ input: OdometryInput, config: OdometryConfig = OdometryConfig()) {
+    public init(_ input: OdometryInput, config: OdometryConfig = OdometryConfig()) {
         self.input = input
         self.cfg = config
         rng = SeededGenerator(seed: config.seed)
@@ -335,7 +416,7 @@ final class Odometry {
 
     /// For frames that arrive one at a time (`addGyro`, then `add`). The accelerometer is
     /// not part of this: metres come from the alignment (LiveOdometry.swift).
-    init(config: OdometryConfig = OdometryConfig(), focal: Double) {
+    public init(config: OdometryConfig = OdometryConfig(), focal: Double) {
         input = OdometryInput()
         input.focal = focal
         cfg = config
@@ -348,11 +429,11 @@ final class Odometry {
 
     /// Gyro sample in the camera frame. Samples must reach past a frame's time before the
     /// frame is added.
-    func addGyro(t: Double, rate: V3) { gyro.append(t: t, rate: rate) }
+    public func addGyro(t: Double, rate: V3) { gyro.append(t: t, rate: rate) }
 
     /// One more frame: the tracks seen in it as unit rays in the camera frame. Returns its number.
     @discardableResult
-    func add(t: Double, ids: [Int], rays: [V3]) -> Int {
+    public func add(t: Double, ids: [Int], rays: [V3]) -> Int {
         let k = n
         input.t.append(t); input.ids.append(ids); input.rays.append(rays)
         index.append(Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) }))
@@ -369,28 +450,54 @@ final class Odometry {
         return k
     }
 
-    var isMapped: Bool { mapped }
+    public var isMapped: Bool { mapped }
     /// The oldest frame the odometry still builds on: the one the current map was started
     /// from, or without a map the oldest one a new map could still start from. A pass that
     /// starts there reaches the same state; what came before is not needed.
-    var neededFrom: Int { mapped ? mapStart : anchor }
-    var locatedSeconds: Double { located }
+    public var neededFrom: Int { mapped ? mapStart : anchor }
+    public var locatedSeconds: Double { located }
     /// The map as it is now: every point with the frame at which it was placed.
-    var map: [(X: V3, born: Int)] { X.map { ($0.value, born[$0.key] ?? 0) } }
+    public var map: [(X: V3, born: Int)] { X.map { ($0.value, born[$0.key] ?? 0) } }
     /// The same in the order of the tracks' ids, with the ids.
-    var mapIDs: [Int] { X.keys.sorted() }
+    public var mapIDs: [Int] { X.keys.sorted() }
     /// Whether the track with this id has a place in the map.
-    func hasPoint(_ id: Int) -> Bool { X[id] != nil }
-    func mapPoints(_ ids: [Int]) -> [(X: V3, born: Int)] { ids.map { (X[$0]!, born[$0] ?? 0) } }
+    public func hasPoint(_ id: Int) -> Bool { X[id] != nil }
+    public func mapPoints(_ ids: [Int]) -> [(X: V3, born: Int)] { ids.map { (X[$0]!, born[$0] ?? 0) } }
+
+    /// The points of the current map not in `following`, as seen at time `t` (normalised
+    /// image coordinates, x/z and y/z in the camera): from the newest located pose turned by
+    /// the gyro to `t` (bias taken out), the position held. Only points seen within
+    /// `maxTurnDeg` of the direction from which they were placed and at a distance within a
+    /// factor 2 of it (OKVIS2's gate in `matchToMap`), nearest first. For finding lost points
+    /// again (survey candidate 11, 4 Dec 2026). Needs gyro samples up to `t`.
+    public func lostPointsSeen(at t: Double, following: Set<Int>, maxTurnDeg: Double = 35, limit: Int = 300) -> [(id: Int, x: Double, y: Double)] {
+        guard mapped, let k = posed.lastIndex(of: true), k < segment.count, segment[k] == seg,
+              let tLast = gyro.t.last, tLast >= t, t >= input.t[k] else { return [] }
+        let Rt = simd_normalize(R[k] * (Rg[k].inverse * gyro.at(t) * rotation(-bias * (t - input.t[k]))))
+        let toCamera = Rt.inverse, cosTurn = cos(maxTurnDeg * .pi / 180)
+        var out: [(id: Int, x: Double, y: Double, depth: Double)] = []
+        for (id, Xw) in X where !following.contains(id) {
+            guard let b = born[id], b >= 0, b < segment.count, segment[b] == seg else { continue }
+            let d = toCamera.act(Xw - p[k])
+            // In front, and within about 63 deg of the axis (|x/z|, |y/z| < 2).
+            guard d.z > 1e-6, abs(d.x) < 2 * d.z, abs(d.y) < 2 * d.z else { continue }
+            let now = Xw - p[k], then = Xw - p[b]
+            let ln = simd_length(now), lt = simd_length(then)
+            guard lt > 0, ln > 0.5 * lt, ln < 2 * lt, simd_dot(now, then) >= cosTurn * ln * lt else { continue }
+            out.append((id, d.x / d.z, d.y / d.z, d.z))
+        }
+        out.sort { $0.depth < $1.depth }
+        return out.prefix(limit).map { ($0.id, $0.x, $0.y) }
+    }
 
     /// Frames given up at the front so far (`dropFrames`).
-    private(set) var dropped = 0
+    public private(set) var dropped = 0
 
     /// Gives up the first `m` frames, with the points placed in them, so that frame m
     /// becomes frame 0: for an odometry that runs for a long time before what it gives is
     /// kept (the warm-up before a recording). Only frames before `neededFrom`, and only
     /// for frames that came in one at a time without the accelerometer.
-    func dropFrames(_ m: Int) {
+    public func dropFrames(_ m: Int) {
         guard m > 0, m <= neededFrom, m < n - 1, !hasAccel else { return }
         input.t.removeFirst(m); input.ids.removeFirst(m); input.rays.removeFirst(m)
         index.removeFirst(m); Rg.removeFirst(m)
@@ -465,7 +572,7 @@ final class Odometry {
 
     // MARK: main loop
 
-    func run() -> OdometryResult {
+    public func run() -> OdometryResult {
         let n = self.n
         R = [Rot](repeating: identityRotation, count: n)
         p = [V3](repeating: V3(0, 0, 0), count: n)
@@ -482,7 +589,7 @@ final class Odometry {
     }
 
     /// The trajectory and map so far.
-    func result() -> OdometryResult {
+    public func result() -> OdometryResult {
         // Points in the order of their ids, so that the output does not depend on the
         // order of a dictionary.
         let ids = X.keys.sorted()
@@ -509,6 +616,27 @@ final class Odometry {
                 }
                 return
             }
+            // Turning on the spot: hold the position and keep the map (`rotationOnlyLongest`).
+            if cfg.rotationOnlyLongest > 0 {
+                var last = k - 1
+                while last >= 0 && !posed[last] { last -= 1 }
+                let dimNow = k < dim.count && dim[k]
+                if !dimNow && last >= 0 && t[k] - t[last] <= cfg.rotationOnlyLongest {
+                    let shared = common(last, k)
+                    if shared.count >= cfg.rotationOnlyMinTracks {
+                        let moved = shared.map { angle(dir(last, $0), dir(k, $0)) * 180 / .pi }
+                        if median(moved) < cfg.rotationOnlyDeg {
+                            p[k] = p[last]
+                            if metric { v[k] = V3(0, 0, 0) }
+                            if last == k - 1 {
+                                log.append(String(format: "frame %d (%.2f s): not located, turning on the spot (%.2f deg moved): map kept",
+                                                  k, t[k], median(moved)))
+                            }
+                            return
+                        }
+                    }
+                }
+            }
             // Lost the map: keep the orientation from the gyro; the position is held,
             // or carried by the accelerometer from the last keyframe once in metres.
             p[k] = p[k - 1]
@@ -533,12 +661,14 @@ final class Odometry {
         if metric { base = max(simd_length(p[k] - p[anchor]), 1e-3) }  // the accelerometer knows how far
         if let count = initialise(anchor, k, thr, base) {
             if metric { velUnsureUntil = k }
-            seg += 1
+            if !(lastHandover && cfg.handoverSameMap) { seg += 1 }
             mapped = true
             mapStart = anchor
             located += t[k] - t[anchor]
             for j in anchor...k { segment[j] = seg }
-            log.append(String(format: "frame %d (%.2f s): map segment %d started from frame %d with %d points",
+            log.append(String(format: lastHandover && cfg.handoverSameMap
+                              ? "frame %d (%.2f s): map segment %d continued from frame %d with %d points (handed over)"
+                              : "frame %d (%.2f s): map segment %d started from frame %d with %d points",
                               k, t[k], seg, anchor, count))
         }
     }
@@ -570,13 +700,52 @@ final class Odometry {
             log.append(String(format: "frame %d: orientation corrected by %.2f deg over %.2f s", b,
                               simd_length(w) * 180 / .pi, dt))
         }
-        let pa = p[a], pb = pa + baseline * t
+        var pa = p[a], pb = pa + baseline * t
         var new: [Int: V3] = [:]
         for i in 0..<ids.count where inl[i] {
             guard let tri = triangulate([d1[i], d2[i]], [pa, pb]), tri.depths.min()! > 0 else { continue }
             if max(angle(d1[i], tri.X - pa), angle(d2[i], tri.X - pb)) < thr { new[ids[i]] = tri.X }
         }
         if Double(new.count) < Double(cfg.initMinTracks) * 0.5 { return nil }
+        lastHandover = false
+        if seg >= 0 {
+            // Points of the map before the loss that the new map has placed again, and (by default)
+            // that fitted the last located frame: the others are biased towards wrong places,
+            // since the map was lost because too few points fitted.
+            let placedBefore = new.keys.filter { id in
+                guard X[id] != nil, let bo = born[id], bo >= 0, bo < a, bo < segment.count, segment[bo] == seg else { return false }
+                return true
+            }
+            let shared = placedBefore.filter { !cfg.handoverFittedOnly || lastFitted.contains($0) }.sorted()
+            var note = String(format: "frame %d: %d of %d new points were placed in the map before, %d of them fitted its last located frame",
+                              b, placedBefore.count, new.count, placedBefore.filter { lastFitted.contains($0) }.count)
+            if shared.count >= max(cfg.handoverMinPoints, 3) {
+                let xo = shared.map { X[$0]! }, xn = shared.map { new[$0]! }
+                if let sim = fitSimilarity(xn, to: xo, withScale: true) {
+                    let turnDeg = 2 * acos(min(abs(sim.rotation.real), 1)) * 180 / .pi
+                    let paOld = sim.apply(pa)
+                    let depth = median(xo.map { simd_length($0 - paOld) })
+                    let good = (0..<shared.count).filter { simd_length(sim.apply(xn[$0]) - xo[$0]) <= cfg.handoverMisfit * depth }
+                    let share = Double(good.count) / Double(shared.count)
+                    let r = sim.scale
+                    note += String(format: "; size %.3f of the guessed one, turned %.2f deg, %d of %d within %.0f %% of their depth",
+                                   r, turnDeg, good.count, shared.count, 100 * cfg.handoverMisfit)
+                    if cfg.handover, r > 1.0 / 3, r < 3, turnDeg < cfg.handoverMaxTurnDeg,
+                       good.count >= cfg.handoverMinPoints, share >= cfg.handoverMinShare {
+                        // Size and shift only: the orientations are the gyro's and shared by both maps.
+                        var o = V3(0, 0, 0)
+                        for i in good { o += xo[i] - r * xn[i] }
+                        o /= Double(good.count)
+                        for (i, x) in new { new[i] = r * x + o }
+                        pa = r * pa + o; pb = r * pb + o
+                        p[a] = pa
+                        lastHandover = true
+                        note += "; handed over"
+                    }
+                }
+            }
+            log.append(note)
+        }
         for (i, x) in new { X[i] = x; born[i] = b }
         p[b] = pb
         posed[a] = true; posed[b] = true
@@ -665,10 +834,12 @@ final class Odometry {
         guard var pk = pOpt, inl.filter({ $0 }).count >= cfg.minPoseInliers else { return false }
         while fitting.count <= k { fitting.append(0) }
         fitting[k] = inl.filter({ $0 }).count
+        lastFitted = Set((0..<ids.count).filter { inl[$0] }.map { ids[$0] })
         let dt = max(input.t[k] - input.t[k - 1], 1e-3)
         let sel = (0..<ids.count).filter { inl[$0] }
         let (w, pr) = refinePose(rays: sel.map { input.rays[k][index[k][ids[$0]]!] }, X: sel.map { Xs[$0] }, R0: R[k],
-                                 p0: pk, sigmaRot: cfg.biasSigma * dt + 1e-4, sigmaRay: 1.0 / input.focal)
+                                 p0: pk, sigmaRot: cfg.biasSigma * dt + 1e-4,
+                                 sigmaRay: (k < rayNoise.count ? rayNoise[k] : 1.0) / input.focal)
         pk = pr
         R[k] = simd_normalize(R[k] * rotation(w))
         bias -= cfg.biasGain * w / dt
@@ -700,15 +871,21 @@ final class Odometry {
         if old.isEmpty { return }
         let recent = kfs.suffix(cfg.window).filter { posed[$0] && $0 < k }.reversed()
         let toDeg = 180 / Double.pi
+        // Near the edge of losing the map, points are placed from a smaller angle (`lowAngleBelow`).
+        let fitNow = k < fitting.count ? fitting[k] : 0
+        let minAngle = cfg.lowAngleBelow > 0 && fitNow < cfg.lowAngleBelow ? min(cfg.lowAngleDeg, cfg.triParallaxDeg) : cfg.triParallaxDeg
+        if minAngle < cfg.triParallaxDeg { lowAngleFrames += 1 }
         for i in old {
             let f = first[i]!
             // The first sighting may have been given up since (see `release`).
             guard index[f][i] != nil else { first[i] = k; continue }
             let dk = dir(k, i)
-            if simd_length(simd_cross(dir(f, i), dk)) * toDeg < cfg.triParallaxDeg { continue }
+            // With the uncertainty rule only a coarse angle filters here (cost); the rule follows.
+            let gate = cfg.triUncertaintyPx > 0 ? min(0.25 * minAngle, 0.5) : minAngle
+            if simd_length(simd_cross(dir(f, i), dk)) * toDeg < gate { continue }
             for j in recent.filter({ $0 > f && index[$0][i] != nil }) + [f] {
                 let dj = dir(j, i)
-                if simd_length(simd_cross(dj, dk)) * toDeg < cfg.triParallaxDeg { continue }
+                if simd_length(simd_cross(dj, dk)) * toDeg < gate { continue }
                 var frames = [j], d = [dj]
                 let m = (j + k) / 2  // a third ray in between, if the track was seen there
                 if j < m && m < k && posed[m] && index[m][i] != nil {
@@ -719,6 +896,7 @@ final class Odometry {
                 d.append(dk)
                 let pk = frames.map { p[$0] }
                 guard let tri = triangulate(d, pk), tri.depths.min()! > 0 else { continue }
+                if cfg.triUncertaintyPx > 0 && !certain(d, depths: tri.depths) { continue }
                 if (0..<d.count).map({ angle(d[$0], tri.X - pk[$0]) }).max()! < thr {
                     X[i] = tri.X
                     born[i] = k
@@ -726,6 +904,18 @@ final class Odometry {
                 }
             }
         }
+    }
+
+    /// Whether a point seen along `d` at `depths` is placed well enough (`triUncertaintyPx`):
+    /// H = sum (I - d d^T) / (depth^2 sigma^2) is the information on its position; the worst
+    /// direction's standard deviation is 1 / sqrt(smallest eigenvalue of H).
+    private func certain(_ d: [V3], depths: [Double]) -> Bool {
+        let sigma = cfg.triUncertaintyPx / input.focal
+        var H = M3(0)
+        for (dk, z) in zip(d, depths) { H += across(dk) * (1 / (z * z * sigma * sigma)) }
+        let lambda = smallestEigenvalue(H)
+        guard lambda > 0 else { return false }
+        return 3 / lambda.squareRoot() < 0.85 * depths.min()!
     }
 
     private func addKeyframe(_ k: Int) {
@@ -743,7 +933,7 @@ final class Odometry {
         guard let accel = input.accel,
               let ir = inertialAlign(t: Array(input.t[0...k]), R: Array(R[0...k]), p: Array(p[0...k]),
                                      posed: Array(posed[0...k]), segment: Array(segment[0...k]),
-                                     imuT: input.imuT, gyro: input.gyro, accel: accel) else { return false }
+                                     imuT: input.imuT, gyro: input.gyro, accel: accel, config: cfg.align) else { return false }
         let seg = segment[k]
         let t = input.t
         let recent = (0...k).filter { posed[$0] && segment[$0] == seg && t[$0] > t[k] - 1.0 }
@@ -774,12 +964,12 @@ final class Odometry {
     // MARK: bundle adjustment
 
     private struct Window {
-        var p: [V3]
-        var R: [Rot]
-        var X: [V3]
-        var v: [V3]
-        var ba: V3
-        var g: V3   // raw; its direction times 9.81 is gravity
+        public var p: [V3]
+        public var R: [Rot]
+        public var X: [V3]
+        public var v: [V3]
+        public var ba: V3
+        public var g: V3   // raw; its direction times 9.81 is gravity
     }
 
     /// Refine the keyframes in the window and the points they see.

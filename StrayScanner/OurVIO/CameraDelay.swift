@@ -1,6 +1,6 @@
 //
 //  CameraDelay.swift
-//  phonevio odometry on the phone
+//  Our VIO
 //
 //  How far the timestamps of the frames are behind the IMU clock, from the recording
 //  itself: the port of the time offset in phonevio/selfcalib/gyro_visual.py.
@@ -17,22 +17,22 @@
 import Foundation
 import simd
 
-struct CameraDelayEstimate {
-    var delay: Double          // s
-    var halves: (Double, Double) // the same from the first and the second half of the pairs
-    var correlation: Double    // of the two rotation speeds at the delay found
-    var residual: Double       // rad/s, what is left between the two rates
-    var pairs: Int
+public struct CameraDelayEstimate {
+    public var delay: Double          // s
+    public var halves: (Double, Double) // the same from the first and the second half of the pairs
+    public var correlation: Double    // of the two rotation speeds at the delay found
+    public var residual: Double       // rad/s, what is left between the two rates
+    public var pairs: Int
     /// Good enough to replace the assumed value: the two rates agree, and both halves of
     /// the recording give the same delay.
-    var trusted: Bool { pairs >= 100 && correlation >= 0.6 && abs(halves.0 - halves.1) <= 0.004 }
+    public var trusted: Bool { pairs >= 100 && correlation >= 0.6 && abs(halves.0 - halves.1) <= 0.004 }
 }
 
 /// The turn (rotation vector in the camera frame) that takes the rays `a` of fixed points
 /// to their rays `b` a moment later: b = a - w x a for a small turn w. Points that do not
 /// follow count less (Huber), so moving objects and the shift from the camera's own
 /// translation do not carry the result.
-func turnBetween(_ a: [V3], _ b: [V3]) -> V3? {
+public func turnBetween(_ a: [V3], _ b: [V3]) -> V3? {
     let n = a.count
     if n < 12 { return nil }
     var w = V3(0, 0, 0)
@@ -57,7 +57,7 @@ func turnBetween(_ a: [V3], _ b: [V3]) -> V3? {
 
 /// `t`: frame times; `ids`, `rays`: the tracks of each frame as unit rays in the camera
 /// frame; `imuT`, `gyro`: rotation rate in the camera frame. Searches +-`search` around `start`.
-func estimateCameraDelay(t: [Double], ids: [[Int32]], rays: [[SIMD3<Float>]], imuT: [Double], gyro: [V3],
+public func estimateCameraDelay(t: [Double], ids: [[Int32]], rays: [[SIMD3<Float>]], imuT: [Double], gyro: [V3],
                          start: Double = 0, search: Double = 0.06, pairSpan: Double = 0.066) -> CameraDelayEstimate? {
     let n = t.count
     guard n >= 10, imuT.count >= 10 else { return nil }

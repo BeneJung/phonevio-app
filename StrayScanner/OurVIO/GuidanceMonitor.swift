@@ -1,6 +1,6 @@
 //
 //  GuidanceMonitor.swift
-//  phonevio live guidance
+//  Our VIO (live guidance)
 //
 //  Turns what the live tracker sees into what the person recording should know.
 //
@@ -22,41 +22,47 @@
 
 import Foundation
 
-enum GuidanceLevel: Int {
+public enum GuidanceLevel: Int {
     case ok = 0
     case warning = 1
     case error = 2
 }
 
-struct GuidanceState: Equatable {
-    var level: GuidanceLevel = .ok
-    var code: String = "ok"       // stable name, written to the recording
-    var message: String = ""      // shown to the person
+public struct GuidanceState: Equatable {
+    public var level: GuidanceLevel = .ok
+    public var code: String = "ok"       // stable name, written to the recording
+    public var message: String = ""      // shown to the person
+
+    public init(level: GuidanceLevel = .ok, code: String = "ok", message: String = "") {
+        self.level = level; self.code = code; self.message = message
+    }
 }
 
-struct GuidanceConfig {
-    var warnBelow: Int = 60            // mappable points
-    var errorBelow: Int = 25
-    var recoverAt: Int = 40            // after an error: the odometry needs 40 points for a new map
-    var warnAfter: Double = 0.2        // s the number must stay low before a warning shows
-    var errorAfter: Double = 0.1
-    var holdFor: Double = 1.5          // s a message stays after its cause is gone
-    var fastTurn: Double = 45          // deg/s, mean over `turnWindow`
-    var turnWindow: Double = 0.5
-    var fewTracked: Int = 100          // tracked points: below, the view offers little to track
-    var stillFlow: Float = 0.7         // px per frame: below this and `stillTurn` the phone is at rest
-    var stillTurn: Double = 5          // deg/s
-    var startAfter: Double = 3.0       // s of motion without a first map before the start hint
-    var collectFrom: Int = 40          // mappable points from which a frame counts as located
-    var enoughAfter: Double = 12       // s of located frames the odometry wants before it fixes the scale
+public struct GuidanceConfig {
+    public var warnBelow: Int = 60            // mappable points
+    public var errorBelow: Int = 25
+    public var recoverAt: Int = 40            // after an error: the odometry needs 40 points for a new map
+    public var warnAfter: Double = 0.2        // s the number must stay low before a warning shows
+    public var errorAfter: Double = 0.1
+    public var holdFor: Double = 1.5          // s a message stays after its cause is gone
+    public var fastTurn: Double = 45          // deg/s, mean over `turnWindow`
+    public var turnWindow: Double = 0.5
+    public var fewTracked: Int = 100          // tracked points: below, the view offers little to track
+    public var stillFlow: Float = 0.7         // px per frame: below this and `stillTurn` the phone is at rest
+    public var stillTurn: Double = 5          // deg/s
+    public var startAfter: Double = 3.0       // s of motion without a first map before the start hint
+    public var collectFrom: Int = 40          // mappable points from which a frame counts as located
+    public var enoughAfter: Double = 12       // s of located frames the odometry wants before it fixes the scale
     // Mean image value (0-255) below which it is too dark. In the phone's recordings of
     // 30 Nov 2026 tracking held at 90 and above, was patchy at 30-40 and gone below 20.
-    var darkBelow: Float = 28
-    var darkAfter: Double = 0.7        // s it must stay dark before the message shows
+    public var darkBelow: Float = 28
+    public var darkAfter: Double = 0.7        // s it must stay dark before the message shows
+
+    public init() {}
 }
 
-final class GuidanceMonitor {
-    var config: GuidanceConfig
+public final class GuidanceMonitor {
+    public var config: GuidanceConfig
     private var lastTime: Double?
     private var hadMap = false         // the number has been healthy once
     private var movingTime: Double = 0 // s in motion before the first map
@@ -71,15 +77,15 @@ final class GuidanceMonitor {
     /// keeps (`forget`). Its scale is reliable from `config.enoughAfter` on; a shorter
     /// recording still gives a result, with a scale that tends to be a few percent off
     /// (docs/OWN_VIO.md, stage 3f).
-    private(set) var collected: Double = 0
+    public private(set) var collected: Double = 0
     private var stretches: [(t: Double, dt: Double)] = []   // what `collected` is made of
     private var oldest = 0                                  // stretches before this one are forgotten
 
-    init(config: GuidanceConfig = GuidanceConfig()) {
+    public init(config: GuidanceConfig = GuidanceConfig()) {
         self.config = config
     }
 
-    func reset() {
+    public func reset() {
         lastTime = nil
         collected = 0
         stretches.removeAll()
@@ -95,7 +101,7 @@ final class GuidanceMonitor {
         darkSince = nil
     }
 
-    func update(_ s: LiveTrackerStats) -> GuidanceState {
+    public func update(_ s: LiveTrackerStats) -> GuidanceState {
         let cfg = config
         let t = s.timestamp
         let dt = min(max(t - (lastTime ?? t), 0), 0.2)
@@ -157,7 +163,7 @@ final class GuidanceMonitor {
 
     /// Frames before `time` no longer count: the odometry gave them up before the recording
     /// (LiveOdometry.keptSince), and its final fit will not have them.
-    func forget(before time: Double) {
+    public func forget(before time: Double) {
         while oldest < stretches.count && stretches[oldest].t < time {
             collected -= stretches[oldest].dt
             oldest += 1
