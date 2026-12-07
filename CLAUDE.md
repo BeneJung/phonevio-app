@@ -14,8 +14,8 @@ xcodebuild -project PhoneVIO.xcodeproj -scheme PhoneVIO \
 
 Pure Swift: no CocoaPods, no C++ in the app. Put DerivedData and other build output outside the
 repository (`-derivedDataPath <folder elsewhere>`). Paths in this project contain spaces: quote them.
-The inner names (`PhoneVIO/`, `PhoneVIO.xcodeproj`, `PhoneVIOTests`) still come from the
-Stray Scanner fork; targets and schemes are `PhoneVIO`, `PhoneVIO debug`, `PhoneVIOTests`.
+Sources in `PhoneVIO/`, tests in `PhoneVIOTests/`; targets `PhoneVIO`, `PhoneVIO debug`,
+`PhoneVIOTests` (renamed from the Stray Scanner fork's names on 7 Dec 2026).
 
 ## Rules for the code
 
@@ -33,6 +33,10 @@ Stray Scanner fork; targets and schemes are `PhoneVIO`, `PhoneVIO debug`, `Phone
   (`scripts/oss_check`, PORTLIB.md there: the C++ build folder `ORBSLAM3_UPSTREAM_WORK`, the shared inputs
   in `scripts/oss_check/reference`). Write down when a check was last run and what failed in the
   port's README ("How the port is checked").
+
+- **Project file and stored data.** Edit `project.pbxproj` with a script, keep a backup copy, and
+  prove it with a simulator build. Keep the Core Data model name `Stray_Scanner` (and so the store
+  file): the users' recordings live there. Stray Scanner stays credited in About and README.
 
 ## Git
 
