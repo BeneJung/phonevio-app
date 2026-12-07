@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7A3C0E5B2D9F4A16B8E10C51 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */; };
+		7A3C0E5B2D9F4A16B8E10C52 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */; };
 		83881B1D96053F9E3E519684 /* ArkitReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1826D043EFA55BE3D88AECA5 /* ArkitReference.swift */; };
 		79A7DF5BFE55CD91799BB25D /* ArkitReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1826D043EFA55BE3D88AECA5 /* ArkitReference.swift */; };
 		D396DFFAF05AE44240D26F0D /* CameraDelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593AB06BA9AC187D6755907F /* CameraDelay.swift */; };
@@ -267,6 +269,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		39298A072F6622E93D0AC020 /* ArkitFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArkitFiles.swift; sourceTree = "<group>"; };
 		223F92D89981B4D02CB4466A /* DepthFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DepthFiles.swift; sourceTree = "<group>"; };
 		EE9A4FE263C1C6BECEC4FBA1 /* OurVIOAdapter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OurVIOAdapter.swift; sourceTree = "<group>"; };
@@ -495,6 +498,7 @@
 				385999BE25616F2B00F3F681 /* SceneDelegate.swift */,
 				385999C525616F3000F3F681 /* Assets.xcassets */,
 				7A3C0E5B2D9F4A16B8E10C42 /* PhoneVIO.icon */,
+				7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */,
 				385999CD25616F3000F3F681 /* Info.plist */,
 				38ABA53C26D63239002169BD /* Info-debug.plist */,
 				385999C025616F2B00F3F681 /* Stray_Scanner.xcdatamodeld */,
@@ -799,6 +803,7 @@
 				380B9189259B39E300580D30 /* RecordSessionView.xib in Resources */,
 				385999C625616F3000F3F681 /* Assets.xcassets in Resources */,
 				7A3C0E5B2D9F4A16B8E10C43 /* PhoneVIO.icon in Resources */,
+				7A3C0E5B2D9F4A16B8E10C51 /* PrivacyInfo.xcprivacy in Resources */,
 				B82AF7976E8A897F3E7A6924 /* ORBvoc.bin in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -813,6 +818,7 @@
 				3863FE7925FCBB0E00C1DA4F /* RecordSessionView.xib in Resources */,
 				3863FE7A25FCBB0E00C1DA4F /* Assets.xcassets in Resources */,
 				7A3C0E5B2D9F4A16B8E10C44 /* PhoneVIO.icon in Resources */,
+				7A3C0E5B2D9F4A16B8E10C52 /* PrivacyInfo.xcprivacy in Resources */,
 				0C9ABB7DF233025A978AE8E7 /* ORBvoc.bin in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1241,7 +1247,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1269,7 +1275,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1282,6 +1288,7 @@
 		3863FE7C25FCBB0E00C1DA4F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
 				ASSETCATALOG_COMPILER_APPICON_NAME = PhoneVIO;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
@@ -1294,7 +1301,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1309,6 +1316,7 @@
 		3863FE7D25FCBB0E00C1DA4F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
 				ASSETCATALOG_COMPILER_APPICON_NAME = PhoneVIO;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
@@ -1321,7 +1329,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1338,7 +1346,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = 2QREBG9C6Y;
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
 				INFOPLIST_FILE = PhoneVIOTests/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1362,7 +1370,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = 2QREBG9C6Y;
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
 				INFOPLIST_FILE = PhoneVIOTests/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
