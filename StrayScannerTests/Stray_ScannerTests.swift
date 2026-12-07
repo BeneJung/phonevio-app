@@ -7,7 +7,7 @@
 //
 
 import XCTest
-@testable import StrayScanner
+@testable import PhoneVIO
 
 class Stray_ScannerTests: XCTestCase {
 

@@ -16,6 +16,10 @@ class RecordButton : UIView {
     private var recording: Bool = false
     private var disk: CALayer!
     private var callback: Optional<(Bool) -> Void> = Optional.none
+    private var isSetUp = false
+    /// Whether a tap starts a recording. While not, the button is dimmed and only a long
+    /// press starts one; stopping always takes a tap.
+    var ready = true { didSet { showReady() } }
 
     override public init(frame: CGRect) {
         super.init(frame: frame)
@@ -23,7 +27,12 @@ class RecordButton : UIView {
     }
 
     override func layoutSubviews() {
-        setup()
+        super.layoutSubviews()
+        // Once: this is called on every layout, and each call used to add layers and a recogniser.
+        if !isSetUp && bounds.height > 0 {
+            isSetUp = true
+            setup()
+        }
     }
 
     required public init?(coder aCoder: NSCoder) {
@@ -36,15 +45,39 @@ class RecordButton : UIView {
     }
 
     @objc func buttonPressed() {
+        if !recording && !ready { return }
+        toggle()
+    }
+
+    /// Held down while not ready: the person wants the recording anyway.
+    @objc private func buttonHeld(_ press: UILongPressGestureRecognizer) {
+        if press.state == .began && !recording && !ready { toggle() }
+    }
+
+    private func toggle() {
         self.animateButton()
         self.recording = !self.recording
+        showReady()
         self.callback?(self.recording)
+    }
+
+    private func showReady() {
+        let dimmed = !ready && !recording
+        disk?.opacity = dimmed ? 0.3 : 1
+        accessibilityHint = dimmed ? "Not ready yet. Hold to record anyway." : nil
     }
 
     private func setup() {
         drawInner()
         drawEdge()
         self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(buttonPressed)))
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(buttonHeld(_:)))
+        hold.minimumPressDuration = 0.8
+        self.addGestureRecognizer(hold)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityLabel = "Record"
+        showReady()
     }
 
     private func drawEdge() {

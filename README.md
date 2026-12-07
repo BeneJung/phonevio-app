@@ -1,26 +1,50 @@
+# PhoneVIO (built on Stray Scanner)
 
-# phonevio app (built on Stray Scanner)
+PhoneVIO is the iPhone app of the VAMR mini-project "Zero-friction VIO/SLAM from any
+smartphone" (Vision Algorithms for Mobile Robotics, University of Zurich). It started as a fork
+of [Stray Scanner](https://github.com/StrayRobots/scanner) by Stray Robots, whose recording
+code it still uses (until 4 Dec 2026 it was called "phonevio").
 
-This fork records on any iPhone, with or without LiDAR, and computes the camera's path and
-a map on the phone: our own visual-inertial odometry while recording and afterwards, and
-ORB-SLAM3 afterwards. How to build, install and use it is in the README of
-[phonevio](https://github.com/BeneJung/phonevio), section "The app: everything on the
-phone". In short:
+It records video, camera intrinsics and motion sensor data on any iPhone, with or without
+LiDAR, and computes the camera's path and a map of the scene on the phone, while recording and
+at full quality afterwards, with two methods:
+
+- **Our VIO**, our own visual-inertial odometry (`StrayScanner/OurVIO`);
+- **ORB-SLAM3**, our plain 1:1 Swift port of upstream ORB-SLAM3 (commit 4452a3c), the method we
+  compare with (`StrayScanner/OrbSlamSwift`, see its README.md).
+
+Recordings, results and the export formats are read by the Python tools of
+[phonevio](https://github.com/BeneJung/phonevio) (section "The app: everything on the phone").
+
+## Build
 
 ```bash
-mkdir phonevio-app && cd phonevio-app
-git clone https://github.com/BeneJung/orbslam3-ios.git orbslam3-ios
-git clone https://github.com/BeneJung/phonevio-ios.git app/scanner
-orbslam3-ios/scripts/build_all.sh
-open app/scanner/StrayScanner.xcworkspace   # choose your team and bundle identifier, then Run
+git clone https://github.com/BeneJung/phonevio-ios.git PhoneVIO && cd PhoneVIO
+scripts/make_vocabulary/build.sh   # vocabulary/ORBvoc.bin (49 MB, not in git), once
+open StrayScanner.xcodeproj        # scheme PhoneVIO; choose your team and bundle identifier, then Run
 ```
 
-Added in this fork: `StrayScanner/Guidance` (live tracker, hints, map view, the passes over
-a stored recording), `StrayScanner/Odometry` (the odometry, Foundation and simd only),
-`StrayScanner/Views/ExportView.swift`, and `scripts/` (command line checks that compile the
-same Swift files on the Mac). ORB-SLAM3 is linked from the separate repository
-`orbslam3-ios` and is under the GPLv3; everything else stays under the MIT licence of
-Stray Scanner.
+The app is pure Swift (no CocoaPods, no C++). `StrayScanner.xcworkspace` only wraps the project.
+
+## What this fork adds
+
+- `StrayScanner/OurVIO`: Our VIO, our own odometry and live tracker, without UIKit. It is a
+  plain copy of its Swift sources, made by `scripts/import_our_vio.sh <folder with the sources>`:
+  edit the sources, not the copy.
+- `StrayScanner/OrbSlamSwift`: the Swift port of ORB-SLAM3 (GPLv3).
+- `StrayScanner/Guidance`: hints while recording, the map view, the passes over a stored
+  recording.
+- `StrayScanner/Odometry`: the recording's files for the odometry, the export
+  (`StrayScanner/Views/ExportView.swift`).
+- `scripts/`: command line checks that compile the same Swift files on the Mac (the checks of
+  the ORB-SLAM3 port against the C++ ORB-SLAM3 are in `scripts/oss_check`, see
+  `scripts/oss_check/PORTLIB.md`).
+
+## Licence
+
+The ORB-SLAM3 port is a translation of ORB-SLAM3 and is under the GNU General Public License,
+version 3 or later; the app as a whole is distributed under the GPLv3 (see its About page). The
+code that comes from Stray Scanner keeps its MIT licence (LICENSE.md).
 
 The text below is upstream's.
 

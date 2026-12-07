@@ -1,6 +1,6 @@
 //
 //  ExportView.swift
-//  phonevio
+//  PhoneVIO
 //
 //  One page for everything that leaves the phone: what to include (the phone's result,
 //  the recording itself or both), the format of the path, and under "Advanced" the choices
@@ -85,7 +85,7 @@ struct ExportView: View {
                 }
             }
             .navigationBarTitle("Export", displayMode: .inline)
-            .navigationBarItems(trailing: Button("Close", action: onClose))
+            .navigationBarItems(trailing: Button("Done", action: onClose))
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear(perform: look)
@@ -104,7 +104,7 @@ struct ExportView: View {
     private var whatFooter: String {
         let size = ByteCountFormatter.string(fromByteCount: recordingBytes, countStyle: .file)
         if !hasResult {
-            return "The recording: video, intrinsics, frame times, motion sensors (\(size)). The phone has no result for it yet; \"Path and map on this phone\" computes one."
+            return "The recording: video, intrinsics, frame times, motion sensors (\(size)). The phone has no result for it yet; the recording's page computes one."
         }
         switch content {
         case .result: return stored.orbSlam3 ? "Path and map computed on this phone, from every engine that ran. Small." : "Path and map computed on this phone. Small."
@@ -146,7 +146,7 @@ struct ExportView: View {
             do {
                 let temp = FileManager.default.temporaryDirectory
                 let folder = temp.appendingPathComponent(name)
-                try exportRecording(directory, options: options, to: folder)
+                _ = try Markers.interval("export") { try exportRecording(directory, options: options, to: folder) }
                 // The system packs a folder into a zip file when it is read for uploading.
                 let target = temp.appendingPathComponent(name + ".zip")
                 try? FileManager.default.removeItem(at: target)

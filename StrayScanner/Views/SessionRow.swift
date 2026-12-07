@@ -1,42 +1,67 @@
 //
 //  SessionRow.swift
-//  Stray Scanner
+//  PhoneVIO
 //
-//  Created by Kenneth Blomqvist on 11/15/20.
-//  Copyright © 2020 Stray Robots. All rights reserved.
+//  One recording in the list: a picture from its video, its name or when it was made, and
+//  how long it is.
 //
 
 import SwiftUI
 
-struct SessionRow: View {
-    var session: Recording
-    
-    var body: some View {
-        let duration = String(format: "%ds", Int(round(session.duration)))
-        HStack {
-            VStack(alignment: .leading) {
-                Text(sessionTitle())
-                    .multilineTextAlignment(.leading)
-                    .padding(.leading, 0.0)
-                Text("\(duration)")
-                    .font(.caption)
-                    .multilineTextAlignment(.leading)
-                    .padding(.leading, 0.0)
-            }
-            Spacer()
-        }
+extension Recording {
+    private static let titleFormat: DateFormatter = {
+        let format = DateFormatter()
+        format.dateStyle = .medium
+        format.timeStyle = .short
+        return format
+    }()
+
+    /// When it was recorded.
+    var dateTitle: String {
+        createdAt.map { Recording.titleFormat.string(from: $0) } ?? "Recording"
     }
-    
-    private func sessionTitle() -> String {
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateStyle = .long
-        dateFormatter.timeStyle = .short
-        
-        if let created = session.createdAt {
-            return dateFormatter.string(from: created)
-        } else {
-            return "Session"
+
+    /// The name the person gave it, if any. Every recording is stored as "Recording 7" by
+    /// its number; that is not a name anyone chose, and the date says more.
+    var customName: String? {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
+              name.range(of: #"^Recording \d+$"#, options: .regularExpression) == nil else { return nil }
+        return name
+    }
+
+    /// What the list and its own page call it: its name, or when it was recorded.
+    var title: String { customName ?? dateTitle }
+}
+
+struct SessionRow: View {
+    @ObservedObject var session: Recording
+    @State private var picture: UIImage?
+
+    var body: some View {
+        let directory = session.directoryPath()
+        HStack(spacing: 12) {
+            ZStack {
+                Color.primary.opacity(0.08)
+                if let picture = picture {
+                    Image(uiImage: picture).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "video").foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(session.title)
+                Text((session.customName == nil ? "" : session.dateTitle + " · ") + clockTime(session.duration))
+                    .monospacedDigit()
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .task(id: directory) {
+            if let directory = directory { picture = await UprightVideo.thumbnail(of: directory) }
         }
     }
 }
-

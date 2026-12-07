@@ -7,6 +7,8 @@
 //
 
 import XCTest
+import ImageIO
+@testable import PhoneVIO
 
 class StrayScannerTests: XCTestCase {
 
@@ -18,34 +20,32 @@ class StrayScannerTests: XCTestCase {
         // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
-    func testNpyArrayCreate() throws {
-        var frame: CVPixelBuffer? = nil
-        let options = [ kCVPixelBufferCGImageCompatibilityKey as String: true, kCVPixelBufferCGBitmapContextCompatibilityKey as String: true ]
-        let height: Int32 = 25
-        let width: Int32 = 50
-        CVPixelBufferCreate(kCFAllocatorDefault, Int(width), Int(height), kCVPixelFormatType_24RGB, options as CFDictionary, &frame)
-        CVPixelBufferLockBaseAddress(frame!, CVPixelBufferLockFlags(rawValue: 1))
-        let baseAddress = CVPixelBufferGetBaseAddress(frame!)!
-        let frameData: UnsafeMutablePointer<UInt16> = baseAddress.assumingMemoryBound(to: UInt16.self)
-        
-        for i in 0...height {
-            for j in 0...width {
-                let index: Int = Int(i * width + j)
-                frameData[index] = UInt16(index)
-            }
-        }
-        let npyArray: NPYArrayWrapper = NPYArrayWrapper(array: frameData, width: width, height: height)!
-        let shape = npyArray.shape()!
-        
-        XCTAssert(shape[0] as! Int == 25)
-        XCTAssert(shape[1] as! Int == 50)
-        
-        let data = npyArray.contents()!
-        XCTAssert(data[0] == 0)
-        XCTAssert(data[1] == 1)
-        XCTAssert(data[Int(width * height - 1)] == width * height - 1)
+    // The depth maps are written as 16-bit grey PNG in millimetres (Helpers/DepthEncoder.swift); this
+    // replaces the test of the old .npy writer (NPYArrayWrapper), which the app no longer has.
+    func testDepthPNGRoundTrip() throws {
+        let width = 50, height = 25, rowLength = 52
+        var metres = [Float32](repeating: 0, count: rowLength * height)
+        for y in 0..<height { for x in 0..<width { metres[y * rowLength + x] = Float32(y * width + x) * 0.001 } }
+        metres[1] = -1; metres[2] = .nan; metres[3] = 70
+        let png = try XCTUnwrap(metres.withUnsafeBufferPointer { depthPNG(metres: $0.baseAddress!, width: width, height: height, rowLength: rowLength) })
 
-        CVPixelBufferUnlockBaseAddress(frame!, CVPixelBufferLockFlags(rawValue: 0))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(image.width, width)
+        XCTAssertEqual(image.height, height)
+        XCTAssertEqual(image.bitsPerComponent, 16)
+        let data = try XCTUnwrap(image.dataProvider?.data as Data?)
+        func value(_ x: Int, _ y: Int) -> UInt16 {
+            let o = y * image.bytesPerRow + x * 2
+            let big = image.bitmapInfo.contains(.byteOrder16Little) == false
+            return big ? UInt16(data[o]) << 8 | UInt16(data[o + 1]) : UInt16(data[o + 1]) << 8 | UInt16(data[o])
+        }
+        XCTAssertEqual(value(0, 0), 0)
+        XCTAssertEqual(value(1, 0), 0)          // negative
+        XCTAssertEqual(value(2, 0), 0)          // NaN
+        XCTAssertEqual(value(3, 0), 65535)      // 70 m, clamped
+        XCTAssertEqual(value(4, 0), 4)
+        XCTAssertEqual(value(width - 1, height - 1), UInt16(width * height - 1))
     }
-    
+
 }

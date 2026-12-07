@@ -1,9 +1,8 @@
 //
 //  SessionList.swift
-//  Stray Scanner
+//  PhoneVIO
 //
-//  Created by Kenneth Blomqvist on 11/15/20.
-//  Copyright © 2020 Stray Robots. All rights reserved.
+//  The start page: the recordings, newest first, and the way to a new one.
 //
 
 import SwiftUI
@@ -42,104 +41,133 @@ class SessionListViewModel: ObservableObject {
         fetchSessions()
     }
 
+    /// Gives a recording a name; an empty one takes it away, and the date is shown again.
+    func rename(_ recording: Recording, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        recording.name = trimmed.isEmpty ? nil : trimmed
+        do {
+            try dataContext?.save()
+        } catch let error as NSError {
+            print("Could not rename recording. \(error), \(error.userInfo)")
+        }
+    }
+
+    /// Removes a recording: its folder with video and results, and its entry in the list.
+    func delete(_ recording: Recording) {
+        if let directory = recording.directoryPath() { UprightVideo.forget(directory) }
+        recording.deleteFiles()
+        dataContext?.delete(recording)
+        do {
+            try dataContext?.save()
+        } catch let error as NSError {
+            print("Could not delete recording. \(error), \(error.userInfo)")
+        }
+        fetchSessions()
+    }
 }
 
 struct SessionList: View {
-    @ObservedObject var viewModel = SessionListViewModel()
+    @StateObject private var viewModel = SessionListViewModel()
     @State private var showingInfo = false
     @State private var showingSettings = false
+    @State private var deleting: Recording?
+    @State private var exporting: Recording?
+    @State private var renaming: Recording?
+    @State private var newName = ""
 
     var body: some View {
-        ZStack {
-        Color.black
-        .ignoresSafeArea()
-        NavigationView {
-            VStack(alignment: .leading) {
-                HStack {
-                    Text("Recordings")
-                        .foregroundColor(Color("TextColor"))
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                        .multilineTextAlignment(.center)
-                        .padding([.top, .leading], 15.0)
-                    Spacer()
-                    Button(action: {
-                        showingSettings.toggle()
-                    }, label: {
-                        Image(systemName: "gearshape")
-                            .resizable()
-                            .frame(width: 25, height: 25, alignment: .center)
-                            .padding(.top, 17)
-                            .padding(.trailing, 14)
-                            .foregroundColor(Color("TextColor"))
-                    })
-                    .accessibilityLabel("Settings")
-                    .sheet(isPresented: $showingSettings) {
-                        SettingsView()
-                    }
-                    Button(action: {
-                        showingInfo.toggle()
-                    }, label: {
-                        Image(systemName: "info.circle")
-                            .resizable()
-                            .frame(width: 25, height: 25, alignment: .center)
-                            .padding(.top, 17)
-                            .padding(.trailing, 20)
-                            .foregroundColor(Color("TextColor"))
-                    }).sheet(isPresented: $showingInfo) {
-                        InformationView()
-                    }
-                }
-
-                if !viewModel.sessions.isEmpty {
+        NavigationStack {
+            Group {
+                if viewModel.sessions.isEmpty {
+                    ContentUnavailableView("No recordings yet", systemImage: "video",
+                                           description: Text("Tap New recording to make the first one. It will appear here with its path and map."))
+                } else {
                     List {
-                        ForEach(Array(viewModel.sessions.enumerated()), id: \.element) { i, recording in
-                            NavigationLink(destination: SessionDetailView(recording: recording)) {
+                        ForEach(viewModel.sessions, id: \.objectID) { recording in
+                            NavigationLink(value: recording) {
                                 SessionRow(session: recording)
+                            }
+                            // A long press: what can be done with a recording without opening it.
+                            .contextMenu {
+                                Button {
+                                    newName = recording.customName ?? ""
+                                    renaming = recording
+                                } label: { Label("Rename", systemImage: "pencil") }
+                                Button { exporting = recording } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                                Button(role: .destructive) { deleting = recording } label: { Label("Delete", systemImage: "trash") }
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                // Not the destructive role: the row stays until the question is answered.
+                                Button { deleting = recording } label: { Label("Delete", systemImage: "trash") }
+                                    .tint(Color("DangerColor"))
                             }
                         }
                     }
                     .scrollContentBackground(.hidden)
-                    Spacer()
-                } else {
-                    Spacer()
-                    Text("No recorded sessions. Record one, and it will appear here.")
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 50.0)
-                }
-                HStack {
-                    Spacer()
-                    NavigationLink(destination: NewSessionView(), label: {
-                        Text("Record new session")
-                            .font(.title3)
-                            .padding(20)
-                            .background(Color("TextColor"))
-                            .foregroundColor(Color("LightColor"))
-                            .cornerRadius(35)
-                            .padding(20)
-                    })
-                    Spacer()
-                }
-                if (viewModel.sessions.isEmpty) {
-                    Spacer()
                 }
             }
-            .navigationBarHidden(true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color("BackgroundColor").ignoresSafeArea())
-            .onAppear {
-                DispatchQueue.main.async {
-                    viewModel.fetchSessions()
+            .navigationTitle("Recordings")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showingSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
+                        .tint(Color("TextColor"))
+                    Button { showingInfo = true } label: { Image(systemName: "info.circle") }
+                        .accessibilityLabel("About this app")
+                        .tint(Color("TextColor"))
                 }
-                FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).forEach({ url in
-                    let relative = url.relativeString
-                    print("relative url: \(relative)")
-                })
-                let delegate = UIApplication.shared.delegate as! AppDelegate
-                delegate.appDaemon?.removeDeletedEntries()
-        }
-        }
-        .background(Color("BackgroundColor").edgesIgnoringSafeArea(.all))
+            }
+            .safeAreaInset(edge: .bottom) {
+                NavigationLink(destination: NewSessionView()) {
+                    Label("New recording", systemImage: "record.circle")
+                        .font(.title3)
+                        .padding(.horizontal, 26)
+                        .padding(.vertical, 16)
+                        .background(Color("TextColor"), in: Capsule())
+                        .foregroundColor(Color("LightColor"))
+                }
+                .padding(.bottom, 12)
+            }
+            .navigationDestination(for: Recording.self) { recording in
+                if let directory = recording.directoryPath() {
+                    RecordingPage(model: ResultModel(directory: directory), title: recording.title, recorded: recording.dateTitle,
+                                  rename: RecordingRename(current: { recording.customName ?? "" },
+                                                          apply: { viewModel.rename(recording, to: $0); return recording.title }),
+                                  onDelete: { viewModel.delete(recording) })
+                }
+            }
+            .sheet(isPresented: $showingSettings) { SettingsView() }
+            .sheet(isPresented: $showingInfo) { InformationView() }
+            .sheet(item: $exporting) { recording in
+                if let directory = recording.directoryPath() {
+                    ExportView(directory: directory) { exporting = nil }
+                }
+            }
+            .alert("Rename recording", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Name", text: $newName)
+                Button("Save") {
+                    if let recording = renaming { viewModel.rename(recording, to: newName) }
+                    renaming = nil
+                }
+                Button("Cancel", role: .cancel) { renaming = nil }
+            } message: {
+                Text(RecordingRename.hint)
+            }
+            .confirmationDialog("Delete this recording?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    if let recording = deleting { viewModel.delete(recording) }
+                    deleting = nil
+                }
+            } message: {
+                Text("This removes the video and all results from this phone.")
+            }
+            .onAppear {
+                viewModel.fetchSessions()
+                (UIApplication.shared.delegate as? AppDelegate)?.appDaemon?.removeDeletedEntries()
+            }
         }
     }
 }
