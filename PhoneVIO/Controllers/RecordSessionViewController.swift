@@ -272,9 +272,10 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     }
 
     /// Places the camera picture in the room the controls leave (`area`), in the picture's
-    /// shape as the screen shows it. It fills that room across and may reach past the screen
-    /// at the two other sides (as the portrait screen always did: 12% of the width cut off on
-    /// a 6.1-inch iPhone), unless more than a quarter would be cut off; then all of it is shown.
+    /// shape as the screen shows it, whole: as large as fits, centred, nothing cut off. (Until
+    /// 10 Dec 2026 it filled the room and reached past the screen at two sides, up to a quarter
+    /// of the picture, as the portrait screen always did: 12% of the width cut off on a 6.1-inch
+    /// iPhone. The preview then showed less than was recorded and looked zoomed in.)
     private func placePicture() {
         let safe = view.bounds.inset(by: view.safeAreaInsets)
         let isWide = wide ?? false
@@ -292,28 +293,30 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         if !(size.width > 0 && size.height > 0) { size = CGSize(width: 1920, height: 1440) }
         let upright = orientation == .portrait || orientation == .portraitUpsideDown || orientation == .unknown
         let aspect = upright ? size.height / size.width : size.width / size.height   // width / height as shown
+        // Aspect fit: across the room if the picture is wider than the room, else top to bottom.
+        // In a tall window the picture sits at the top of its room (next to the strip below it).
         var frame: CGRect
-        if isWide {
+        if area.width / area.height < aspect {
             let h = area.width / aspect
-            frame = CGRect(x: area.minX, y: area.midY - h / 2, width: area.width, height: h)
-            if safe.height / h < 0.75 {
-                let w = area.height * aspect
-                frame = CGRect(x: area.midX - w / 2, y: area.minY, width: w, height: area.height)
-            }
+            frame = CGRect(x: area.minX, y: isWide ? area.midY - h / 2 : area.minY, width: area.width, height: h)
         } else {
             let w = area.height * aspect
             frame = CGRect(x: area.midX - w / 2, y: area.minY, width: w, height: area.height)
-            if safe.width / w < 0.75 {
-                let h = area.width / aspect
-                frame = CGRect(x: area.minX, y: area.minY, width: area.width, height: h)
-            }
         }
         // A layer with a position that is not a number brings the app down (CALayerInvalidGeometry).
         guard frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite,
               frame.width > 0, frame.height > 0 else { return }
         let scale = traitCollection.displayScale
-        for picture in [depthView!, rgbView!] where picture.frame != frame {
+        for picture in [depthView!, rgbView!] where picture.frame != frame || picture.layer.contentsScale != scale {
             picture.frame = frame
+            // The drawable has the screen's pixels (3 per point on an iPhone Pro), so the layer
+            // must count them as such and scale its contents to its bounds. Left as they were
+            // (contentsScale 1, and the xib's contentMode "top", i.e. contentsGravity .top: not
+            // scaled, overflowing the bounds), the picture showed three times too large, from the
+            // view's top edge down past the controls: "full screen and zoomed in" (fixed 10 Dec 2026).
+            picture.contentMode = .scaleToFill
+            picture.clipsToBounds = true
+            picture.layer.contentsScale = scale
             picture.layer.drawableSize = CGSize(width: frame.width * scale, height: frame.height * scale)
         }
         renderer?.show(orientation: orientation, viewport: frame.size)
