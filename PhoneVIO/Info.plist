@@ -27,7 +27,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>For recording datasets.</string>
+	<string>PhoneVIO records video with the camera and computes the phone's path and a map of the scene from it, on this iPhone.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>To stream poses, images and the map to ROS 2 or Foxglove on a computer in your local network.</string>
 	<key>UIApplicationSceneManifest</key>

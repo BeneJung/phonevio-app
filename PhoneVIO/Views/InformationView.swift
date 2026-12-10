@@ -743,11 +743,19 @@ struct InformationView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    #if STORE_BUILD
+                    Text("""
+This app records video, camera intrinsics and motion sensor data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed). On iPhones with a LiDAR scanner it can also record depth.
+
+It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM from any smartphone" (Vision Algorithms for Mobile Robotics, University of Zurich).
+""")
+                    #else
                     Text("""
 This app records video, camera intrinsics and motion sensor data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed), and with ORB-SLAM3 to compare. On iPhones with a LiDAR scanner it can also record depth.
 
 It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM from any smartphone" (Vision Algorithms for Mobile Robotics, University of Zurich).
 """)
+                    #endif
                     heading("Getting recordings off the phone")
                     Text("""
 1. Export: open a recording and tap the export button at the top. Choose what to include and the format, then send it by AirDrop or mail, or save it to Files.
@@ -756,6 +764,11 @@ It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM
 
 3. By cable: on a Mac, Finder > your iPhone > Files > \(appName). On Windows, the Apple Devices app.
 """)
+                    #if STORE_BUILD
+                    heading("Licence")
+                    Text("It builds on Stray Scanner by Stray Robots (MIT licence).")
+                    link("Stray Scanner", "https://github.com/StrayRobots/scanner")
+                    #else
                     heading("Licence and source code")
                     Text("""
 This app is free software under the GNU General Public License, version 3 (GPLv3): you may run, study, share and change it under the terms of that licence. It comes without any warranty. Its source code is published at the first link below.
@@ -766,6 +779,7 @@ It builds on Stray Scanner by Stray Robots (MIT licence) and on ORB-SLAM3 (GPLv3
                     link("The GPLv3", "https://www.gnu.org/licenses/gpl-3.0.html")
                     link("Stray Scanner", "https://github.com/StrayRobots/scanner")
                     link("ORB-SLAM3", "https://github.com/UZ-SLAMLab/ORB_SLAM3")
+                    #endif
                     heading("Disclaimer")
                     Text("This application is provided as is.\nIn no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
                 }
