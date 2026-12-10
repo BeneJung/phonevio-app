@@ -358,8 +358,12 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     @objc private func viewButtonTapped() {
         var page: UIViewController?
         // While recording with ORB-SLAM3 following it: its viewer is offered there (E13b).
+        #if STORE_BUILD
+        let host = UIHostingController(rootView: AppearanceSheet(held: hold) { page?.dismiss(animated: true) })
+        #else
         let orb = startedRecording == nil ? nil : during.lazy.compactMap { $0 as? DuringRecordingOrbSlam }.first
         let host = UIHostingController(rootView: AppearanceSheet(orbSlam: orb?.viewer, held: hold) { page?.dismiss(animated: true) })
+        #endif
         page = host
         if let sheet = host.sheetPresentationController {
             sheet.detents = [.medium()]   // the camera picture stays visible above it
@@ -452,7 +456,9 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         guidance.stopLog()
         camera.recordingStopped()
         cameraTap.tracker = nil
+        #if !STORE_BUILD
         cameraTap.orbSlam = nil
+        #endif
         for work in during { work.cancel() }
         DuringRecording.cancel(encoder.directory)
         during = []
@@ -648,6 +654,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
                 during.append(tracker)
             }
         }
+        #if !STORE_BUILD
         if ResultSettings.orbSlam3DuringRecording && orbSlamAvailable, let input = inputs.first,
            let vocabulary = Bundle.main.url(forResource: "ORBvoc", withExtension: "bin") {
             let orb = DuringRecordingOrbSlam(directory: encoder.directory, input: input, vocabulary: vocabulary,
@@ -664,6 +671,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             }
             during.append(orb)
         }
+        #endif
         if !closedTo.isEmpty {
             encoder.keepsVideoPieces = true
             encoder.onPieceClosed = { piece in for to in closedTo { to(piece) } }
@@ -700,7 +708,9 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         guidance.stopLog()
         camera.recordingStopped()
         cameraTap.tracker = nil
+        #if !STORE_BUILD
         cameraTap.orbSlam = nil
+        #endif
         // Its faults are said once the video is complete too (the last piece closed, the pieces
         // joined), over whatever is shown then; the page does not wait for it.
         if let encoder = datasetEncoder {

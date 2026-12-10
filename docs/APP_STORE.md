@@ -1,0 +1,31 @@
+# App Store build
+
+The authors of ORB-SLAM3 did not agree to its use in the App Store. So the build that goes to the
+App Store leaves out ORB-SLAM3 (our plain 1:1 Swift port) and its vocabulary, while every other
+build keeps it.
+
+## How it works
+
+- The project has a third build configuration, **Store** (a copy of Release). In the target
+  `PhoneVIO` it sets `SWIFT_ACTIVE_COMPILATION_CONDITIONS = STORE_BUILD` and
+  `EXCLUDED_SOURCE_FILE_NAMES = */OrbSlamSwift/* OrbSlamPass.swift ORBvoc.bin`.
+- The shared scheme `PhoneVIO` uses **Store for Archive** only. Run, Test, Profile and Analyze
+  use Debug and Release as before, with ORB-SLAM3 in.
+- The code that calls ORB-SLAM3 from outside the port sits in `#if !STORE_BUILD` blocks
+  (the viewer in MapView.swift, the pass, the tracker during recording, the settings and buttons).
+  In the Store build `orbSlamAvailable` is `false`, so ORB-SLAM3 is never offered or started.
+- The source stays in the repository unchanged.
+
+## Building it
+
+```bash
+# Store build for a check in the simulator (no signing)
+xcodebuild -project PhoneVIO.xcodeproj -scheme PhoneVIO -configuration Store \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath <folder elsewhere> CODE_SIGNING_ALLOWED=NO build
+```
+
+For the store: Xcode, Product > Archive (uses Store), then Distribute App > App Store Connect.
+Check that the archive holds no `ORBvoc.bin`.
+
+A new file that calls into the port from outside `OrbSlamSwift/` needs a `#if !STORE_BUILD` too;
+the Store build above fails if one is missing.

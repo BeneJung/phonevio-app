@@ -544,10 +544,12 @@ struct RecordingPage: View {
             NavigationStack { ExperimentsView(model: model, onDone: { showingExperiments = false }) }
         }
         .fullScreenCover(isPresented: $showingViewer) {
+            #if !STORE_BUILD
             if let setup = OrbSlamReplay.Setup.asThePass(model.directory) {
                 OrbSlamViewerPage(model: OrbSlamViewerModel(replay: OrbSlamReplay(setup), held: UprightVideo.hold(of: model.directory)),
                                   onDone: { showingViewer = false })
             }
+            #endif
         }
         .confirmationDialog("Delete this recording?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: delete)

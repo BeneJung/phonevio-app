@@ -47,7 +47,9 @@ struct AppearanceSettings: View {
 struct AppearanceSheet: View {
     /// ORB-SLAM3 following the recording ("Compute during the recording"), to watch through its viewer (E13b);
     /// nil when it does not run, and the row is then not offered.
+    #if !STORE_BUILD
     var orbSlam: OrbSlamLiveTap? = nil
+    #endif
     var held: HoldOrientation = .portrait
     let onDone: () -> Void
     @State private var watching = false
@@ -56,16 +58,20 @@ struct AppearanceSheet: View {
         NavigationStack {
             Form {
                 Section(footer: Text(AppearanceSettings.footer)) { AppearanceSettings() }
+                #if !STORE_BUILD
                 if orbSlam != nil {
                     Section(footer: Text("Its own viewer: the picture with its points and the map it builds, a little behind the recording. Only looks; changes no result.")) {
                         Button("Watch \(MethodNames.orbSlam) follow the recording") { watching = true }
                     }
                 }
+                #endif
             }
             .fullScreenCover(isPresented: $watching) {
+                #if !STORE_BUILD
                 if let tap = orbSlam {
                     OrbSlamViewerPage(model: OrbSlamViewerModel(live: tap, held: held), onDone: { watching = false })
                 }
+                #endif
             }
             .navigationTitle("View")
             .navigationBarTitleDisplayMode(.inline)

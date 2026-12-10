@@ -690,10 +690,12 @@ enum DuringRecording {
         take(directory) { $0 is DuringRecordingTracker && $0.input == input } as? DuringRecordingTracker
     }
 
+    #if !STORE_BUILD
     /// ORB-SLAM3 following `directory`, taken out of the list.
     static func takeOrbSlam(_ directory: URL) -> DuringRecordingOrbSlam? {
         take(directory) { $0 is DuringRecordingOrbSlam } as? DuringRecordingOrbSlam
     }
+    #endif
 
     /// Whether something still follows `directory` or reads its pieces.
     static func holds(_ directory: URL) -> Bool {

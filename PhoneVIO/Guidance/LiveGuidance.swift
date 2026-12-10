@@ -729,7 +729,9 @@ final class LiveGuidance: NSObject {
 /// a queue of its own.
 final class CameraFrameTap {
     var tracker: DuringRecordingTracker?    // main thread
+    #if !STORE_BUILD
     var orbSlam: DuringRecordingOrbSlam?    // main thread
+    #endif
     private let queue = DispatchQueue(label: "cameraFrames", qos: .utility)
     private let orbQueue = DispatchQueue(label: "cameraFrames ORB-SLAM3", qos: .utility)
     private let lock = NSLock()
@@ -737,6 +739,7 @@ final class CameraFrameTap {
 
     /// A frame the recorder saved (main thread).
     func offer(_ frame: CameraFrame) {
+        #if !STORE_BUILD
         if let orb = orbSlam, orb.wantsCameraFrame(time: frame.timestamp) {
             lock.lock()
             let inFlight = orbBusy
@@ -752,6 +755,7 @@ final class CameraFrameTap {
                 }
             }
         }
+        #endif
         guard let tracker = tracker, tracker.wantsCameraFrame(time: frame.timestamp) else { return }
         lock.lock()
         let inFlight = busy

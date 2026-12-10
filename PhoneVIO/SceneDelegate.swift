@@ -64,6 +64,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     #if targetEnvironment(simulator)
     /// ORB-SLAM3's viewer for a look in the simulator (P2V_PREVIEW_ORBVIEW, P2V_ORBVIEW).
     private func orbSlamViewerPreview(_ directory: URL, _ spec: String) -> AnyView {
+        #if STORE_BUILD
+        return AnyView(Text("ORB-SLAM3 is not part of this build."))
+        #else
         var o: [String: String] = [:]
         for item in spec.split(separator: ",") {
             let kv = item.split(separator: "=", maxSplits: 1).map(String.init)
@@ -107,6 +110,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         return AnyView(OrbSlamViewerPage(model: model, layers: layers, mode: mode, following: o["follow"] != "0",
                                          zoom: o["zoom"].flatMap { Float($0) } ?? 1, onDone: {}))
+        #endif
     }
     #endif
 

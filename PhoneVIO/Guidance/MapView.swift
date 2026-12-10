@@ -1529,6 +1529,10 @@ extension RecordingPassRunner {
     /// `waitForVideo`: s to wait for a video still being closed or joined from its pieces (right after a recording).
     fileprivate func runOrbSlam(directory: URL, waitForVideo: Double = 0, progress: @escaping (Double) -> Void,
                                 completion: @escaping (MapSummary?, String?) -> Void) {
+        #if STORE_BUILD
+        // The App Store build leaves ORB-SLAM3 out (store build: ORB-SLAM3 is left out, docs/APP_STORE.md).
+        DispatchQueue.main.async { completion(nil, "ORB-SLAM3 is not part of this build.") }
+        #else
         let tic = Date()
         var timing = PassTiming(engine: "orbslam3")
         let marker = Markers.pass.beginInterval("ORB-SLAM3 pass", id: Markers.pass.makeSignpostID())
@@ -1726,9 +1730,11 @@ extension RecordingPassRunner {
             UIApplication.shared.isIdleTimerDisabled = false
             if !self.stoppedNow { completion(summary, failure) }
         }
+        #endif
     }
 }
 
+#if !STORE_BUILD
 // MARK: - ORB-SLAM3's viewer (OrbSlamSwift/README.md E13b)
 
 /// The map window of ORB-SLAM3's viewer (Viewer::Run's 3D view, MapDrawer::DrawMapPoints, DrawKeyFrames and
@@ -2439,3 +2445,9 @@ struct OrbSlamViewerPage: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 }
+#endif
+
+#if STORE_BUILD
+/// The App Store build leaves ORB-SLAM3's port and vocabulary out (store build: ORB-SLAM3 is left out, docs/APP_STORE.md).
+let orbSlamAvailable = false
+#endif
