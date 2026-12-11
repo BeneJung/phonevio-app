@@ -2,9 +2,8 @@
 //  Recording+CoreDataClass.swift
 //  PhoneVIO
 //
-//  Created by Kenneth Blomqvist on 12/29/20.
-//  Copyright © 2020 Stray Robots. All rights reserved.
-//
+//  One recording in the stored list (entity "Recording" of the model Stray_Scanner). Its files
+//  lie in a folder of their own in the app's Documents.
 //
 
 import Foundation
@@ -12,21 +11,13 @@ import CoreData
 
 @objc(Recording)
 public class Recording: NSManagedObject {
-
+    /// Removes the recording's folder with everything in it.
     func deleteFiles() {
-        deleteFile(directoryPath())
-    }
-
-    private func deleteFile(_ path: URL?) {
-        if let filePath = path {
-            if FileManager.default.fileExists(atPath: filePath.path) {
-                do {
-                    try FileManager.default.removeItem(atPath: filePath.path)
-                    print("Deleted file \(filePath.absoluteString)")
-                } catch let error as NSError {
-                    print("Could not delete file \(filePath.absoluteString). \(error), \(error.userInfo)")
-                }
-            }
+        guard let folder = directoryPath(), FileManager.default.fileExists(atPath: folder.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: folder)
+        } catch let error as NSError {
+            print("Could not delete \(folder.lastPathComponent). \(error), \(error.userInfo)")
         }
     }
 }
