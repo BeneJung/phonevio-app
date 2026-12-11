@@ -10,7 +10,7 @@ import SwiftUI
 import ARKit
 
 /// What can be changed about the look of the recording screen. One component, shown in
-/// the settings and on the recording screen's sheet (its gear), so the two can
+/// the settings page, also when opened from the recording screen's gear, so the two can
 /// never differ. Changes take effect at once.
 struct AppearanceSettings: View {
     @AppStorage(MapPointsUserDefaultsKey) private var mapPoints = true
@@ -43,70 +43,10 @@ struct AppearanceSettings: View {
     static let footer = "The points the camera follows are drawn into the picture: white at first, green once they have a place in the map. The depth slider is there when LiDAR depth is recorded."
 }
 
-/// The recording's settings on a sheet over the camera picture (the gear on the recording
-/// screen, 11 Dec 2026): the same components as in the app's settings, so the two never differ.
-/// What sets up the camera or the recording is fixed while recording.
-struct RecordingSettingsSheet: View {
-    /// ORB-SLAM3 following the recording ("Compute during the recording"), to watch through its viewer (E13b);
-    /// nil when it does not run, and the row is then not offered.
-    #if !STORE_BUILD
-    var orbSlam: OrbSlamLiveTap? = nil
-    #endif
-    var recording = false
-    var held: HoldOrientation = .portrait
-    let onDone: () -> Void
-    /// Called when the sheet is gone, however it was closed.
-    var onClose: () -> Void = {}
-    @State private var watching = false
-    @State private var about: SettingAbout?
-
-    /// What the camera is set up with when the recording screen opens: changed, it is set up again.
-    static func setupSignature() -> String {
-        let d = UserDefaults.standard
-        let ints = [CaptureSourceUserDefaultsKey, DirectFormatWidthUserDefaultsKey, DirectFormatHeightUserDefaultsKey,
-                    DirectFrameRateUserDefaultsKey].map { "\(d.object(forKey: $0) ?? "")" }
-        return (ints + ["\(d.bool(forKey: LidarDepthUserDefaultsKey))"]).joined(separator: " ")
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                #if !STORE_BUILD
-                if orbSlam != nil {
-                    Section(footer: Text("Its own viewer: the picture with its points and the map it builds, a little behind the recording. Only looks; changes no result.")) {
-                        Button("Watch \(MethodNames.orbSlam) follow the recording") { watching = true }
-                    }
-                }
-                #endif
-                RecordingSettingsSections(recording: recording, withMethods: true) { about = $0 }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Color.appBackground.ignoresSafeArea())
-            .tint(Color.appAccentFill)
-            .fullScreenCover(isPresented: $watching) {
-                #if !STORE_BUILD
-                if let tap = orbSlam {
-                    OrbSlamViewerPage(model: OrbSlamViewerModel(live: tap, held: held), onDone: { watching = false })
-                }
-                #endif
-            }
-            .settingAboutSheet($about)
-            .navigationTitle("Recording")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone) } }
-        }
-        .onDisappear(perform: onClose)
-    }
-}
-
 /// The settings of a recording, as sections of a Form: where the pictures come from, the camera,
 /// the screen and what is computed during it. One component for the app's settings and the
-/// recording screen's sheet. `recording`: what is fixed for a recording under way is shown, not
-/// changed. `withMethods`: the methods' own "Compute during the recording" switches too (in the
-/// app's settings they sit in each method's group).
+/// settings page.
 struct RecordingSettingsSections: View {
-    var recording = false
-    var withMethods = false
     let showAbout: (SettingAbout) -> Void
     @AppStorage(LidarDepthUserDefaultsKey) private var lidarDepth = false
     @AppStorage(CameraLockUserDefaultsKey) private var cameraLock = 0
@@ -114,8 +54,6 @@ struct RecordingSettingsSections: View {
     @AppStorage(CompressedDepthUserDefaultsKey) private var compressedDepth = false
     @AppStorage(ResultSettings.videoPiecesKey) private var videoPieces = false
     @AppStorage(ResultSettings.duringCameraFramesKey) private var cameraFrames = false
-    @AppStorage(ResultSettings.ownDuringRecordingKey) private var ownDuringRecording = false
-    @AppStorage(ResultSettings.orbSlam3DuringRecordingKey) private var orbDuringRecording = false
     @AppStorage(CaptureSourceUserDefaultsKey) private var captureSource = CaptureSourceKind.arkit.rawValue
 
     /// The source chosen; ARKit unless the camera only was chosen (as CaptureSourceKind.current).
@@ -125,17 +63,14 @@ struct RecordingSettingsSections: View {
         // Where the pictures come from (5 Dec 2026): ARKit, as every recording until then, or
         // the camera alone. Read when the recording screen opens.
         Section(header: Text("Camera"),
-                footer: Text(recording ? "Fixed while recording: the camera and what is recorded can be changed before the next recording."
-                             : "With ARKit, recording works as before, with ARKit's path to compare with. \"\(CaptureSourceKind.direct.title)\" records the camera without ARKit, so the recording has no ARKit path and nothing ARKit-assisted applies to it. The camera settings are written into the recording (capture.json).")) {
+                footer: Text("With ARKit, recording works as before, with ARKit's path to compare with. \"\(CaptureSourceKind.direct.title)\" records the camera without ARKit, so the recording has no ARKit path and nothing ARKit-assisted applies to it. The camera settings are written into the recording (capture.json).")) {
             Picker("Recorded with", selection: Binding(get: { source }, set: { captureSource = $0.rawValue })) {
                 ForEach(CaptureSourceKind.allCases, id: \.self) { kind in
                     Text(kind.title).tag(kind)
                 }
             }
         }
-        .disabled(recording)
         // What is recorded
-        Group {
             if source == .direct {
                 DirectCameraRows(showAbout: showAbout)
             } else {
@@ -160,27 +95,15 @@ struct RecordingSettingsSections: View {
                     }
                 }
             }
-        }
-        .disabled(recording)
         Section(header: Text("Recording: screen"), footer: Text(AppearanceSettings.footer)) {
             AppearanceSettings()
         }
         // The inputs of the methods that compute while recording (each method has its own switch).
         Section(header: Text("Recording: computing during it"),
                 footer: Text("What a method switched to \"Compute during the recording\" reads while recording. Without either, it computes after the recording.")) {
-            if withMethods {
-                // Named by method here: in the app's settings each sits in its method's group.
-                SettingToggle(about: SettingTexts.ownDuringRecording.named("\(MethodNames.own) during it"),
-                              isOn: $ownDuringRecording, showAbout: showAbout)
-                if orbSlamAvailable {
-                    SettingToggle(about: SettingTexts.orbDuringRecording.named("\(MethodNames.orbSlam) during it"),
-                                  isOn: $orbDuringRecording, showAbout: showAbout)
-                }
-            }
             SettingToggle(about: SettingTexts.videoPieces, isOn: $videoPieces, showAbout: showAbout)
             SettingToggle(about: SettingTexts.cameraFrames, isOn: $cameraFrames, showAbout: showAbout)
         }
-        .disabled(recording)
     }
 }
 
@@ -209,9 +132,6 @@ struct SettingAbout: Identifiable {
     let summary: String
     let note: String
     var id: String { note }        // the titles repeat between the two groups
-
-    /// The same switch under another name.
-    func named(_ title: String) -> SettingAbout { SettingAbout(title: title, summary: summary, note: note) }
 }
 
 /// One switch on one line, with its line of text and its "i".

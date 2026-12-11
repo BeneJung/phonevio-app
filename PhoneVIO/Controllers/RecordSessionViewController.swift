@@ -367,41 +367,11 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         viewButton.accessibilityHint = "Tap to switch."
     }
 
-    /// Before a recording: the settings page, pushed (the camera pauses while it is open and
-    /// starts again with what was changed). While recording, leaving the page would end the
-    /// recording: a sheet then shows what can be changed during it (the screen; ORB-SLAM3's
-    /// viewer), from the same components.
+    /// The settings page, pushed over this one: the camera pauses while it is open and starts
+    /// again with what was changed. Not there while recording (leaving the page would end it).
     @IBAction func settingsButtonTapped() {
-        if startedRecording == nil, let openSettings = openSettings {
-            openSettings()
-            return
-        }
-        var page: UIViewController?
-        let recording = startedRecording != nil
-        let setupBefore = RecordingSettingsSheet.setupSignature()
-        let closed = { [weak self] in
-            guard let self = self else { return }
-            self.showPointsButton()
-            if !recording && self.startedRecording == nil && RecordingSettingsSheet.setupSignature() != setupBefore {
-                self.startSession()
-            }
-        }
-        // While recording with ORB-SLAM3 following it: its viewer is offered there (E13b).
-        #if STORE_BUILD
-        let host = UIHostingController(rootView: RecordingSettingsSheet(recording: recording, held: hold,
-                                                                       onDone: { page?.dismiss(animated: true) }, onClose: closed))
-        #else
-        let orb = recording ? during.lazy.compactMap { $0 as? DuringRecordingOrbSlam }.first : nil
-        let host = UIHostingController(rootView: RecordingSettingsSheet(orbSlam: orb?.viewer, recording: recording, held: hold,
-                                                                       onDone: { page?.dismiss(animated: true) }, onClose: closed))
-        #endif
-        page = host
-        host.overrideUserInterfaceStyle = .dark   // dark as the camera page under it
-        if let sheet = host.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]   // at half height the camera picture stays visible above it
-            sheet.prefersGrabberVisible = true
-        }
-        present(host, animated: true)
+        guard startedRecording == nil else { return }
+        openSettings?()
     }
 
     override func viewDidLayoutSubviews() {
@@ -977,6 +947,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         for picture in [depthView!, rgbView!] {
             picture.layer.borderWidth = on ? 3 : 0
         }
+        settingsButton.isHidden = on   // no settings while recording
     }
     
     private func showUnsupportedAlert() {
