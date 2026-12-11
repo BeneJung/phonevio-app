@@ -3,7 +3,7 @@
 //  PhoneVIO
 //
 //  The record button of the camera page: a white ring around an amber disc. While recording,
-//  the disc becomes a rounded square and an amber arc runs once around the ring each minute.
+//  the disc becomes a rounded square (the time is shown beside it).
 //  Before the odometry is ready it is dimmed: a tap does nothing then, a long press records
 //  anyway. Stopping always takes a tap.
 //
@@ -17,7 +17,6 @@ class RecordButton: UIView {
     private let squareRadius: CGFloat = 0.22     // of the square's side
 
     private let ring = CAShapeLayer()
-    private let progress = CAShapeLayer()
     private let disc = CALayer()
     private var recording = false
     private var callback: ((Bool) -> Void)?
@@ -43,13 +42,8 @@ class RecordButton: UIView {
         backgroundColor = .clear
         ring.fillColor = UIColor.clear.cgColor
         ring.lineWidth = ringWidth
-        progress.fillColor = UIColor.clear.cgColor
-        progress.lineWidth = ringWidth
-        progress.lineCap = .round
-        progress.strokeEnd = 0
         layer.addSublayer(ring)
         layer.addSublayer(disc)
-        layer.addSublayer(progress)
 
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
@@ -63,7 +57,6 @@ class RecordButton: UIView {
     /// The same in light and dark: the button sits on the camera picture.
     private func applyColours() {
         ring.strokeColor = UIColor.white.cgColor
-        progress.strokeColor = UIColor.appAccentFill.cgColor
         disc.backgroundColor = UIColor.appAccentFill.cgColor
     }
 
@@ -72,10 +65,8 @@ class RecordButton: UIView {
         let side = min(bounds.width, bounds.height)
         let centre = CGPoint(x: bounds.midX, y: bounds.midY)
         let radius = side / 2 - ringWidth / 2
-        // From the top, clockwise.
         let circle = UIBezierPath(arcCenter: centre, radius: radius, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true).cgPath
         ring.path = circle
-        progress.path = circle
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         disc.position = centre
@@ -125,21 +116,6 @@ class RecordButton: UIView {
         disc.opacity = dimmed ? 0.35 : 1
         ring.opacity = recording ? 0.35 : (dimmed ? 0.6 : 1)
         CATransaction.commit()
-
-        if recording {
-            if progress.animation(forKey: "minute") == nil {
-                let minute = CABasicAnimation(keyPath: "strokeEnd")
-                minute.fromValue = 0
-                minute.toValue = 1
-                minute.duration = 60
-                minute.repeatCount = .infinity
-                progress.add(minute, forKey: "minute")
-            }
-            progress.opacity = 1
-        } else {
-            progress.removeAnimation(forKey: "minute")
-            progress.opacity = 0
-        }
 
         accessibilityLabel = recording ? "Stop recording" : "Record"
         accessibilityHint = dimmed ? "Not ready yet. Hold to record anyway." : nil

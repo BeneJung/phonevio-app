@@ -770,8 +770,6 @@ This app records video, camera intrinsics and motion sensor data on any iPhone, 
                     #else
                     Text("""
 This app records video, camera intrinsics and motion sensor data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed), and with ORB-SLAM3 to compare. On iPhones with a LiDAR scanner it can also record depth.
-
-It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM from any smartphone" (Vision Algorithms for Mobile Robotics, University of Zurich).
 """)
                     #endif
                     heading("Getting recordings off the phone")
@@ -782,32 +780,20 @@ It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM
 
 3. By cable: on a Mac, Finder > your iPhone > Files > \(appName). On Windows, the Apple Devices app.
 """)
-                    #if STORE_BUILD
-                    heading("Licence")
-                    Text("""
-Parts of this app come from Stray Scanner by Stray Robots, under the MIT licence:
-
-Copyright 2023 Stray Robots, Inc.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-""")
-                    link("Stray Scanner", "https://github.com/StrayRobots/scanner")
-                    #else
+                    #if !STORE_BUILD
                     heading("Licence and source code")
                     Text("""
 This app is free software under the GNU General Public License, version 3 (GPLv3): you may run, study, share and change it under the terms of that licence. It comes without any warranty. Its source code is published at the first link below.
 
-It builds on Stray Scanner by Stray Robots (MIT licence) and on ORB-SLAM3 (GPLv3), which includes DBoW2 and g2o (BSD licences).
+It includes ORB-SLAM3 (GPLv3), which includes DBoW2 and g2o (BSD licences).
 """)
                     link("Source code of this app", "https://github.com/BeneJung/phonevio-ios")
                     link("The GPLv3", "https://www.gnu.org/licenses/gpl-3.0.html")
-                    link("Stray Scanner", "https://github.com/StrayRobots/scanner")
                     link("ORB-SLAM3", "https://github.com/UZ-SLAMLab/ORB_SLAM3")
                     #endif
+                    heading("Stray Scanner")
+                    Text(InformationView.strayParts)
+                    link("Stray Scanner", "https://github.com/StrayRobots/scanner")
                     heading("Disclaimer")
                     Text("This application is provided as is.\nIn no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
                 }
@@ -818,6 +804,20 @@ It builds on Stray Scanner by Stray Robots (MIT licence) and on ORB-SLAM3 (GPLv3
             .navigationTitle("About & Licenses")
             .navigationBarTitleDisplayMode(.inline)
     }
+
+    /// What still comes from Stray Scanner, and its MIT notice, which must travel with it. Shorten
+    /// the list as parts are replaced; when none is left, the section goes.
+    static let strayParts = """
+These parts of the app come from Stray Scanner by Stray Robots, changed and extended for this app: the recording screen's controller and layout, the drawing of the camera picture (renderer and Metal shaders), and the writers that store a recording (video, depth, confidence, motion sensors, camera poses and intrinsics). Everything else, including the look of the app, the list of recordings and the record button, is our own. Stray Scanner's licence:
+
+Copyright 2023 Stray Robots, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+"""
 
     private func heading(_ text: String) -> some View {
         Text(text)

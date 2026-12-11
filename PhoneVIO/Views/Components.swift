@@ -64,8 +64,8 @@ extension UIView {
 
 extension UIImage {
     /// A symbol struck through, for a switch that is off (SF Symbols has no slashed form of most).
-    static func struckThrough(systemName: String) -> UIImage? {
-        guard let base = UIImage(systemName: systemName) else { return nil }
+    static func struckThrough(systemName: String, configuration: UIImage.SymbolConfiguration? = nil) -> UIImage? {
+        guard let base = UIImage(systemName: systemName, withConfiguration: configuration) else { return nil }
         let size = base.size
         let image = UIGraphicsImageRenderer(size: size).image { context in
             base.withTintColor(.black).draw(at: .zero)
@@ -284,5 +284,31 @@ struct ResultTiles: View {
             ForEach(all, id: \.label) { NumberTile(value: $0.value, label: $0.label, hint: $0.hint) }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A switch over the camera picture (map points, hints): one size for every such switch, on or
+/// off, its symbol filled while on and struck through while off.
+class GlassToggleButton: GlassButton {
+    static let size = CGSize(width: 50, height: 40)
+    private static let symbol = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+
+    /// Set up once, after it is made: glass, white symbol, the fixed size.
+    func setUp() {
+        translatesAutoresizingMaskIntoConstraints = false
+        tintColor = .white
+        useGlass(cornerRadius: 12)
+        imageView?.contentMode = .center
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: GlassToggleButton.size.width),
+            heightAnchor.constraint(equalToConstant: GlassToggleButton.size.height),
+        ])
+    }
+
+    /// `on`: the symbol as it is (or `onSymbol`); off: `symbol` struck through.
+    func show(on: Bool, symbol: String, onSymbol: String? = nil) {
+        let image = on ? UIImage(systemName: onSymbol ?? symbol, withConfiguration: GlassToggleButton.symbol)
+                       : UIImage.struckThrough(systemName: symbol, configuration: GlassToggleButton.symbol)
+        setImage(image, for: .normal)
     }
 }

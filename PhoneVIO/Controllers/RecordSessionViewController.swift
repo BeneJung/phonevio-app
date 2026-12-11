@@ -69,7 +69,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     private var wide: Bool?
     private var stripSpacer: UIView?
     private let camera = CameraControl()
-    private let viewButton = GlassButton(type: .system)
+    private let viewButton = GlassToggleButton(type: .system)
     // "Back at the mark": the person starts on a marked spot and taps this each time they
     // stand on it again. Every tap is a moment at which the true position is known, the same
     // as at the start, without ARKit or anything else to compare with. Written to marks.csv.
@@ -336,10 +336,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
 
     /// Opens what can be changed about the look of this screen (the same controls as in the settings).
     private func installViewButton(above anchor: UIView) {
-        viewButton.translatesAutoresizingMaskIntoConstraints = false
-        viewButton.tintColor = .white
-        viewButton.useGlass(cornerRadius: 12)
-        viewButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
+        viewButton.setUp()
         // A tap switches the map points in the picture on or off; held, the rest of the view's
         // settings (depth over the picture, ORB-SLAM3's viewer while it follows the recording).
         viewButton.addTarget(self, action: #selector(pointsButtonTapped), for: .touchUpInside)
@@ -362,7 +359,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
 
     private func showPointsButton() {
         let on = showsMapPoints
-        viewButton.setImage(on ? UIImage(systemName: "aqi.medium") : UIImage.struckThrough(systemName: "aqi.medium"), for: .normal)
+        viewButton.show(on: on, symbol: "aqi.medium")
         viewButton.accessibilityLabel = on ? "Map points are shown" : "Map points are hidden"
         viewButton.accessibilityHint = "Tap to switch. Hold for more view options."
     }

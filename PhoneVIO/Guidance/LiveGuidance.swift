@@ -127,7 +127,7 @@ final class LiveGuidance: NSObject {
     // It lets the person see the reserve shrink before any message is due.
     private let meter = UIProgressView(progressViewStyle: .bar)
     private let meterFull: Float = 120  // mappable points shown as a full bar (twice the warning level)
-    private let toggle = GlassButton(type: .system)
+    private let toggle = GlassToggleButton(type: .system)
     // While recording: how much of what the odometry needs for a reliable scale is in.
     private let progress = BannerLabel()
     private var recording = false          // main thread only
@@ -231,10 +231,7 @@ final class LiveGuidance: NSObject {
         progress.numberOfLines = 0
         overlay.addSubview(progress)
 
-        toggle.translatesAutoresizingMaskIntoConstraints = false
-        toggle.tintColor = .white
-        toggle.useGlass(cornerRadius: 12)
-        toggle.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
+        toggle.setUp()
         toggle.addTarget(self, action: #selector(toggleTapped), for: .touchUpInside)
         view.addSubview(toggle)
 
@@ -345,7 +342,7 @@ final class LiveGuidance: NSObject {
     private func updateToggle() {
         // An "i": filled while the hints are shown, an outline while not, faint where they cannot be
         // given. (A lamp until 11 Dec 2026, which read as a torch.)
-        toggle.setImage(enabled && !tooSlow ? UIImage(systemName: "info.circle.fill") : UIImage.struckThrough(systemName: "info.circle"), for: .normal)
+        toggle.show(on: enabled && !tooSlow, symbol: "info.circle", onSymbol: "info.circle.fill")
         toggle.alpha = tooSlow ? 0.5 : 1
         toggle.accessibilityLabel = tooSlow ? "Recording hints are not available" : enabled ? "Recording hints are on" : "Recording hints are off"
     }
