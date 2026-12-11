@@ -80,8 +80,8 @@ DE: Gehen, aufnehmen und den Kamerapfad samt 3D-Karte des Raums sehen, berechnet
 
 | Field | Value |
 |---|---|
-| Privacy policy URL | to be decided: where PRIVACY.md is published |
-| Support URL | same page as the privacy policy (it has the contact) |
+| Privacy policy URL | https://gist.github.com/BeneJung/696803ad57888cb484a1981c25f9551b |
+| Support URL | https://gist.github.com/BeneJung/696803ad57888cb484a1981c25f9551b |
 | Marketing URL | optional, leave empty |
 
 ## App Privacy ("nutrition label")
