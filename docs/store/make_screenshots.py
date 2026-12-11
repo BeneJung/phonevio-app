@@ -3,7 +3,7 @@ with a headline above it. Output 1320 x 2868 (iPhone 6.9").
 
 python3 docs/store/make_screenshots.py <folder with raw screenshots> <output folder>
 
-The folder holds 1.png, 2.png, ... (any iPhone size, portrait); the headlines are in SHOTS below.
+The folder holds the raw screenshots (any iPhone size, portrait) named as in SHOTS below.
 """
 import sys, os
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -14,12 +14,12 @@ ORANGE, BLUE, LIGHT = (255, 166, 43), (95, 180, 240), (205, 235, 255)
 FONT = "/System/Library/Fonts/SFNS.ttf"
 
 # file stem -> (headline line 1, line 2 in orange, subline)
-SHOTS = {
-    "1": ("Walk. Record.", "See your path.", "The camera's path and a 3D map, computed on your iPhone"),
-    "2": ("A map of", "every room", "Point cloud and trajectory, turn and zoom in 3D"),
-    "3": ("Live while", "you record", "Map points follow the camera picture"),
-    "4": ("Honest about", "every result", "Where the path is reliable, and why not"),
-    "5": ("Take your data", "anywhere", "Video, sensors, trajectory and map as files"),
+SHOTS = {   # output number: (raw file stem, line 1, line 2 in orange, subline)
+    "1": ("IMG_2811", "Walk. Record.", "See your path.", "The camera's path and a 3D map, computed on your iPhone"),
+    "2": ("IMG_2810", "Live while", "you record", "Map points follow the camera picture"),
+    "3": ("IMG_2813", "Know how good", "every result is", "Path, drift, map points and camera delay"),
+    "4": ("IMG_2814", "Take your data", "anywhere", "TUM, EuRoC or KITTI, with the map as a point cloud"),
+    "5": ("IMG_2815", "All your", "recordings", "Each with its path, ready to open again"),
 }
 
 def font(size, weight):
@@ -68,8 +68,8 @@ def make(raw_path, texts, out_path):
 if __name__ == "__main__":
     src, dst = sys.argv[1], sys.argv[2]
     os.makedirs(dst, exist_ok=True)
-    for stem, texts in SHOTS.items():
+    for n, (stem, *texts) in SHOTS.items():
         p = os.path.join(src, stem + ".png")
         if os.path.exists(p):
-            make(p, texts, os.path.join(dst, f"store-{stem}.png"))
-            print("made", stem)
+            make(p, texts, os.path.join(dst, f"store-{n}.png"))
+            print("made", n, "from", stem)
