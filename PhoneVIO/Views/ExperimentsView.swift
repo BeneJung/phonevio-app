@@ -316,7 +316,7 @@ struct ExperimentsView: View {
             }
             .padding(16)
         }
-        .background(Color("BackgroundColor").ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle("Experiments")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone) } }
@@ -572,7 +572,7 @@ private struct RunDetail: View {
             }
             .padding(16)
         }
-        .background(Color("BackgroundColor").ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(entry.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone) } }

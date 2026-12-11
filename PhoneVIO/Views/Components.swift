@@ -8,6 +8,32 @@
 
 import SwiftUI
 
+/// The app's colours, taken from its icon (navy, amber, light blue); each has a light and a dark
+/// form in Resources/Colors.xcassets.
+extension Color {
+    static let appBackground = Color("AppBackground")
+    static let appSurface = Color("AppSurface")
+    static let appText = Color("AppText")
+    static let appSecondaryText = Color("AppSecondaryText")
+    /// For tinted text and symbols.
+    static let appAccent = Color("AppAccent")
+    /// For filled buttons and the record disc; text on it is `appOnAccent`.
+    static let appAccentFill = Color("AppAccentFill")
+    static let appOnAccent = Color("AppOnAccent")
+    static let appInfo = Color("AppInfo")
+    static let appDanger = Color("AppDanger")
+}
+
+extension UIColor {
+    static let appBackground = UIColor(named: "AppBackground")!
+    static let appSurface = UIColor(named: "AppSurface")!
+    static let appText = UIColor(named: "AppText")!
+    static let appAccent = UIColor(named: "AppAccent")!
+    static let appAccentFill = UIColor(named: "AppAccentFill")!
+    static let appOnAccent = UIColor(named: "AppOnAccent")!
+    static let appDanger = UIColor(named: "AppDanger")!
+}
+
 extension View {
     /// The quiet grey card everything that belongs together sits on.
     func card(padding: CGFloat = 12) -> some View {

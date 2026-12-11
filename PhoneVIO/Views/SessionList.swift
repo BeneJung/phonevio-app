@@ -87,6 +87,7 @@ struct SessionList: View {
                             NavigationLink(value: recording) {
                                 SessionRow(session: recording)
                             }
+                            .listRowBackground(Color.appSurface)
                             // A long press: what can be done with a recording without opening it.
                             .contextMenu {
                                 Button {
@@ -99,34 +100,39 @@ struct SessionList: View {
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 // Not the destructive role: the row stays until the question is answered.
                                 Button { deleting = recording } label: { Label("Delete", systemImage: "trash") }
-                                    .tint(Color("DangerColor"))
+                                    .tint(Color.appDanger)
                             }
                         }
                     }
+                    .listStyle(.insetGrouped)
+                    .listRowSpacing(10)
                     .scrollContentBackground(.hidden)
+                    // Room under the last card for the floating button.
+                    .contentMargins(.bottom, 90, for: .scrollContent)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color("BackgroundColor").ignoresSafeArea())
+            .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle("Recordings")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
-                        .tint(Color("TextColor"))
+                        .tint(Color.appText)
                     Button { showingInfo = true } label: { Image(systemName: "info.circle") }
                         .accessibilityLabel("About this app")
-                        .tint(Color("TextColor"))
+                        .tint(Color.appText)
                 }
             }
             .safeAreaInset(edge: .bottom) {
                 NavigationLink(destination: NewSessionView()) {
                     Label("New recording", systemImage: "record.circle")
-                        .font(.title3)
-                        .padding(.horizontal, 26)
+                        .font(.title3.weight(.semibold))
+                        .padding(.horizontal, 28)
                         .padding(.vertical, 16)
-                        .background(Color("TextColor"), in: Capsule())
-                        .foregroundColor(Color("LightColor"))
+                        .background(Color.appAccentFill, in: Capsule())
+                        .foregroundStyle(Color.appOnAccent)
+                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
                 }
                 .padding(.bottom, 12)
             }

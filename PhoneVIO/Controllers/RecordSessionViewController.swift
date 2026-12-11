@@ -761,7 +761,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         // The page is laid out by hand inside the safe area and turned with the phone.
         host.safeAreaRegions = []
         let backdrop = UIView(frame: view.bounds)
-        backdrop.backgroundColor = UIColor(named: "BackgroundColor")
+        backdrop.backgroundColor = UIColor.appBackground
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(backdrop)
         addChild(host)
@@ -933,7 +933,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     }
 
     private func setViewProperties() {
-        self.view.backgroundColor = UIColor(named: "BackgroundColor")
+        self.view.backgroundColor = UIColor.appBackground
     }
     
     /// With ARKit the rates offered (60 a second divided). The camera alone may run at another

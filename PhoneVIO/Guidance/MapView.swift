@@ -2261,7 +2261,7 @@ struct OrbSlamViewerPage: View {
                 .defaultScrollAnchor(ProcessInfo.processInfo.environment["P2V_PREVIEW_BOTTOM"] == "middle" ? .center
                                      : ProcessInfo.processInfo.environment["P2V_PREVIEW_BOTTOM"] != nil ? .bottom : .top)
             }
-            .background(Color("BackgroundColor").ignoresSafeArea())
+            .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle("\(MethodNames.orbSlam) viewer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone) } }

@@ -45,7 +45,7 @@ struct NewSessionView : View {
             .navigationBarTitleDisplayMode(.inline)
             .edgesIgnoringSafeArea(.all)
             .background(NavigationConfigurator { nc in
-                nc.navigationBar.barTintColor = UIColor(named: "BackgroundColor")
+                nc.navigationBar.barTintColor = UIColor.appBackground
             })
 
     }

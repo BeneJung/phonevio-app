@@ -28,6 +28,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Use a UIHostingController as window root view controller.
         if let windowScene = scene as? UIWindowScene {
             let window = UIWindow(windowScene: windowScene)
+            // The app's own colours: amber for what can be tapped, navy for titles (Components.swift).
+            window.tintColor = .appAccent
+            UINavigationBar.appearance().largeTitleTextAttributes = [.foregroundColor: UIColor.appText]
+            UINavigationBar.appearance().titleTextAttributes = [.foregroundColor: UIColor.appText]
             window.rootViewController = UIHostingController(rootView: sessionList)
             #if targetEnvironment(simulator)
             // For looking at a page without a camera (xcrun simctl launch with SIMCTL_CHILD_...):
