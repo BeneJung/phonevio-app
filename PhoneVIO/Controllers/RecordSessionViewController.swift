@@ -13,9 +13,6 @@ import Metal
 import CoreData
 import CoreMotion
 
-let FpsDividers: [Int] = [1, 2, 4, 12, 60]
-let AvailableFpsSettings: [Int] = FpsDividers.map { Int(60 / $0) }
-let FpsUserDefaultsKey: String = "FPS"
 /// Whether the depth of the LiDAR scanner is recorded on phones that have one. Off unless
 /// switched on: neither odometry uses it, and a recording is the same on every iPhone.
 let LidarDepthUserDefaultsKey: String = "RecordLidarDepth"
@@ -48,7 +45,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     private var dataContext: NSManagedObjectContext!
     private var datasetEncoder: DatasetEncoder?
     private let imuOperationQueue = OperationQueue()
-    private var chosenFpsSetting: Int = 0
     private let guidance = LiveGuidance()
     // Camera and IMU from before the recording, for the pass over the finished recording:
     // the live odometry starts when this screen opens, and that pass must not have less.
@@ -84,15 +80,16 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     @IBOutlet private var depthView: MetalView!
     @IBOutlet private var recordButton: RecordButton!
     @IBOutlet private var timeLabel: UILabel!
-    @IBOutlet weak var fpsButton: UIButton!
+    /// The gear: the recording's settings on a sheet over the picture (in place of the fps button,
+    /// 11 Dec 2026: every frame is recorded, at the camera's full rate).
+    @IBOutlet weak var settingsButton: UIButton!
     var dismissFunction: Optional<() -> Void> = Optional.none
     
     func setDismissFunction(_ fn: Optional<() -> Void>) {
         self.dismissFunction = fn
     }
     override func viewWillAppear(_ animated: Bool) {
-        self.chosenFpsSetting = UserDefaults.standard.integer(forKey: FpsUserDefaultsKey)
-        updateFpsSetting()
+        super.viewWillAppear(animated)
     }
 
     override func viewDidLoad() {
@@ -109,17 +106,18 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         recordButton.setCallback { (recording: Bool) in
             self.toggleRecording(recording)
         }
-        fpsButton.useGlass(cornerRadius: 12)
-        // The system's own digits, all of one width, instead of a typewriter face.
-        fpsButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
-        fpsButton.accessibilityHint = "Changes how many frames a second are recorded"
+        settingsButton.useGlass(cornerRadius: 12)
+        settingsButton.tintColor = .white
+        settingsButton.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium), forImageIn: .normal)
+        settingsButton.accessibilityLabel = "Recording settings"
+        settingsButton.widthAnchor.constraint(equalToConstant: 50).isActive = true   // as wide as the switches above it
         timeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .medium)
         
         imuOperationQueue.qualityOfService = .userInitiated
         // One sample at a time: accelerometer and gyro handlers share the IMU file and the
         // pairing of samples, which are not safe to use from two threads at once.
         imuOperationQueue.maxConcurrentOperationCount = 1
-        guidance.install(in: self.view, above: fpsButton)
+        guidance.install(in: self.view, above: settingsButton)
         // The button waits until the odometry has a map: the recording then has a path from its first frame.
         recordButton.ready = false
         guidance.onReady = { [weak self] ready in self?.recordButton.ready = ready }
@@ -169,7 +167,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     /// controls: the constraints are sorted by the views they hold.
     private func takeOverLayout() {
         let pictures: [UIView] = [depthView, rgbView]
-        let strip: [UIView] = [fpsButton, timeLabel, recordButton]
+        let strip: [UIView] = [settingsButton, timeLabel, recordButton]
         func holds(_ c: NSLayoutConstraint, _ views: [UIView]) -> Bool {
             views.contains { $0 === c.firstItem || $0 === c.secondItem }
         }
@@ -184,12 +182,12 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         for c in view.constraints {
             if holds(c, pictures) {
                 c.isActive = false
-                // fps and time sat 5 below the picture, which ended at the spacer's top.
+                // The gear and time sat 5 below the picture, which ended at the spacer's top.
                 if let item = c.firstItem as? UIView, strip.contains(item), c.firstAttribute == .top, let spacer = spacer {
                     tall.append(item.topAnchor.constraint(equalTo: spacer.topAnchor, constant: c.constant))
                 }
-            } else if holds(c, strip) && !(holds(c, [fpsButton]) && holds(c, [timeLabel])) {
-                tall.append(c)   // where the strip lies (the fps button's height follows the label's always)
+            } else if holds(c, strip) && !(holds(c, [settingsButton]) && holds(c, [timeLabel])) {
+                tall.append(c)   // where the strip lies (the gear's height follows the label's always)
             }
         }
         NSLayoutConstraint.deactivate(tall)
@@ -199,8 +197,8 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             recordButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
             timeLabel.topAnchor.constraint(equalTo: safe.topAnchor, constant: 16),
             timeLabel.centerXAnchor.constraint(equalTo: recordButton.centerXAnchor),
-            fpsButton.topAnchor.constraint(equalTo: timeLabel.bottomAnchor, constant: 10),
-            fpsButton.centerXAnchor.constraint(equalTo: recordButton.centerXAnchor),
+            settingsButton.topAnchor.constraint(equalTo: timeLabel.bottomAnchor, constant: 10),
+            settingsButton.centerXAnchor.constraint(equalTo: recordButton.centerXAnchor),
         ]
         if let spacer = spacer {
             // Not used beside the picture; given a place so that nothing is left undecided.
@@ -216,7 +214,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         wideLayout = wide
     }
 
-    /// The hints switch (placed above the fps button by LiveGuidance) and the appearance button
+    /// The hints switch (placed above the gear by LiveGuidance) and the appearance button
     /// above it: so below the picture; beside it, side by side at the foot of the column.
     private func arrangeHintButtons() {
         let toggle = guidance.settingButton
@@ -340,9 +338,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         // A tap switches the map points in the picture on or off; held, the rest of the view's
         // settings (depth over the picture, ORB-SLAM3's viewer while it follows the recording).
         viewButton.addTarget(self, action: #selector(pointsButtonTapped), for: .touchUpInside)
-        viewButton.menu = UIMenu(children: [UIAction(title: "More view options", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
-            self?.viewButtonTapped()
-        }])
         showPointsButton()
         view.addSubview(viewButton)
         NSLayoutConstraint.activate([
@@ -361,21 +356,35 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         let on = showsMapPoints
         viewButton.show(on: on, symbol: "aqi.medium")
         viewButton.accessibilityLabel = on ? "Map points are shown" : "Map points are hidden"
-        viewButton.accessibilityHint = "Tap to switch. Hold for more view options."
+        viewButton.accessibilityHint = "Tap to switch."
     }
 
-    @objc private func viewButtonTapped() {
+    /// The recording's settings, the same components as in the app's settings. What sets up the
+    /// camera is fixed while recording; changed before, the camera is set up again on closing.
+    @IBAction func settingsButtonTapped() {
         var page: UIViewController?
+        let recording = startedRecording != nil
+        let setupBefore = RecordingSettingsSheet.setupSignature()
+        let closed = { [weak self] in
+            guard let self = self else { return }
+            self.showPointsButton()
+            if !recording && self.startedRecording == nil && RecordingSettingsSheet.setupSignature() != setupBefore {
+                self.startSession()
+            }
+        }
         // While recording with ORB-SLAM3 following it: its viewer is offered there (E13b).
         #if STORE_BUILD
-        let host = UIHostingController(rootView: AppearanceSheet(held: hold) { page?.dismiss(animated: true) })
+        let host = UIHostingController(rootView: RecordingSettingsSheet(recording: recording, held: hold,
+                                                                       onDone: { page?.dismiss(animated: true) }, onClose: closed))
         #else
-        let orb = startedRecording == nil ? nil : during.lazy.compactMap { $0 as? DuringRecordingOrbSlam }.first
-        let host = UIHostingController(rootView: AppearanceSheet(orbSlam: orb?.viewer, held: hold) { page?.dismiss(animated: true) })
+        let orb = recording ? during.lazy.compactMap { $0 as? DuringRecordingOrbSlam }.first : nil
+        let host = UIHostingController(rootView: RecordingSettingsSheet(orbSlam: orb?.viewer, recording: recording, held: hold,
+                                                                       onDone: { page?.dismiss(animated: true) }, onClose: closed))
         #endif
         page = host
+        host.overrideUserInterfaceStyle = .dark   // dark as the camera page under it
         if let sheet = host.sheetPresentationController {
-            sheet.detents = [.medium()]   // the camera picture stays visible above it
+            sheet.detents = [.medium(), .large()]   // at half height the camera picture stays visible above it
             sheet.prefersGrabberVisible = true
         }
         present(host, animated: true)
@@ -398,7 +407,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         let picture = depthView.frame.intersection(safe)
         if picture.isEmpty { return }
         let toggle = guidance.settingButton
-        let controls: [UIView] = [fpsButton, timeLabel, toggle, viewButton]
+        let controls: [UIView] = [settingsButton, timeLabel, toggle, viewButton]
         let hold = screenHold
         let beside = wide ?? false
         let stripMiddle = (picture.maxY + safe.maxY) / 2
@@ -420,9 +429,9 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
                 v.transform = CGAffineTransform(translationX: x - v.center.x, y: stripMiddle - v.center.y)
                     .rotated(by: hold.angle)
             }
-            place(self.fpsButton, x: self.fpsButton.center.x)
+            place(self.settingsButton, x: self.settingsButton.center.x)
             place(self.timeLabel, x: self.timeLabel.center.x)
-            place(toggle, x: self.fpsButton.center.x + self.fpsButton.bounds.height / 2 + 10 + toggle.bounds.height / 2)
+            place(toggle, x: self.settingsButton.center.x + self.settingsButton.bounds.height / 2 + 10 + toggle.bounds.height / 2)
             place(self.viewButton, x: self.timeLabel.center.x - self.timeLabel.bounds.height / 2 - 10 - self.viewButton.bounds.height / 2)
         }
         if animated {
@@ -496,7 +505,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             source = DirectFrameSource(settings: chosen)
         }
         self.source = source
-        updateFpsSetting()
         view.setNeedsLayout()   // the picture's shape may differ from the last source's
         if !source.isAvailable {
             print(source.kind == .arkit ? "AR is not supported." : "No camera for recording without ARKit.")
@@ -519,7 +527,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             // The odometry starts now, so that the map is there when the recording starts.
             guidance.startWarmup()
             preroll.start(format: source.format, kind: source.kind, captureInfo: { [weak source] in source?.captureInfo() },
-                          fpsDivider: FpsDividers[chosenFpsSetting])
+                          fpsDivider: 1)
         }
     }
     
@@ -604,14 +612,14 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let pieces = ResultSettings.videoPieces
             && VideoEncoder.roomForPieces(in: documents, width: CGFloat(format.width), height: CGFloat(format.height),
-                                          fps: Double(format.framesPerSecond) / Double(FpsDividers[chosenFpsSetting]))
+                                          fps: Double(format.framesPerSecond))
         // A method computing during the recording runs in the app: if it brings the app down, the
         // video must be readable all the same. In pieces it is up to the last piece closed (2 s);
         // in one file it gets fragments every 2 s (the pictures coded as without; checked on a Mac,
         // OWN_VIO.md). Without such a method, one file as always.
         let computing = ResultSettings.ownDuringRecording || (ResultSettings.orbSlam3DuringRecording && orbSlamAvailable)
         datasetEncoder = DatasetEncoder(format: format, kind: source.kind, captureInfo: { [weak source] in source?.captureInfo() },
-                                        fpsDivider: FpsDividers[chosenFpsSetting],
+                                        fpsDivider: 1,
                                         videoPieces: pieces ? DuringRecordingTracker.pieceSeconds : nil,
                                         videoFragments: computing && !pieces ? 2 : nil)
         if let encoder = datasetEncoder {
@@ -905,12 +913,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         }
     }
     
-    @IBAction func fpsButtonTapped() {
-        chosenFpsSetting = (chosenFpsSetting + 1) % AvailableFpsSettings.count
-        updateFpsSetting()
-        UserDefaults.standard.set(chosenFpsSetting, forKey: FpsUserDefaultsKey)
-    }
-
     /// Every camera frame, on the main thread, in the order taken (FrameSource.swift).
     func frameSource(_ source: FrameSource, didOutput frame: CameraFrame) {
         guard source === self.source else { return }   // one stopped while its last frames were on the way
@@ -951,7 +953,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         view.overrideUserInterfaceStyle = .dark
         self.view.backgroundColor = UIColor.appBackground
         timeLabel.textColor = .white
-        fpsButton.setTitleColor(.white, for: .normal)
         for picture in [depthView!, rgbView!] {
             picture.layer.borderColor = UIColor.appAccentFill.cgColor
         }
@@ -962,17 +963,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         for picture in [depthView!, rgbView!] {
             picture.layer.borderWidth = on ? 3 : 0
         }
-    }
-    
-    /// With ARKit the rates offered (60 a second divided). The camera alone may run at another
-    /// rate (its format, 5 Dec 2026): its rate divided, with one decimal where not whole.
-    private func updateFpsSetting() {
-        var buttonLabel: String = "\(AvailableFpsSettings[chosenFpsSetting]) fps"
-        if let source = source, source.kind == .direct, source.format.framesPerSecond > 0 {
-            let fps = Double(source.format.framesPerSecond) / Double(FpsDividers[chosenFpsSetting])
-            buttonLabel = fps == fps.rounded() ? "\(Int(fps)) fps" : String(format: "%.1f fps", fps)
-        }
-        fpsButton.setTitle(buttonLabel, for: UIControl.State.normal)
     }
     
     private func showUnsupportedAlert() {

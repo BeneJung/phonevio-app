@@ -272,7 +272,8 @@ final class LiveGuidance: NSObject {
         return live
     }
 
-    /// Small in the lower left corner of the picture, or over all of it; a tap changes it.
+    /// Small in the lower left corner of the picture, or over all of it; a tap changes it at once
+    /// (turning and zooming are swipes and pinches, so a tap can mean only this).
     private func placeMap() {
         NSLayoutConstraint.deactivate(mapConstraints)
         if mapLarge {
@@ -296,6 +297,8 @@ final class LiveGuidance: NSObject {
 
     private func toggleMapSize() {
         mapLarge = !mapLarge
+        if !mapLarge { map.resetView() }   // small, it shows the standard view again
+        UISelectionFeedbackGenerator().selectionChanged()
         placeMap()
         UIView.animate(withDuration: 0.2) { self.overlay.layoutIfNeeded() }
     }

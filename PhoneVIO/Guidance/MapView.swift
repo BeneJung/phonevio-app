@@ -16,8 +16,11 @@ import simd
 import os
 
 final class MapView: UIView {
-    /// Called on a single tap.
-    var onTap: (() -> Void)?
+    /// Called on a single tap. Set, a tap answers at once: the double tap that resets the view is
+    /// switched off, since it would hold every single tap back until it is sure no second follows.
+    var onTap: (() -> Void)? { didSet { arrangeTaps() } }
+    private let doubleTap = UITapGestureRecognizer()
+    private var singleTap: UITapGestureRecognizer?
     /// Larger text and marks for the full size view.
     var large = false { didSet { setNeedsDisplay() } }
     /// The colour of the path shown. On a recording's page each engine has its own.
@@ -53,15 +56,30 @@ final class MapView: UIView {
         accessibilityLabel = "Map of the recording so far"
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(panned)))
         addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
-        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
-        double.numberOfTapsRequired = 2
-        addGestureRecognizer(double)
+        doubleTap.addTarget(self, action: #selector(doubleTapped))
+        doubleTap.numberOfTapsRequired = 2
+        arrangeTaps()
+    }
+
+    /// With `onTap`: one tap, answered at once. Without: one tap (to pick) and two (to reset).
+    private func arrangeTaps() {
+        if let old = singleTap { removeGestureRecognizer(old) }
+        removeGestureRecognizer(doubleTap)
         let single = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        single.require(toFail: double)
+        if onTap == nil {
+            addGestureRecognizer(doubleTap)
+            single.require(toFail: doubleTap)
+        }
         addGestureRecognizer(single)
+        singleTap = single
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Back to the standard view: not turned, not zoomed.
+    func resetView() {
+        doubleTapped()
+    }
 
     func reset() {
         shot = nil
