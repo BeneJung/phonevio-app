@@ -10,7 +10,7 @@ import SwiftUI
 import ARKit
 
 /// What can be changed about the look of the recording screen. One component, shown in
-/// the settings and on the recording screen itself (its "View" button), so the two can
+/// the settings and on the recording screen's sheet (its gear), so the two can
 /// never differ. Changes take effect at once.
 struct AppearanceSettings: View {
     @AppStorage(MapPointsUserDefaultsKey) private var mapPoints = true
@@ -43,21 +43,34 @@ struct AppearanceSettings: View {
     static let footer = "The points the camera follows are drawn into the picture: white at first, green once they have a place in the map. The depth slider is there when LiDAR depth is recorded."
 }
 
-/// The same controls as a page of their own, for the recording screen.
-struct AppearanceSheet: View {
+/// The recording's settings on a sheet over the camera picture (the gear on the recording
+/// screen, 11 Dec 2026): the same components as in the app's settings, so the two never differ.
+/// What sets up the camera or the recording is fixed while recording.
+struct RecordingSettingsSheet: View {
     /// ORB-SLAM3 following the recording ("Compute during the recording"), to watch through its viewer (E13b);
     /// nil when it does not run, and the row is then not offered.
     #if !STORE_BUILD
     var orbSlam: OrbSlamLiveTap? = nil
     #endif
+    var recording = false
     var held: HoldOrientation = .portrait
     let onDone: () -> Void
+    /// Called when the sheet is gone, however it was closed.
+    var onClose: () -> Void = {}
     @State private var watching = false
+    @State private var about: SettingAbout?
+
+    /// What the camera is set up with when the recording screen opens: changed, it is set up again.
+    static func setupSignature() -> String {
+        let d = UserDefaults.standard
+        let ints = [CaptureSourceUserDefaultsKey, DirectFormatWidthUserDefaultsKey, DirectFormatHeightUserDefaultsKey,
+                    DirectFrameRateUserDefaultsKey].map { "\(d.object(forKey: $0) ?? "")" }
+        return (ints + ["\(d.bool(forKey: LidarDepthUserDefaultsKey))"]).joined(separator: " ")
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section(footer: Text(AppearanceSettings.footer)) { AppearanceSettings() }
                 #if !STORE_BUILD
                 if orbSlam != nil {
                     Section(footer: Text("Its own viewer: the picture with its points and the map it builds, a little behind the recording. Only looks; changes no result.")) {
@@ -65,7 +78,11 @@ struct AppearanceSheet: View {
                     }
                 }
                 #endif
+                RecordingSettingsSections(recording: recording, withMethods: true) { about = $0 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.appBackground.ignoresSafeArea())
+            .tint(Color.appAccentFill)
             .fullScreenCover(isPresented: $watching) {
                 #if !STORE_BUILD
                 if let tap = orbSlam {
@@ -73,9 +90,114 @@ struct AppearanceSheet: View {
                 }
                 #endif
             }
-            .navigationTitle("View")
+            .settingAboutSheet($about)
+            .navigationTitle("Recording")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone) } }
+        }
+        .onDisappear(perform: onClose)
+    }
+}
+
+/// The settings of a recording, as sections of a Form: where the pictures come from, the camera,
+/// the screen and what is computed during it. One component for the app's settings and the
+/// recording screen's sheet. `recording`: what is fixed for a recording under way is shown, not
+/// changed. `withMethods`: the methods' own "Compute during the recording" switches too (in the
+/// app's settings they sit in each method's group).
+struct RecordingSettingsSections: View {
+    var recording = false
+    var withMethods = false
+    let showAbout: (SettingAbout) -> Void
+    @AppStorage(LidarDepthUserDefaultsKey) private var lidarDepth = false
+    @AppStorage(CameraLockUserDefaultsKey) private var cameraLock = 0
+    @AppStorage(MaxExposureUserDefaultsKey) private var maxExposure = 0
+    @AppStorage(CompressedDepthUserDefaultsKey) private var compressedDepth = false
+    @AppStorage(ResultSettings.videoPiecesKey) private var videoPieces = false
+    @AppStorage(ResultSettings.duringCameraFramesKey) private var cameraFrames = false
+    @AppStorage(ResultSettings.ownDuringRecordingKey) private var ownDuringRecording = false
+    @AppStorage(ResultSettings.orbSlam3DuringRecordingKey) private var orbDuringRecording = false
+    @AppStorage(CaptureSourceUserDefaultsKey) private var captureSource = CaptureSourceKind.arkit.rawValue
+
+    /// The source chosen; ARKit unless the camera only was chosen (as CaptureSourceKind.current).
+    private var source: CaptureSourceKind { CaptureSourceKind(rawValue: captureSource) ?? .arkit }
+
+    var body: some View {
+        // Where the pictures come from (5 Dec 2026): ARKit, as every recording until then, or
+        // the camera alone. Read when the recording screen opens.
+        Section(header: Text("Camera"),
+                footer: Text(recording ? "Fixed while recording: the camera and what is recorded can be changed before the next recording."
+                             : "With ARKit, recording works as before, with ARKit's path to compare with. \"\(CaptureSourceKind.direct.title)\" records the camera without ARKit, so the recording has no ARKit path and nothing ARKit-assisted applies to it. The camera settings are written into the recording (capture.json).")) {
+            Picker("Recorded with", selection: Binding(get: { source }, set: { captureSource = $0.rawValue })) {
+                ForEach(CaptureSourceKind.allCases, id: \.self) { kind in
+                    Text(kind.title).tag(kind)
+                }
+            }
+        }
+        .disabled(recording)
+        // What is recorded
+        Group {
+            if source == .direct {
+                DirectCameraRows(showAbout: showAbout)
+            } else {
+                Section(header: Text("Recording: camera"),
+                        footer: Text("Locked keeps the lens where autofocus left it at the start, so the camera's geometry stays the same. A limit on the exposure keeps pictures sharp in dim light and makes them noisier.")) {
+                    Picker("Focus while recording", selection: $cameraLock) {
+                        Text("Locked").tag(CameraLock.focus.rawValue)
+                        Text("Locked, exposure too").tag(CameraLock.focusAndExposure.rawValue)
+                        Text("Automatic").tag(CameraLock.off.rawValue)
+                    }
+                    Picker("Longest exposure", selection: $maxExposure) {
+                        Text("Automatic").tag(0)
+                        Text("1/60 s").tag(60)
+                        Text("1/120 s").tag(120)
+                        Text("1/250 s").tag(250)
+                    }
+                    if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+                        Toggle("Record LiDAR depth", isOn: $lidarDepth)
+                        if lidarDepth {
+                            SettingToggle(about: SettingTexts.compressedDepth, isOn: $compressedDepth, indented: true, showAbout: showAbout)
+                        }
+                    }
+                }
+            }
+        }
+        .disabled(recording)
+        Section(header: Text("Recording: screen"), footer: Text(AppearanceSettings.footer)) {
+            AppearanceSettings()
+        }
+        // The inputs of the methods that compute while recording (each method has its own switch).
+        Section(header: Text("Recording: computing during it"),
+                footer: Text("What a method switched to \"Compute during the recording\" reads while recording. Without either, it computes after the recording.")) {
+            if withMethods {
+                // Named by method here: in the app's settings each sits in its method's group.
+                SettingToggle(about: SettingTexts.ownDuringRecording.named("\(MethodNames.own) during it"),
+                              isOn: $ownDuringRecording, showAbout: showAbout)
+                if orbSlamAvailable {
+                    SettingToggle(about: SettingTexts.orbDuringRecording.named("\(MethodNames.orbSlam) during it"),
+                                  isOn: $orbDuringRecording, showAbout: showAbout)
+                }
+            }
+            SettingToggle(about: SettingTexts.videoPieces, isOn: $videoPieces, showAbout: showAbout)
+            SettingToggle(about: SettingTexts.cameraFrames, isOn: $cameraFrames, showAbout: showAbout)
+        }
+        .disabled(recording)
+    }
+}
+
+extension View {
+    /// The full text behind a setting's "i", on a sheet of its own.
+    func settingAboutSheet(_ about: Binding<SettingAbout?>) -> some View {
+        sheet(item: about) { item in
+            NavigationStack {
+                ScrollView {
+                    Text(item.note).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                }
+                .navigationTitle(item.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { about.wrappedValue = nil } } }
+            }
+            .presentationDetents([.medium, .large])
         }
     }
 }
@@ -87,6 +209,9 @@ struct SettingAbout: Identifiable {
     let summary: String
     let note: String
     var id: String { note }        // the titles repeat between the two groups
+
+    /// The same switch under another name.
+    func named(_ title: String) -> SettingAbout { SettingAbout(title: title, summary: summary, note: note) }
 }
 
 /// One switch on one line, with its line of text and its "i".
@@ -362,9 +487,6 @@ struct SettingsView: View {
     @AppStorage(ResultSettings.orbSlam3MountingCalibrationKey) private var orbMountingCalibration = false
     @AppStorage(ResultSettings.ownMountingCalibrationKey) private var ownMountingCalibration = false
     @AppStorage(ResultSettings.arkitReferenceKey) private var arkitReference = false
-    @AppStorage(LidarDepthUserDefaultsKey) private var lidarDepth = false
-    @AppStorage(CameraLockUserDefaultsKey) private var cameraLock = 0
-    @AppStorage(MaxExposureUserDefaultsKey) private var maxExposure = 0
     @AppStorage(PageSettings.comparePathsKey) private var comparePaths = true
     @AppStorage(PageSettings.videoFollowsKey) private var videoFollows = true
     @AppStorage(PageSettings.pointsOnVideoKey) private var pointsOnVideo = true
@@ -372,64 +494,14 @@ struct SettingsView: View {
     @AppStorage(ResultSettings.ownTrackerVImageKey) private var ownTrackerVImage = false
     @AppStorage(ResultSettings.ownTrackerGPUKey) private var ownTrackerGPU = false
     @AppStorage(ResultSettings.ownTrackerGPUCheckOnProcessorKey) private var ownTrackerGPUCheckOnProcessor = false
-    @AppStorage(CompressedDepthUserDefaultsKey) private var compressedDepth = false
     @AppStorage(ResultSettings.ownDuringRecordingKey) private var ownDuringRecording = false
-    @AppStorage(ResultSettings.videoPiecesKey) private var videoPieces = false
-    @AppStorage(ResultSettings.duringCameraFramesKey) private var cameraFrames = false
     @AppStorage(ResultSettings.orbSlam3DuringRecordingKey) private var orbDuringRecording = false
-    @AppStorage(CaptureSourceUserDefaultsKey) private var captureSource = CaptureSourceKind.arkit.rawValue
     @State private var about: SettingAbout?
-
-    /// The source chosen; ARKit unless the camera only was chosen (as CaptureSourceKind.current).
-    private var source: CaptureSourceKind { CaptureSourceKind(rawValue: captureSource) ?? .arkit }
 
     var body: some View {
         NavigationStack {
             Form {
-                // Where the pictures come from (5 Dec 2026): ARKit, as every recording until then, or
-                // the camera alone. Read when the recording screen opens.
-                Section(header: Text("Camera"),
-                        footer: Text("With ARKit, recording works as before, with ARKit's path to compare with. \"\(CaptureSourceKind.direct.title)\" records the camera without ARKit, so the recording has no ARKit path and nothing ARKit-assisted applies to it. The camera settings are written into the recording (capture.json). The choice takes effect the next time the recording screen opens.")) {
-                    Picker("Recorded with", selection: Binding(get: { source }, set: { captureSource = $0.rawValue })) {
-                        ForEach(CaptureSourceKind.allCases, id: \.self) { kind in
-                            Text(kind.title).tag(kind)
-                        }
-                    }
-                }
-                // What is recorded
-                if source == .direct {
-                    DirectCameraRows { about = $0 }
-                } else {
-                    Section(header: Text("Recording: camera"),
-                            footer: Text("Locked keeps the lens where autofocus left it at the start, so the camera's geometry stays the same. A limit on the exposure keeps pictures sharp in dim light and makes them noisier.")) {
-                        Picker("Focus while recording", selection: $cameraLock) {
-                            Text("Locked").tag(CameraLock.focus.rawValue)
-                            Text("Locked, exposure too").tag(CameraLock.focusAndExposure.rawValue)
-                            Text("Automatic").tag(CameraLock.off.rawValue)
-                        }
-                        Picker("Longest exposure", selection: $maxExposure) {
-                            Text("Automatic").tag(0)
-                            Text("1/60 s").tag(60)
-                            Text("1/120 s").tag(120)
-                            Text("1/250 s").tag(250)
-                        }
-                        if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
-                            Toggle("Record LiDAR depth", isOn: $lidarDepth)
-                            if lidarDepth {
-                                SettingToggle(about: SettingTexts.compressedDepth, isOn: $compressedDepth, indented: true) { about = $0 }
-                            }
-                        }
-                    }
-                }
-                Section(header: Text("Recording: screen"), footer: Text(AppearanceSettings.footer)) {
-                    AppearanceSettings()
-                }
-                // The inputs of the methods that compute while recording (each method has its own switch).
-                Section(header: Text("Recording: computing during it"),
-                        footer: Text("What a method switched to \"Compute during the recording\" reads while recording. Without either, it computes after the recording.")) {
-                    SettingToggle(about: SettingTexts.videoPieces, isOn: $videoPieces) { about = $0 }
-                    SettingToggle(about: SettingTexts.cameraFrames, isOn: $cameraFrames) { about = $0 }
-                }
+                RecordingSettingsSections { about = $0 }
                 // What is computed from it: one group per method, each with its own switches.
                 // A switch that changes results is off unless measured to help, so that its
                 // effect can be seen; the "i" says what was measured.
@@ -483,22 +555,19 @@ struct SettingsView: View {
                         CameraProbeView()
                     }
                 }
+                Section {
+                    NavigationLink("About & Licenses") {
+                        InformationView(inSheet: false)
+                    }
+                }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.appBackground.ignoresSafeArea())
+            .tint(Color.appAccentFill)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(item: $about) { item in
-                NavigationStack {
-                    ScrollView {
-                        Text(item.note).fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                    }
-                    .navigationTitle(item.title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { about = nil } } }
-                }
-                .presentationDetents([.medium, .large])
-            }
+            .settingAboutSheet($about)
         }
     }
 }
@@ -739,8 +808,20 @@ struct InformationView: View {
     /// The name the phone shows for the app, also in the Files app.
     private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "this app"
 
+    /// Shown in its own sheet with a Done button; false where it is pushed (Settings > About & Licenses).
+    var inSheet = true
+
     var body: some View {
-        NavigationStack {
+        if inSheet {
+            NavigationStack {
+                content.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     #if STORE_BUILD
@@ -750,8 +831,6 @@ This app records video, camera intrinsics and motion sensor data on any iPhone, 
                     #else
                     Text("""
 This app records video, camera intrinsics and motion sensor data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed), and with ORB-SLAM3 to compare. On iPhones with a LiDAR scanner it can also record depth.
-
-It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM from any smartphone" (Vision Algorithms for Mobile Robotics, University of Zurich).
 """)
                     #endif
                     heading("Getting recordings off the phone")
@@ -762,10 +841,35 @@ It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM
 
 3. By cable: on a Mac, Finder > your iPhone > Files > \(appName). On Windows, the Apple Devices app.
 """)
-                    #if STORE_BUILD
-                    heading("Licence")
+                    #if !STORE_BUILD
+                    heading("Licence and source code")
                     Text("""
-Parts of this app come from Stray Scanner by Stray Robots, under the MIT licence:
+This app is free software under the GNU General Public License, version 3 (GPLv3): you may run, study, share and change it under the terms of that licence. It comes without any warranty. Its source code is published at the first link below.
+
+It includes ORB-SLAM3 (GPLv3), which includes DBoW2 and g2o (BSD licences).
+""")
+                    link("Source code of this app", "https://github.com/BeneJung/phonevio-ios")
+                    link("The GPLv3", "https://www.gnu.org/licenses/gpl-3.0.html")
+                    link("ORB-SLAM3", "https://github.com/UZ-SLAMLab/ORB_SLAM3")
+                    #endif
+                    heading("Stray Scanner")
+                    Text(InformationView.strayParts)
+                    link("Stray Scanner", "https://github.com/StrayRobots/scanner")
+                    heading("Disclaimer")
+                    Text("This application is provided as is.\nIn no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("About & Licenses")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// What still comes from Stray Scanner, and its MIT notice, which must travel with it. Shorten
+    /// the list as parts are replaced; when none is left, the section goes.
+    static let strayParts = """
+These parts of the app come from Stray Scanner by Stray Robots, changed and extended for this app: the recording screen's controller and layout, the drawing of the camera picture (renderer and Metal shaders), and the writers that store a recording (video, depth, confidence, motion sensors, camera poses and intrinsics). Everything else, including the look of the app, the list of recordings and the record button, is our own. Stray Scanner's licence:
 
 Copyright 2023 Stray Robots, Inc.
 
@@ -774,32 +878,7 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-""")
-                    link("Stray Scanner", "https://github.com/StrayRobots/scanner")
-                    #else
-                    heading("Licence and source code")
-                    Text("""
-This app is free software under the GNU General Public License, version 3 (GPLv3): you may run, study, share and change it under the terms of that licence. It comes without any warranty. Its source code is published at the first link below.
-
-It builds on Stray Scanner by Stray Robots (MIT licence) and on ORB-SLAM3 (GPLv3), which includes DBoW2 and g2o (BSD licences).
-""")
-                    link("Source code of this app", "https://github.com/BeneJung/phonevio-ios")
-                    link("The GPLv3", "https://www.gnu.org/licenses/gpl-3.0.html")
-                    link("Stray Scanner", "https://github.com/StrayRobots/scanner")
-                    link("ORB-SLAM3", "https://github.com/UZ-SLAMLab/ORB_SLAM3")
-                    #endif
-                    heading("Disclaimer")
-                    Text("This application is provided as is.\nIn no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-            }
-            .background(Color("BackgroundColor").ignoresSafeArea())
-            .navigationTitle("About")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-    }
+"""
 
     private func heading(_ text: String) -> some View {
         Text(text)

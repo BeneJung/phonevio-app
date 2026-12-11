@@ -525,7 +525,7 @@ struct RecordingPage: View {
             .padding(16)
         }
         .defaultScrollAnchor(RecordingPage.previewFromBottom ? .bottom : .top)
-        .background(Color("BackgroundColor").ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -596,7 +596,7 @@ struct RecordingPage: View {
     private var deleteButton: some View {
         Button { confirmingDelete = true } label: { Image(systemName: "trash") }
             .accessibilityLabel("Delete")
-            .tint(Color("DangerColor"))
+            .tint(Color.appDanger)
             .frame(minWidth: 36, minHeight: 36)
     }
 

@@ -68,7 +68,6 @@ class SessionListViewModel: ObservableObject {
 
 struct SessionList: View {
     @StateObject private var viewModel = SessionListViewModel()
-    @State private var showingInfo = false
     @State private var showingSettings = false
     @State private var deleting: Recording?
     @State private var exporting: Recording?
@@ -87,6 +86,7 @@ struct SessionList: View {
                             NavigationLink(value: recording) {
                                 SessionRow(session: recording)
                             }
+                            .listRowBackground(Color.appSurface)
                             // A long press: what can be done with a recording without opening it.
                             .contextMenu {
                                 Button {
@@ -99,36 +99,30 @@ struct SessionList: View {
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 // Not the destructive role: the row stays until the question is answered.
                                 Button { deleting = recording } label: { Label("Delete", systemImage: "trash") }
-                                    .tint(Color("DangerColor"))
+                                    .tint(Color.appDanger)
                             }
                         }
                     }
+                    .listStyle(.insetGrouped)
+                    .listRowSpacing(10)
                     .scrollContentBackground(.hidden)
+                    // Room under the last card for the floating button.
+                    .contentMargins(.bottom, 90, for: .scrollContent)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color("BackgroundColor").ignoresSafeArea())
+            .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle("Recordings")
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
-                        .tint(Color("TextColor"))
-                    Button { showingInfo = true } label: { Image(systemName: "info.circle") }
-                        .accessibilityLabel("About this app")
-                        .tint(Color("TextColor"))
+                        .tint(Color.appText)
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                NavigationLink(destination: NewSessionView()) {
-                    Label("New recording", systemImage: "record.circle")
-                        .font(.title3)
-                        .padding(.horizontal, 26)
-                        .padding(.vertical, 16)
-                        .background(Color("TextColor"), in: Capsule())
-                        .foregroundColor(Color("LightColor"))
-                }
-                .padding(.bottom, 12)
+                NewRecordingButton()
+                    .padding(.bottom, 12)
             }
             .navigationDestination(for: Recording.self) { recording in
                 if let directory = recording.directoryPath() {
@@ -139,7 +133,6 @@ struct SessionList: View {
                 }
             }
             .sheet(isPresented: $showingSettings) { SettingsView() }
-            .sheet(isPresented: $showingInfo) { InformationView() }
             .sheet(item: $exporting) { recording in
                 if let directory = recording.directoryPath() {
                     ExportView(directory: directory) { exporting = nil }
@@ -167,6 +160,33 @@ struct SessionList: View {
             .onAppear {
                 viewModel.fetchSessions()
                 (UIApplication.shared.delegate as? AppDelegate)?.appDaemon?.removeDeletedEntries()
+            }
+        }
+    }
+}
+
+/// The way to the camera page: amber Liquid Glass from iOS 26 on, a plain amber capsule before.
+struct NewRecordingButton: View {
+    private var label: some View {
+        Label("New recording", systemImage: "record.circle")
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(Color.appOnAccent)
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            NavigationLink(destination: NewSessionView()) {
+                label.padding(.horizontal, 12).padding(.vertical, 8)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Color.appAccentFill)
+        } else {
+            NavigationLink(destination: NewSessionView()) {
+                label
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 16)
+                    .background(Color.appAccentFill, in: Capsule())
+                    .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
             }
         }
     }

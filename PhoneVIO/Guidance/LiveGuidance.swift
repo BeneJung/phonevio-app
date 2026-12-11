@@ -127,7 +127,7 @@ final class LiveGuidance: NSObject {
     // It lets the person see the reserve shrink before any message is due.
     private let meter = UIProgressView(progressViewStyle: .bar)
     private let meterFull: Float = 120  // mappable points shown as a full bar (twice the warning level)
-    private let toggle = UIButton(type: .system)
+    private let toggle = GlassToggleButton(type: .system)
     // While recording: how much of what the odometry needs for a reliable scale is in.
     private let progress = BannerLabel()
     private var recording = false          // main thread only
@@ -231,12 +231,7 @@ final class LiveGuidance: NSObject {
         progress.numberOfLines = 0
         overlay.addSubview(progress)
 
-        toggle.translatesAutoresizingMaskIntoConstraints = false
-        toggle.tintColor = .white
-        toggle.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        toggle.layer.cornerRadius = 12
-        toggle.layer.masksToBounds = true
-        toggle.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
+        toggle.setUp()
         toggle.addTarget(self, action: #selector(toggleTapped), for: .touchUpInside)
         view.addSubview(toggle)
 
@@ -248,11 +243,12 @@ final class LiveGuidance: NSObject {
             banner.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18),
             banner.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             banner.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -32),
-            progress.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -12),
+            // Between the small map (lower left, 150 wide) and the switches (lower right, 50 wide).
+            progress.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -76),
             progress.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -12),
-            // Beside the small map in the other corner (150 wide), not over it.
-            progress.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -186),
-            toggle.leadingAnchor.constraint(equalTo: anchor.leadingAnchor),
+            progress.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -250),
+            // In the lower right corner of the picture (11 Dec 2026; the lower left is the map's).
+            toggle.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             toggle.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -17),
         ])
         updateToggle()
@@ -277,7 +273,8 @@ final class LiveGuidance: NSObject {
         return live
     }
 
-    /// Small in the lower left corner of the picture, or over all of it; a tap changes it.
+    /// Small in the lower left corner of the picture (right in the corner), or over all of it; a tap changes it at once
+    /// (turning and zooming are swipes and pinches, so a tap can mean only this).
     private func placeMap() {
         NSLayoutConstraint.deactivate(mapConstraints)
         if mapLarge {
@@ -290,7 +287,7 @@ final class LiveGuidance: NSObject {
         } else {
             mapConstraints = [
                 map.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 10),
-                map.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -50),
+                map.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
                 map.widthAnchor.constraint(equalToConstant: 150),
                 map.heightAnchor.constraint(equalToConstant: 150),
             ]
@@ -301,6 +298,8 @@ final class LiveGuidance: NSObject {
 
     private func toggleMapSize() {
         mapLarge = !mapLarge
+        if !mapLarge { map.resetView() }   // small, it shows the standard view again
+        UISelectionFeedbackGenerator().selectionChanged()
         placeMap()
         UIView.animate(withDuration: 0.2) { self.overlay.layoutIfNeeded() }
     }
@@ -345,8 +344,9 @@ final class LiveGuidance: NSObject {
     }
 
     private func updateToggle() {
-        // A lamp: lit while the hints are shown, struck through while not, faint where they cannot be given.
-        toggle.setImage(UIImage(systemName: enabled && !tooSlow ? "lightbulb.fill" : "lightbulb.slash"), for: .normal)
+        // An "i": filled while the hints are shown, an outline while not, faint where they cannot be
+        // given. (A lamp until 11 Dec 2026, which read as a torch.)
+        toggle.show(on: enabled && !tooSlow, symbol: "info.circle", onSymbol: "info.circle.fill")
         toggle.alpha = tooSlow ? 0.5 : 1
         toggle.accessibilityLabel = tooSlow ? "Recording hints are not available" : enabled ? "Recording hints are on" : "Recording hints are off"
     }
@@ -524,7 +524,7 @@ final class LiveGuidance: NSObject {
         }
         progress.isHidden = tooSlow
         progress.text = ready ? "Ready to record" : "Move sideways to build the map.\nHold the button to record anyway."
-        progress.backgroundColor = ready ? UIColor.systemGreen.withAlphaComponent(0.8) : UIColor.black.withAlphaComponent(0.55)
+        progress.backgroundColor = ready ? UIColor.systemGreen.withAlphaComponent(0.8) : UIColor.appGlass
     }
 
     /// Shown while recording, so that stopping too early is a choice made knowingly: until
@@ -540,7 +540,7 @@ final class LiveGuidance: NSObject {
             progress.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.8)
         } else {
             progress.text = "Keep recording: \(Int((enough - collected).rounded(.up))) s more for the scale"
-            progress.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+            progress.backgroundColor = UIColor.appGlass
         }
     }
 

@@ -8,6 +8,93 @@
 
 import SwiftUI
 
+/// The app's colours, taken from its icon (navy, amber, light blue); each has a light and a dark
+/// form in Resources/Colors.xcassets.
+extension Color {
+    static let appBackground = Color("AppBackground")
+    static let appSurface = Color("AppSurface")
+    static let appText = Color("AppText")
+    static let appSecondaryText = Color("AppSecondaryText")
+    /// For tinted text and symbols.
+    static let appAccent = Color("AppAccent")
+    /// For filled buttons and the record disc; text on it is `appOnAccent`.
+    static let appAccentFill = Color("AppAccentFill")
+    static let appOnAccent = Color("AppOnAccent")
+    static let appInfo = Color("AppInfo")
+    static let appDanger = Color("AppDanger")
+    /// The icon's navy in both appearances, for the camera page.
+    static let appNavy = Color(red: 11 / 255, green: 30 / 255, blue: 63 / 255)
+}
+
+extension UIColor {
+    static let appBackground = UIColor(named: "AppBackground")!
+    static let appSurface = UIColor(named: "AppSurface")!
+    static let appText = UIColor(named: "AppText")!
+    static let appAccent = UIColor(named: "AppAccent")!
+    static let appAccentFill = UIColor(named: "AppAccentFill")!
+    static let appOnAccent = UIColor(named: "AppOnAccent")!
+    static let appDanger = UIColor(named: "AppDanger")!
+    /// The see-through navy of the small panels over the camera picture.
+    static let appGlass = UIColor(red: 11 / 255, green: 30 / 255, blue: 63 / 255, alpha: 0.72)
+}
+
+extension UIView {
+    fileprivate static let glassTag = 0x61A55
+
+    /// Liquid Glass behind a small control over the camera picture (iOS 26 and later); before,
+    /// the see-through navy `appGlass`. Not for labels: their text would lie under the glass.
+    func useGlass(cornerRadius: CGFloat) {
+        layer.cornerRadius = cornerRadius
+        if #available(iOS 26.0, *) {
+            backgroundColor = .clear
+            layer.masksToBounds = false
+            let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+            glass.isUserInteractionEnabled = false
+            glass.frame = bounds
+            glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            glass.cornerConfiguration = .uniformCorners(radius: .fixed(cornerRadius))
+            glass.tag = UIView.glassTag
+            insertSubview(glass, at: 0)
+        } else {
+            backgroundColor = .appGlass
+            layer.masksToBounds = true
+        }
+    }
+}
+
+extension UIImage {
+    /// A symbol struck through, for a switch that is off (SF Symbols has no slashed form of most).
+    static func struckThrough(systemName: String, configuration: UIImage.SymbolConfiguration? = nil) -> UIImage? {
+        guard let base = UIImage(systemName: systemName, withConfiguration: configuration) else { return nil }
+        let size = base.size
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            base.withTintColor(.black).draw(at: .zero)
+            let c = context.cgContext
+            let from = CGPoint(x: size.width * 0.1, y: size.height * 0.1)
+            let to = CGPoint(x: size.width * 0.9, y: size.height * 0.9)
+            c.setLineCap(.round)
+            // A gap round the bar, then the bar.
+            c.setBlendMode(.clear)
+            c.setLineWidth(size.width * 0.24)
+            c.move(to: from); c.addLine(to: to); c.strokePath()
+            c.setBlendMode(.normal)
+            c.setStrokeColor(UIColor.black.cgColor)
+            c.setLineWidth(size.width * 0.09)
+            c.move(to: from); c.addLine(to: to); c.strokePath()
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }
+}
+
+/// A button for `useGlass`: a button adds its picture when it is first laid out, at the
+/// bottom, where the glass would cover it; this one keeps the glass underneath.
+class GlassButton: UIButton {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if let glass = viewWithTag(UIView.glassTag), glass.superview === self { sendSubviewToBack(glass) }
+    }
+}
+
 extension View {
     /// The quiet grey card everything that belongs together sits on.
     func card(padding: CGFloat = 12) -> some View {
@@ -197,5 +284,31 @@ struct ResultTiles: View {
             ForEach(all, id: \.label) { NumberTile(value: $0.value, label: $0.label, hint: $0.hint) }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A switch over the camera picture (map points, hints): one size for every such switch, on or
+/// off, its symbol filled while on and struck through while off.
+class GlassToggleButton: GlassButton {
+    static let size = CGSize(width: 50, height: 40)
+    private static let symbol = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+
+    /// Set up once, after it is made: glass, white symbol, the fixed size.
+    func setUp() {
+        translatesAutoresizingMaskIntoConstraints = false
+        tintColor = .white
+        useGlass(cornerRadius: 12)
+        imageView?.contentMode = .center
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: GlassToggleButton.size.width),
+            heightAnchor.constraint(equalToConstant: GlassToggleButton.size.height),
+        ])
+    }
+
+    /// `on`: the symbol as it is (or `onSymbol`); off: `symbol` struck through.
+    func show(on: Bool, symbol: String, onSymbol: String? = nil) {
+        let image = on ? UIImage(systemName: onSymbol ?? symbol, withConfiguration: GlassToggleButton.symbol)
+                       : UIImage.struckThrough(systemName: symbol, configuration: GlassToggleButton.symbol)
+        setImage(image, for: .normal)
     }
 }
