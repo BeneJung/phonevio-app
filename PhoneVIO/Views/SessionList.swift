@@ -68,7 +68,6 @@ class SessionListViewModel: ObservableObject {
 
 struct SessionList: View {
     @StateObject private var viewModel = SessionListViewModel()
-    @State private var showingInfo = false
     @State private var showingSettings = false
     @State private var deleting: Recording?
     @State private var exporting: Recording?
@@ -115,12 +114,9 @@ struct SessionList: View {
             .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle("Recordings")
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
-                        .tint(Color.appText)
-                    Button { showingInfo = true } label: { Image(systemName: "info.circle") }
-                        .accessibilityLabel("About this app")
                         .tint(Color.appText)
                 }
             }
@@ -137,7 +133,6 @@ struct SessionList: View {
                 }
             }
             .sheet(isPresented: $showingSettings) { SettingsView() }
-            .sheet(isPresented: $showingInfo) { InformationView() }
             .sheet(item: $exporting) { recording in
                 if let directory = recording.directoryPath() {
                     ExportView(directory: directory) { exporting = nil }

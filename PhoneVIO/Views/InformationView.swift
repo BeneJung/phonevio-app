@@ -483,7 +483,15 @@ struct SettingsView: View {
                         CameraProbeView()
                     }
                 }
+                Section {
+                    NavigationLink("About & Licenses") {
+                        InformationView(inSheet: false)
+                    }
+                }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.appBackground.ignoresSafeArea())
+            .tint(Color.appAccentFill)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -739,8 +747,20 @@ struct InformationView: View {
     /// The name the phone shows for the app, also in the Files app.
     private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "this app"
 
+    /// Shown in its own sheet with a Done button; false where it is pushed (Settings > About & Licenses).
+    var inSheet = true
+
     var body: some View {
-        NavigationStack {
+        if inSheet {
+            NavigationStack {
+                content.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     #if STORE_BUILD
@@ -795,10 +815,8 @@ It builds on Stray Scanner by Stray Robots (MIT licence) and on ORB-SLAM3 (GPLv3
                 .padding(16)
             }
             .background(Color.appBackground.ignoresSafeArea())
-            .navigationTitle("About")
+            .navigationTitle("About & Licenses")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
     }
 
     private func heading(_ text: String) -> some View {
