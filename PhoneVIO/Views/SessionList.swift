@@ -169,8 +169,8 @@ struct SessionList: View {
 struct NewRecordingButton: View {
     private var label: some View {
         Label("New recording", systemImage: "record.circle")
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(Color.appOnAccent)
+            .textFont(.title)
+            .textTone(.onAccent)
     }
 
     var body: some View {

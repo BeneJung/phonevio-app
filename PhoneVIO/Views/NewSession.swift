@@ -31,17 +31,12 @@ struct NewSessionView: View {
     @State private var showingSettings = false
 
     var body: some View {
-        // Dark in both appearances, as a camera is (see RecordSessionViewController.setViewProperties).
         // The settings page pushed over it pauses the camera (the page disappears) and starts
         // it again with what was changed when the back button returns to it.
         RecordingCamera(openSettings: { showingSettings = true })
             .ignoresSafeArea()
-            .environment(\.colorScheme, .dark)
             .navigationTitle("Recording")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color.appNavy, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
             .navigationDestination(isPresented: $showingSettings) { SettingsPage() }
     }
 }

@@ -489,7 +489,7 @@ struct RecordingPage: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let onDone = onDone {
                     HStack(spacing: 4) {
-                        titleButton(.title2.weight(.bold))
+                        titleButton(.pageTitle)
                         Spacer()
                         exportButton
                         deleteButton
@@ -530,7 +530,7 @@ struct RecordingPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if onDone == nil {
-                ToolbarItem(placement: .principal) { titleButton(.headline) }
+                ToolbarItem(placement: .principal) { titleButton(.heading) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     exportButton
                     deleteButton
@@ -570,14 +570,14 @@ struct RecordingPage: View {
     }
 
     /// The title; a tap renames the recording. The pencil says so.
-    private func titleButton(_ font: Font) -> some View {
+    private func titleButton(_ style: TextStyle) -> some View {
         Button {
             newName = rename?.current() ?? ""
             renaming = true
         } label: {
             HStack(spacing: 5) {
-                Text(title).font(font).lineLimit(1)
-                if rename != nil { Image(systemName: "pencil").font(.footnote).foregroundStyle(.secondary) }
+                Text(title).textFont(style).lineLimit(1)
+                if rename != nil { Image(systemName: "pencil").textStyle(.detail, .secondary) }
             }
         }
         .buttonStyle(.plain)
@@ -619,20 +619,20 @@ struct RecordingPage: View {
         let returns = model.returns(engine)
         if !returns.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Back at the mark", systemImage: "flag.fill").font(.subheadline.weight(.semibold))
+                Label("Back at the mark", systemImage: "flag.fill").textFont(.labelStrong)
                 ForEach(Array(returns.enumerated()), id: \.offset) { _, back in
                     HStack {
                         Text("after \(clockTime(back.after)) and " + String(format: "%.1f m", back.walked))
                         Spacer()
                         Text(String(format: "%.2f m off", back.off)).monospacedDigit().fontWeight(.semibold)
                         if back.walked > 0 {
-                            Text(String(format: "%.1f %% of the way", 100 * back.off / back.walked)).monospacedDigit().foregroundStyle(.secondary)
+                            Text(String(format: "%.1f %% of the way", 100 * back.off / back.walked)).monospacedDigit().textTone(.secondary)
                         }
                     }
-                    .font(.subheadline)
+                    .textFont(.label)
                 }
                 Text("You stood on the spot where the recording started. How far from it the path has you is its error there, measured against the floor and nothing else.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .textStyle(.detail, .secondary)
             }
             .card()
         }
@@ -646,7 +646,7 @@ struct RecordingPage: View {
         return VStack(alignment: .leading, spacing: 8) {
             if let progress = state.progress { ProgressView(value: progress) }
             HStack(alignment: .center, spacing: 10) {
-                Text(model.status(engine)).font(.footnote).foregroundStyle(.secondary)
+                Text(model.status(engine)).textStyle(.detail, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 // Stops what runs and what waits, on every engine: they run one after the other.
                 if busy {
@@ -671,15 +671,15 @@ struct RecordingPage: View {
         let busy = state.progress != nil || state.waiting
         return Button { showingViewer = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: "cube.transparent").font(.title3).foregroundStyle(Color.accentColor)
+                Image(systemName: "cube.transparent").textStyle(.symbol, .accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Watch \(MethodNames.orbSlam) at work").font(.subheadline.weight(.semibold))
+                    Text("Watch \(MethodNames.orbSlam) at work").textFont(.labelStrong)
                     Text(busy ? "Once its result is computed."
                               : "Replays the recording through it, as its own viewer shows it: the picture with its points, the map with keyframes and graphs, frame by frame if you like. Changes no result.")
-                        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .textStyle(.detail, .secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").textStyle(.detailStrong, .tertiary)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .card()
@@ -696,16 +696,16 @@ struct RecordingPage: View {
         let running = model.state(.variant).progress != nil
         return Button { showingExperiments = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: "slider.horizontal.3").font(.title3).foregroundStyle(Color.accentColor)
+                Image(systemName: "slider.horizontal.3").textStyle(.symbol, .accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Try other settings").font(.subheadline.weight(.semibold))
+                    Text("Try other settings").textFont(.labelStrong)
                     Text(running ? "A run is being computed."
                          : kept == 0 ? "Change a value of the pipeline, run it, and see it beside this result."
                                      : "\(kept) run\(kept == 1 ? "" : "s") kept. Compare them, or compute another.")
-                        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .textStyle(.detail, .secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").textStyle(.detailStrong, .tertiary)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .card()
@@ -787,10 +787,10 @@ private struct MapPanel: View {
                         ProgressView().controlSize(.large).tint(.white)
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up").font(.largeTitle)
+                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up").textFont(.hero)
                             Text(state.failure == nil ? "No path and map yet" : "No result")
                         }
-                        .foregroundStyle(.white.opacity(0.6))
+                        .textTone(.onDarkSecondary)
                     }
                 }
             }
@@ -802,7 +802,7 @@ private struct MapPanel: View {
                 legend
                 if !picks.isEmpty {
                     Text("Drag to turn the map, pinch to zoom. Tap the path to jump there in the video.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .textStyle(.caption, .secondary)
                 }
             }
         }
@@ -841,8 +841,8 @@ private struct MapPanel: View {
             Spacer(minLength: 0)
           }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .textFont(.caption)
+        .textTone(.secondary)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
@@ -920,11 +920,11 @@ private struct VideoCard: View {
                         }
                     }
             } else if missing {
-                Text("No video in this recording").foregroundStyle(.white.opacity(0.6))
+                Text("No video in this recording").textTone(.onDarkSecondary)
             } else {
                 VStack(spacing: 8) {
                     ProgressView().tint(.white)
-                    if model.afterRecording { Text("Saving the video…").font(.footnote).foregroundStyle(.white.opacity(0.6)) }
+                    if model.afterRecording { Text("Saving the video…").textStyle(.detail, .onDarkSecondary) }
                 }
             }
         }

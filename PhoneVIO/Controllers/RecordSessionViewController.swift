@@ -109,7 +109,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             self.toggleRecording(recording)
         }
         settingsButton.useGlass(cornerRadius: 12)
-        settingsButton.tintColor = .white
+        settingsButton.tintColor = TextTone.primary.uiColor
         settingsButton.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium), forImageIn: .normal)
         settingsButton.accessibilityLabel = "Recording settings"
         // As large as the two switches (GlassToggleButton's 50 x 40), not as high as the time.
@@ -119,7 +119,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         settingsButton.contentEdgeInsets = .zero
         NSLayoutConstraint.activate([settingsButton.widthAnchor.constraint(equalToConstant: 50),
                                      settingsButton.heightAnchor.constraint(equalToConstant: 40)])
-        timeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .medium)
+        timeLabel.font = TextStyle.timer.uiFont
         
         imuOperationQueue.qualityOfService = .userInitiated
         // One sample at a time: accelerometer and gyro handlers share the IMU file and the
@@ -145,9 +145,9 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     private func installMarkButton() {
         markButton.translatesAutoresizingMaskIntoConstraints = false
         markButton.setImage(UIImage(systemName: "flag.fill"), for: .normal)
-        markButton.tintColor = .white
-        markButton.setTitleColor(.white, for: .normal)
-        markButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+        markButton.tintColor = TextTone.primary.uiColor
+        markButton.setTitleColor(TextTone.primary.uiColor, for: .normal)
+        markButton.titleLabel?.font = TextStyle.control.uiFont
         markButton.useGlass(cornerRadius: 12)
         markButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
         markButton.accessibilityLabel = "Back at the mark"
@@ -902,14 +902,13 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     }
 
     private func setViewProperties() {
-        // Dark in both appearances, as a camera is: the picture is the brightest thing on it.
-        // On the view: SwiftUI hands its own appearance down to the controller.
-        overrideUserInterfaceStyle = .dark
-        view.overrideUserInterfaceStyle = .dark
+        // Light or dark as the system (11 Dec 2026; dark only before). Around the picture the
+        // app's colours; on the picture white, which reads on any camera image.
         self.view.backgroundColor = UIColor.appBackground
-        timeLabel.textColor = .white
+        timeLabel.textColor = TextTone.primary.uiColor
         for picture in [depthView!, rgbView!] {
             picture.layer.borderColor = UIColor.appAccentFill.cgColor
+            picture.backgroundColor = .black   // the camera's place before its first picture, as in a camera
         }
     }
 

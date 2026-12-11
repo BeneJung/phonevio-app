@@ -52,12 +52,16 @@ class RecordButton: UIView {
         isAccessibilityElement = true
         accessibilityTraits = .button
         applyColours()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (button: RecordButton, _: UITraitCollection) in
+            button.applyColours()
+        }
     }
 
-    /// The same in light and dark: the button sits on the camera picture.
+    /// The ring in the text colour (white in dark mode, navy in light), the disc amber in both.
+    /// Layers take fixed colours: resolved again whenever the appearance may have changed.
     private func applyColours() {
-        ring.strokeColor = UIColor.white.cgColor
-        disc.backgroundColor = UIColor.appAccentFill.cgColor
+        ring.strokeColor = UIColor.appText.resolvedColor(with: traitCollection).cgColor
+        disc.backgroundColor = UIColor.appAccentFill.resolvedColor(with: traitCollection).cgColor
     }
 
     override func layoutSubviews() {

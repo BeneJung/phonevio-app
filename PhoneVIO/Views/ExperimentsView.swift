@@ -291,20 +291,20 @@ struct ExperimentsView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                         if let reference = compare.referenceName, compare.entries.count > 1 {
                             Text("Seen from above. Every path is turned and moved to fit \(reference == "ARKit" ? "ARKit's" : "the first"), its size left as it is. Pinch to zoom, tap twice to see all.")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .textStyle(.detail, .secondary)
                         }
                         legend
                     }
                     section("Numbers") {
                         NumbersTable(entries: shown, reference: compare.referenceName ?? "")
                         Text("Green: the best of a row where less is better. \"Size against\" is how much larger (+) or smaller (-) the path is than the reference.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .textStyle(.detail, .secondary)
                     }
                     if shown.contains(where: { !$0.apart.isEmpty }) {
                         DisclosureGroup(isExpanded: $showingChart) {
                             apartChart.padding(.top, 6)
                         } label: {
-                            Text("Distance from \(compare.referenceName ?? "the reference") over the recording").font(.headline).foregroundStyle(Color.primary)
+                            Text("Distance from \(compare.referenceName ?? "the reference") over the recording").textStyle(.heading, .primary)
                         }
                     }
                 }
@@ -312,7 +312,7 @@ struct ExperimentsView: View {
                 Text(model.hasArkitPath
                      ? "ARKit's path is what the others are laid on, not the truth: it uses the same camera and motion sensors and moves its path at once when it recognises a place. If you stood on the marked spot again, \"Back at the mark\" is measured against the floor alone."
                      : "Recorded without ARKit, so there is no ARKit path: the first path is what the others are laid on, not the truth. If you stood on the marked spot again, \"Back at the mark\" is measured against the floor alone.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .textStyle(.detail, .secondary)
             }
             .padding(16)
         }
@@ -345,19 +345,19 @@ struct ExperimentsView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
+            Text(title).textFont(.heading)
             content()
         }
     }
 
     private var empty: some View {
         VStack(spacing: 8) {
-            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up").font(.largeTitle)
-            Text("Nothing to compare yet").font(.headline)
+            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up").textFont(.hero)
+            Text("Nothing to compare yet").textFont(.heading)
             Text("Compute the result on the recording's page, or a run above.")
-                .font(.subheadline).multilineTextAlignment(.center)
+                .textFont(.label).multilineTextAlignment(.center)
         }
-        .foregroundStyle(.secondary)
+        .textTone(.secondary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 30)
     }
@@ -413,11 +413,11 @@ struct ExperimentsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if changed.isEmpty {
                     Text("Nothing is changed yet. Choose a set to start from, or change single values.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .textStyle(.detail, .secondary)
                 } else {
                     Text((active.map { $0.note + " " } ?? "") + "Changed: " + Tuning.changedText.joined(separator: ", ") + ".")
-                        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if let replaced = replaced { Text(replaced).font(.footnote).foregroundStyle(.secondary) }
+                        .textStyle(.detail, .secondary).fixedSize(horizontal: false, vertical: true)
+                    if let replaced = replaced { Text(replaced).textStyle(.detail, .secondary) }
                     ForEach(changed.compactMap { item in Tuning.isActive(item) ? item.warn(Tuning.value(item)) : nil }, id: \.self) { WarningLabel($0) }
                     ForEach(changed.filter { !Tuning.isActive($0) }) { item in
                         WarningLabel("\"\(item.title)\" does nothing here: it needs \"\(item.needs.flatMap { Tuning.item($0)?.title } ?? "")\".")
@@ -425,7 +425,7 @@ struct ExperimentsView: View {
                 }
                 Button { start() } label: {
                     Label(busy ? "Computing…" : "Run with these values", systemImage: "play.fill")
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 30)
+                        .textFont(.labelStrong).frame(maxWidth: .infinity, minHeight: 30)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy || changed.isEmpty || !model.loaded)
@@ -439,10 +439,10 @@ struct ExperimentsView: View {
 
     private func line(_ title: String, _ value: String, symbol: String) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(.subheadline)
+            Text(title).textFont(.label)
             Spacer(minLength: 8)
-            Text(value).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-            Image(systemName: symbol).font(.footnote).foregroundStyle(.tertiary)
+            Text(value).textStyle(.label, .secondary).lineLimit(1)
+            Image(systemName: symbol).textStyle(.detail, .tertiary)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
@@ -466,8 +466,8 @@ struct ExperimentsView: View {
                         HStack(spacing: 8) {
                             Circle().fill(entry.colour).frame(width: 11, height: 11)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(entry.name).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
-                                if !entry.detail.isEmpty { Text(entry.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                                Text(entry.name).textFont(.labelStrong).lineLimit(2).minimumScaleFactor(0.85)
+                                if !entry.detail.isEmpty { Text(entry.detail).textStyle(.tiny, .secondary).lineLimit(1) }
                             }
                             Spacer(minLength: 0)
                         }
@@ -479,7 +479,7 @@ struct ExperimentsView: View {
                     Button {
                         if off { compare.hidden.remove(entry.id) } else { compare.hidden.insert(entry.id) }
                     } label: {
-                        Image(systemName: off ? "eye.slash" : "eye").font(.footnote).foregroundStyle(.secondary).frame(width: 34, height: 44)
+                        Image(systemName: off ? "eye.slash" : "eye").textStyle(.detail, .secondary).frame(width: 34, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(off ? "Show \(entry.name)" : "Hide \(entry.name)")
@@ -503,7 +503,7 @@ struct ExperimentsView: View {
                 Text(run.failure.map { "Not computed: \($0)." }
                      ?? (run.waiting ? "Waiting for the other computation to finish."
                                      : String(format: "Computing \"%@\": %.0f %%.", model.pendingRunName ?? "the run", 100 * (run.progress ?? 0))))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .textStyle(.detail, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if busy { Button("Stop") { model.cancel() }.buttonStyle(.bordered).controlSize(.small) }
             }
@@ -559,13 +559,13 @@ private struct RunDetail: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                .textFont(.caption).lineLimit(1).minimumScaleFactor(0.7)
                 if let summary = summary {
                     ResultTiles(summary: summary)
                     PageHeading("Details")
                     ResultDetails(sections: summary.sections)
                 } else if read {
-                    Text("Only the path of this run is stored.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Only the path of this run is stored.").textStyle(.detail, .secondary)
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
                 }
@@ -638,7 +638,7 @@ private struct NumbersTable: View {
                 Color.clear.frame(height: headHeight)
                 ForEach(lines) { line in
                     Divider()
-                    Text(line.id).font(.footnote).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(line.id).textStyle(.detail, .secondary).lineLimit(2).minimumScaleFactor(0.8)
                         .frame(height: rowHeight, alignment: .leading)
                 }
             }
@@ -649,15 +649,15 @@ private struct NumbersTable: View {
                         VStack(alignment: .trailing, spacing: 0) {
                             HStack(spacing: 5) {
                                 Circle().fill(entry.colour).frame(width: 8, height: 8)
-                                Text(entry.name).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.trailing)
+                                Text(entry.name).textFont(.captionStrong).lineLimit(2).multilineTextAlignment(.trailing)
                             }
                             .frame(height: headHeight, alignment: .trailing)
                             ForEach(lines) { line in
                                 Divider()
                                 Text(line.text(entry))
-                                    .font(.footnote).monospacedDigit()
+                                    .textFont(.detail).monospacedDigit()
                                     .fontWeight(best(line) == entry.id ? .bold : .regular)
-                                    .foregroundStyle(best(line) == entry.id ? Color.green : Color.primary)
+                                    .foregroundStyle(best(line) == entry.id ? TextTone.positive.color : TextTone.primary.color)
                                     .frame(height: rowHeight, alignment: .trailing)
                             }
                         }
@@ -730,8 +730,8 @@ private struct TopView: View {
             bar.addLine(to: CGPoint(x: size.width - 12, y: size.height - 12))
             context.stroke(bar, with: .color(.white), lineWidth: 2)
             let label = length >= 1 ? String(format: "%g m", length) : String(format: "%g cm", length * 100)
-            context.draw(Text(label).font(.caption2).foregroundColor(.white), at: CGPoint(x: size.width - 12, y: size.height - 24), anchor: .trailing)
-            context.draw(Text("● start   ■ end").font(.caption2).foregroundColor(.white.opacity(0.8)), at: CGPoint(x: 12, y: size.height - 14), anchor: .leading)
+            context.draw(Text(label).textStyle(.tiny, .onDark), at: CGPoint(x: size.width - 12, y: size.height - 24), anchor: .trailing)
+            context.draw(Text("● start   ■ end").textStyle(.tiny, .onDarkSecondary), at: CGPoint(x: 12, y: size.height - 14), anchor: .leading)
         }
         .background(Color.black)
         .contentShape(Rectangle())

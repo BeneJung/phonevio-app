@@ -183,8 +183,8 @@ final class MapView: UIView {
         let lost = shot.map { $0.maps > 0 && !$0.located } ?? false
         ctx.setFillColor(UIColor.black.withAlphaComponent(0.62).cgColor)
         ctx.fill(bounds)
-        let small = UIFont.systemFont(ofSize: large ? 15 : 11, weight: .semibold)
-        func write(_ text: String, at point: CGPoint, color: UIColor = .white, fromRight: Bool = false) {
+        let small = (large ? TextStyle.mapLabelLarge : TextStyle.mapLabel).uiFont
+        func write(_ text: String, at point: CGPoint, color: UIColor = TextTone.onDark.uiColor, fromRight: Bool = false) {
             let attributes: [NSAttributedString.Key: Any] = [.font: small, .foregroundColor: color]
             let size = (text as NSString).size(withAttributes: attributes)
             (text as NSString).draw(at: CGPoint(x: fromRight ? point.x - size.width : point.x, y: point.y), withAttributes: attributes)

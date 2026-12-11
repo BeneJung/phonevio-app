@@ -145,7 +145,7 @@ private struct SettingToggle: View {
         VStack(alignment: .leading, spacing: 3) {
             Toggle(about.title, isOn: $isOn)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(about.summary).font(.footnote).foregroundStyle(.secondary)
+                Text(about.summary).textStyle(.detail, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button { showAbout(about) } label: { Image(systemName: "info.circle") }
                     .buttonStyle(.borderless)
@@ -190,7 +190,7 @@ private struct DirectCameraRows: View {
         Section(header: Text("Recording: camera"),
                 footer: Text("Every value here is written into the recording (capture.json), beside what the camera was actually set to; a value the camera cannot take is brought into its range, and capture.json says so. \"Held at the record button\": automatic until the record button, then held for the recording. A limit on the exposure keeps pictures sharp in dim light and makes them noisier. With LiDAR depth the LiDAR camera records, and its formats are listed.")) {
             if looked && limits == nil {
-                Text("No rear camera found (the simulator has none).").foregroundStyle(.secondary)
+                Text("No rear camera found (the simulator has none).").textTone(.secondary)
             }
             Picker("Format", selection: formatSelection) {
                 Text("Standard (closest to \(DirectCameraSettings.defaultWidth) x \(DirectCameraSettings.defaultHeight))").tag("standard")
@@ -223,7 +223,7 @@ private struct DirectCameraRows: View {
                         .disabled(!limits.customLensPosition)
                     Text(limits.customLensPosition ? "0 is the nearest the lens can focus, 1 the farthest."
                                                    : "This camera cannot hold a chosen lens position: it focuses by itself.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .textStyle(.detail, .secondary)
                 }
                 .padding(.leading, 14)
             }
@@ -479,7 +479,7 @@ struct SettingsPage: View {
                             Text("Values of the pipeline")
                             Spacer()
                             let n = Tuning.changed.count
-                            Text(n == 0 ? "standard" : "\(n) changed").foregroundStyle(.secondary)
+                            Text(n == 0 ? "standard" : "\(n) changed").textTone(.secondary)
                         }
                     }
                     NavigationLink("Cameras of this phone") {
@@ -536,7 +536,7 @@ struct AdvancedSettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.title)
-                            Text("standard: " + item.text(Tuning.standard(item))).font(.footnote).foregroundStyle(.secondary)
+                            Text("standard: " + item.text(Tuning.standard(item))).textStyle(.detail, .secondary)
                         }
                         Spacer()
                         Text(item.text(Tuning.value(item))).monospacedDigit().fontWeight(.semibold)
@@ -578,10 +578,10 @@ struct AdvancedSettingsView: View {
                     }
                 } label: {
                     HStack {
-                        Text("Start from").foregroundStyle(Color.primary)
+                        Text("Start from").textTone(.primary)
                         Spacer()
-                        Text(active?.name ?? (changed.isEmpty ? "Standard" : "Own choice")).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.secondary)
+                        Text(active?.name ?? (changed.isEmpty ? "Standard" : "Own choice")).textTone(.secondary)
+                        Image(systemName: "chevron.up.chevron.down").textStyle(.detail, .secondary)
                     }
                 }
             }
@@ -597,10 +597,10 @@ struct AdvancedSettingsView: View {
                             }
                         } label: {
                             HStack {
-                                Text(group).font(.headline)
+                                Text(group).textFont(.heading)
                                 Spacer()
                                 Text(count > 0 ? "\(count) changed" : "\(items.count) values")
-                                    .font(.subheadline).foregroundStyle(count > 0 ? Color.accentColor : Color.secondary)
+                                    .textFont(.label).foregroundStyle(count > 0 ? TextTone.accent.color : TextTone.secondary.color)
                             }
                         }
                     }
@@ -662,7 +662,7 @@ private struct TuningRow: View {
                         HStack {
                             title(standard)
                             Spacer()
-                            Text(item.text(value)).monospacedDigit().foregroundStyle(standard ? .secondary : .primary)
+                            Text(item.text(value)).monospacedDigit().foregroundStyle(standard ? TextTone.secondary.color : TextTone.primary.color)
                                 .fontWeight(standard ? .regular : .semibold)
                         }
                     }
@@ -671,7 +671,7 @@ private struct TuningRow: View {
             .disabled(!active)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(active ? item.summary : (Tuning.needsText(item) ?? "") + " " + item.summary)
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .textStyle(.detail, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 FindingBadge(finding: item.finding)
                 Button(action: showAbout) { Image(systemName: "info.circle") }
@@ -708,18 +708,18 @@ private struct TuningDetail: View {
                 Text(item.note).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 6) {
                     FindingBadge(finding: item.finding)
-                    Text(item.finding.words).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(item.finding.words).textStyle(.label, .secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if let warning = item.warn(value) { WarningLabel(warning) }
                 if let id = item.needs, let parent = Tuning.item(id) {
                     Label("Does nothing unless \"\(parent.title)\" is \(parent.id == "distortionK1" ? "set" : "on").", systemImage: "link")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .textStyle(.detail, .secondary)
                 }
                 if ["loopClosing", "joinRates", "scaledDecode", "trackerVImage", "trackerGPU", "trackerGPUCheckOnProcessor", "assumedDelay"].contains(item.id) {
                     Label(item.id == "assumedDelay" ? "Its standard is the delay kept for this phone from the last result."
                                                     : "Its standard follows the switch of the same name in the settings.",
                           systemImage: "gearshape")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .textStyle(.detail, .secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -811,7 +811,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
     private func heading(_ text: String) -> some View {
         Text(text)
-            .font(.title3)
+            .textFont(.symbol)
             .fontWeight(.bold)
             .padding(.top, 14)
     }

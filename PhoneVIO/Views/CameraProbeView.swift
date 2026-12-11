@@ -43,18 +43,18 @@ struct CameraProbeView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(row.label)
                                     if let detail = row.detail {
-                                        Text(detail).font(.footnote).foregroundStyle(.secondary)
+                                        Text(detail).textStyle(.detail, .secondary)
                                     }
                                 }
                                 Spacer()
-                                Text(row.value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                                Text(row.value).textTone(.secondary).multilineTextAlignment(.trailing)
                             }
                         }
                         if group.offersCost {
                             Button(measuring ? "Measuring ..." : "Measure hardware cost", action: measure)
                                 .disabled(measuring || !report.multiCamSupported)
                             if let message = costMessage {
-                                Text(message).font(.footnote).foregroundStyle(.secondary)
+                                Text(message).textStyle(.detail, .secondary)
                             }
                         }
                     }
@@ -63,18 +63,18 @@ struct CameraProbeView: View {
                     DisclosureGroup("Raw JSON") {
                         let shortened = report.text.count > CameraProbeView.shownCharacters
                         Text(shortened ? String(report.text.prefix(CameraProbeView.shownCharacters)) : report.text)
-                            .font(.system(.caption2, design: .monospaced))
+                            .textFont(.code)
                             .textSelection(.enabled)
                         if shortened {
                             Text("Shortened here; Share and Copy take all \(report.text.count) characters.")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .textStyle(.detail, .secondary)
                         }
                     }
                 }
             } else {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Asking the cameras ...").foregroundStyle(.secondary)
+                    Text("Asking the cameras ...").textTone(.secondary)
                 }
             }
         }

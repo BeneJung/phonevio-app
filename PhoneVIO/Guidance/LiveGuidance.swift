@@ -214,6 +214,9 @@ final class LiveGuidance: NSObject {
     func install(in view: UIView, above anchor: UIView) {
         view.addSubview(mapPoints)
         view.addSubview(overlay)
+        // What lies on the picture stays dark in light mode too: white on dark glass reads on
+        // any camera image.
+        overlay.overrideUserInterfaceStyle = .dark
         message.translatesAutoresizingMaskIntoConstraints = false
         message.setUp()
         overlay.addSubview(message)
@@ -819,10 +822,10 @@ final class BannerLabel: UILabel {
     var kind = Kind.info {
         didSet {
             switch kind {
-            case .info: backgroundColor = UIColor.appGlass; textColor = .white
-            case .ok: backgroundColor = UIColor.systemGreen.withAlphaComponent(0.85); textColor = .white
-            case .warning: backgroundColor = .systemYellow; textColor = .black
-            case .error: backgroundColor = .systemRed; textColor = .white
+            case .info: backgroundColor = UIColor.appGlass; textColor = TextTone.onDark.uiColor
+            case .ok: backgroundColor = UIColor.systemGreen.withAlphaComponent(0.85); textColor = TextTone.onDark.uiColor
+            case .warning: backgroundColor = .systemYellow; textColor = .black   // black reads on yellow
+            case .error: backgroundColor = .systemRed; textColor = TextTone.onDark.uiColor
             }
         }
     }
@@ -831,7 +834,7 @@ final class BannerLabel: UILabel {
         isHidden = true
         numberOfLines = 0
         textAlignment = .center
-        font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        font = TextStyle.message.uiFont
         layer.cornerRadius = 12
         layer.masksToBounds = true
         isAccessibilityElement = true
