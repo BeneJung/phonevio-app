@@ -84,6 +84,8 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     /// 11 Dec 2026: every frame is recorded, at the camera's full rate).
     @IBOutlet weak var settingsButton: UIButton!
     var dismissFunction: Optional<() -> Void> = Optional.none
+    /// Pushes the settings page over this one (NewSessionView); leaving this page pauses the camera.
+    var openSettings: (() -> Void)?
     
     func setDismissFunction(_ fn: Optional<() -> Void>) {
         self.dismissFunction = fn
@@ -365,9 +367,15 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         viewButton.accessibilityHint = "Tap to switch."
     }
 
-    /// The recording's settings, the same components as in the app's settings. What sets up the
-    /// camera is fixed while recording; changed before, the camera is set up again on closing.
+    /// Before a recording: the settings page, pushed (the camera pauses while it is open and
+    /// starts again with what was changed). While recording, leaving the page would end the
+    /// recording: a sheet then shows what can be changed during it (the screen; ORB-SLAM3's
+    /// viewer), from the same components.
     @IBAction func settingsButtonTapped() {
+        if startedRecording == nil, let openSettings = openSettings {
+            openSettings()
+            return
+        }
         var page: UIViewController?
         let recording = startedRecording != nil
         let setupBefore = RecordingSettingsSheet.setupSignature()

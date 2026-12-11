@@ -131,7 +131,10 @@ final class LiveGuidance: NSObject {
     // While recording: how much of what the odometry needs for a reliable scale is in.
     private let progress = BannerLabel()
     private var recording = false          // main thread only
-    private let overlay = PassThroughView()  // holds banner, meter and map; turned as a whole
+    private let overlay = PassThroughView()  // holds messages, meter and map; turned as a whole
+    // Every message of the screen, at the top of the picture, one under the other (11 Dec 2026):
+    // the warning first, then the state (ready, the scale's progress).
+    private let messages = UIStackView()
     // The odometry of the current recording. Frames reach it on `queue`, the IMU from the
     // motion thread; `liveLock` guards the variable itself.
     private var live: LiveOdometry?
@@ -197,17 +200,18 @@ final class LiveGuidance: NSObject {
 
     /// Adds the banner at the top of `view` and the setting button above `anchor`.
     func install(in view: UIView, above anchor: UIView) {
-        banner.translatesAutoresizingMaskIntoConstraints = false
-        banner.isHidden = true
-        banner.numberOfLines = 0
-        banner.textAlignment = .center
-        banner.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        banner.layer.cornerRadius = 10
-        banner.layer.masksToBounds = true
-        banner.isAccessibilityElement = true
         view.addSubview(mapPoints)
         view.addSubview(overlay)
-        overlay.addSubview(banner)
+        messages.translatesAutoresizingMaskIntoConstraints = false
+        messages.axis = .vertical
+        messages.alignment = .center
+        messages.spacing = 6
+        messages.isUserInteractionEnabled = false
+        overlay.addSubview(messages)
+        for label in [banner, progress] {
+            label.setUp()
+            messages.addArrangedSubview(label)
+        }
 
         meter.translatesAutoresizingMaskIntoConstraints = false
         meter.trackTintColor = UIColor.black.withAlphaComponent(0.35)
@@ -222,14 +226,6 @@ final class LiveGuidance: NSObject {
         overlay.insertSubview(map, at: 0)
         placeMap()
 
-        progress.translatesAutoresizingMaskIntoConstraints = false
-        progress.isHidden = true
-        progress.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        progress.textColor = .white
-        progress.layer.cornerRadius = 10
-        progress.layer.masksToBounds = true
-        progress.numberOfLines = 0
-        overlay.addSubview(progress)
 
         toggle.setUp()
         toggle.addTarget(self, action: #selector(toggleTapped), for: .touchUpInside)
@@ -240,13 +236,9 @@ final class LiveGuidance: NSObject {
             meter.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
             meter.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
             meter.heightAnchor.constraint(equalToConstant: 6),
-            banner.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18),
-            banner.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
-            banner.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -32),
-            // Between the small map (lower left, 150 wide) and the switches (lower right, 50 wide).
-            progress.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -76),
-            progress.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -12),
-            progress.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -250),
+            messages.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18),
+            messages.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            messages.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -32),
             // In the lower right corner of the picture (11 Dec 2026; the lower left is the map's).
             toggle.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             toggle.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -17),
@@ -524,7 +516,7 @@ final class LiveGuidance: NSObject {
         }
         progress.isHidden = tooSlow
         progress.text = ready ? "Ready to record" : "Move sideways to build the map.\nHold the button to record anyway."
-        progress.backgroundColor = ready ? UIColor.systemGreen.withAlphaComponent(0.8) : UIColor.appGlass
+        progress.kind = ready ? .ok : .info
     }
 
     /// Shown while recording, so that stopping too early is a choice made knowingly: until
@@ -537,10 +529,10 @@ final class LiveGuidance: NSObject {
         progress.isHidden = false
         if collected >= enough {
             progress.text = "Scale ready"
-            progress.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.8)
+            progress.kind = .ok
         } else {
             progress.text = "Keep recording: \(Int((enough - collected).rounded(.up))) s more for the scale"
-            progress.backgroundColor = UIColor.appGlass
+            progress.kind = .info
         }
     }
 
@@ -549,11 +541,9 @@ final class LiveGuidance: NSObject {
         case .ok:
             banner.isHidden = true
         case .warning:
-            banner.backgroundColor = .systemYellow
-            banner.textColor = .black
+            banner.kind = .warning
         case .error:
-            banner.backgroundColor = .systemRed
-            banner.textColor = .white
+            banner.kind = .error
         }
         if state.level != .ok {
             if banner.text != state.message {
@@ -774,8 +764,32 @@ final class CameraFrameTap {
 }
 
 /// Label with room around the text.
+/// A message over the camera picture: the one look all of the screen's messages share.
 final class BannerLabel: UILabel {
+    enum Kind { case info, ok, warning, error }
     private let insets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+
+    var kind = Kind.info {
+        didSet {
+            switch kind {
+            case .info: backgroundColor = UIColor.appGlass; textColor = .white
+            case .ok: backgroundColor = UIColor.systemGreen.withAlphaComponent(0.85); textColor = .white
+            case .warning: backgroundColor = .systemYellow; textColor = .black
+            case .error: backgroundColor = .systemRed; textColor = .white
+            }
+        }
+    }
+
+    func setUp() {
+        isHidden = true
+        numberOfLines = 0
+        textAlignment = .center
+        font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        layer.cornerRadius = 12
+        layer.masksToBounds = true
+        isAccessibilityElement = true
+        kind = .info
+    }
 
     override func drawText(in rect: CGRect) {
         super.drawText(in: rect.inset(by: insets))

@@ -471,11 +471,23 @@ enum SettingTexts {
         note: "Each LiDAR depth picture is stored as its 16-bit millimetres, packed with LZ4 after taking each value's difference to its left neighbour (file depth/000000.d16z), instead of as a 16-bit PNG. The millimetres are the same, checked on 1150 real depth pictures and on made-up values; only the file and the time to write it differ. Measured on a Mac (3 Dec 2026, 256 x 192 pictures): 0.3 ms to write instead of 2.2 ms, 40 kB instead of 28 kB per picture. Not measured on a phone yet. The app, its export and the Python importer read both.")
 }
 
-/// The settings, on a page of their own (the gear on the start page). What is recorded, then
-/// one group per method (each with its own switches, so that each can be compared by itself),
-/// the recording's page, and the values to experiment with.
+/// The settings as a sheet of their own, from the gear on the start page.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            SettingsPage()
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// The settings page: from the start page's gear (SettingsView) and, pushed, from the
+/// recording page's gear (its back button returns to the camera). What is recorded, then
+/// one group per method (each with its own switches, so that each can be compared by itself),
+/// the recording's page, and the values to experiment with.
+struct SettingsPage: View {
     @AppStorage(ResultSettings.autoOwnKey) private var autoOwn = true
     @AppStorage(ResultSettings.autoOrbSlam3Key) private var autoOrbSlam3 = true
     @AppStorage(ResultSettings.loopClosingKey) private var loopClosing = true
@@ -499,8 +511,7 @@ struct SettingsView: View {
     @State private var about: SettingAbout?
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 RecordingSettingsSections { about = $0 }
                 // What is computed from it: one group per method, each with its own switches.
                 // A switch that changes results is off unless measured to help, so that its
@@ -566,9 +577,7 @@ struct SettingsView: View {
             .tint(Color.appAccentFill)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .settingAboutSheet($about)
-        }
     }
 }
 
