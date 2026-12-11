@@ -37,10 +37,6 @@ right on the phone. No LiDAR, no calibration and no account needed.
 • On iPhones with LiDAR: record depth as well
 • Optional live streaming to ROS 2 or Foxglove on a computer in your local network
 
-PhoneVIO was made for the mini-project "Zero-friction VIO/SLAM from any smartphone" in the course
-Vision Algorithms for Mobile Robotics at the University of Zurich. It builds on Stray Scanner by
-Stray Robots.
-
 Everything is computed and stored on your iPhone. The app collects no data and has no tracking.
 
 ### Deutsch
@@ -59,10 +55,6 @@ ohne Konto.
 • Aufnahmen und Ergebnisse exportieren (Video, Sensordaten, Trajektorie, Punktwolke) per AirDrop, Mail oder in die Dateien-App
 • Auf iPhones mit LiDAR zusätzlich Tiefe aufnehmen
 • Optional live an ROS 2 oder Foxglove auf einem Computer im lokalen Netz streamen
-
-PhoneVIO entstand im Mini-Projekt „Zero-friction VIO/SLAM from any smartphone“ der Vorlesung
-Vision Algorithms for Mobile Robotics an der Universität Zürich. Es baut auf Stray Scanner von
-Stray Robots auf.
 
 Alles wird auf deinem iPhone berechnet und gespeichert. Die App sammelt keine Daten und trackt nicht.
 
@@ -96,8 +88,7 @@ them, to a destination the user chooses.
 
 ## Notes for App Review
 
-> PhoneVIO is a research tool from a university course (University of Zurich, Vision Algorithms for
-> Mobile Robotics). It needs the camera: tap "New recording", walk slowly through a lit room for about
+> PhoneVIO is a research tool for visual-inertial odometry. It needs the camera: tap "New recording", walk slowly through a lit room for about
 > 20 seconds while pointing the phone at it, then tap stop. The app then computes the camera's path
 > and a 3D map on the device and shows them on the recording's page. No account or login. The
 > optional local-network streaming (Settings) only connects to a computer address the user enters.

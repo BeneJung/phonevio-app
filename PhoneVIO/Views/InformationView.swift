@@ -746,8 +746,6 @@ struct InformationView: View {
                     #if STORE_BUILD
                     Text("""
 This app records video, camera intrinsics and motion sensor data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed). On iPhones with a LiDAR scanner it can also record depth.
-
-It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM from any smartphone" (Vision Algorithms for Mobile Robotics, University of Zurich).
 """)
                     #else
                     Text("""
@@ -766,7 +764,17 @@ It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM
 """)
                     #if STORE_BUILD
                     heading("Licence")
-                    Text("It builds on Stray Scanner by Stray Robots (MIT licence).")
+                    Text("""
+Parts of this app come from Stray Scanner by Stray Robots, under the MIT licence:
+
+Copyright 2023 Stray Robots, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+""")
                     link("Stray Scanner", "https://github.com/StrayRobots/scanner")
                     #else
                     heading("Licence and source code")
