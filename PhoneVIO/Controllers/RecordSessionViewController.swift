@@ -69,11 +69,11 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     private var wide: Bool?
     private var stripSpacer: UIView?
     private let camera = CameraControl()
-    private let viewButton = UIButton(type: .system)
+    private let viewButton = GlassButton(type: .system)
     // "Back at the mark": the person starts on a marked spot and taps this each time they
     // stand on it again. Every tap is a moment at which the true position is known, the same
     // as at the start, without ARKit or anything else to compare with. Written to marks.csv.
-    private let markButton = UIButton(type: .system)
+    private let markButton = GlassButton(type: .system)
     private var marks: FileHandle?
     private var markCount = 0
     // The recording's page, put over this screen when a recording stops (Views/SessionDetail.swift).
@@ -109,8 +109,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         recordButton.setCallback { (recording: Bool) in
             self.toggleRecording(recording)
         }
-        fpsButton.layer.masksToBounds = true
-        fpsButton.layer.cornerRadius = 12.0
+        fpsButton.useGlass(cornerRadius: 12)
         // The system's own digits, all of one width, instead of a typewriter face.
         fpsButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
         fpsButton.accessibilityHint = "Changes how many frames a second are recorded"
@@ -144,9 +143,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         markButton.tintColor = .white
         markButton.setTitleColor(.white, for: .normal)
         markButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
-        markButton.backgroundColor = UIColor.appGlass
-        markButton.layer.cornerRadius = 12
-        markButton.layer.masksToBounds = true
+        markButton.useGlass(cornerRadius: 12)
         markButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
         markButton.accessibilityLabel = "Back at the mark"
         markButton.accessibilityHint = "Tap when you stand on the spot where the recording started"
@@ -342,9 +339,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         viewButton.translatesAutoresizingMaskIntoConstraints = false
         viewButton.setImage(UIImage(systemName: "slider.horizontal.3"), for: .normal)
         viewButton.tintColor = .white
-        viewButton.backgroundColor = UIColor.appGlass
-        viewButton.layer.cornerRadius = 12
-        viewButton.layer.masksToBounds = true
+        viewButton.useGlass(cornerRadius: 12)
         viewButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
         viewButton.accessibilityLabel = "Appearance of this screen"
         viewButton.addTarget(self, action: #selector(viewButtonTapped), for: .touchUpInside)
@@ -940,7 +935,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         overrideUserInterfaceStyle = .dark
         self.view.backgroundColor = UIColor.appBackground
         timeLabel.textColor = .white
-        fpsButton.backgroundColor = UIColor.appSurface
         fpsButton.setTitleColor(.white, for: .normal)
         for picture in [depthView!, rgbView!] {
             picture.layer.borderColor = UIColor.appAccentFill.cgColor

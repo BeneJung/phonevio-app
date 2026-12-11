@@ -125,16 +125,8 @@ struct SessionList: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                NavigationLink(destination: NewSessionView()) {
-                    Label("New recording", systemImage: "record.circle")
-                        .font(.title3.weight(.semibold))
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 16)
-                        .background(Color.appAccentFill, in: Capsule())
-                        .foregroundStyle(Color.appOnAccent)
-                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-                }
-                .padding(.bottom, 12)
+                NewRecordingButton()
+                    .padding(.bottom, 12)
             }
             .navigationDestination(for: Recording.self) { recording in
                 if let directory = recording.directoryPath() {
@@ -173,6 +165,33 @@ struct SessionList: View {
             .onAppear {
                 viewModel.fetchSessions()
                 (UIApplication.shared.delegate as? AppDelegate)?.appDaemon?.removeDeletedEntries()
+            }
+        }
+    }
+}
+
+/// The way to the camera page: amber Liquid Glass from iOS 26 on, a plain amber capsule before.
+struct NewRecordingButton: View {
+    private var label: some View {
+        Label("New recording", systemImage: "record.circle")
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(Color.appOnAccent)
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            NavigationLink(destination: NewSessionView()) {
+                label.padding(.horizontal, 12).padding(.vertical, 8)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Color.appAccentFill)
+        } else {
+            NavigationLink(destination: NewSessionView()) {
+                label
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 16)
+                    .background(Color.appAccentFill, in: Capsule())
+                    .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
             }
         }
     }

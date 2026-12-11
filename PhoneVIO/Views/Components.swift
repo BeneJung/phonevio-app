@@ -36,6 +36,39 @@ extension UIColor {
     static let appGlass = UIColor(red: 11 / 255, green: 30 / 255, blue: 63 / 255, alpha: 0.72)
 }
 
+extension UIView {
+    fileprivate static let glassTag = 0x61A55
+
+    /// Liquid Glass behind a small control over the camera picture (iOS 26 and later); before,
+    /// the see-through navy `appGlass`. Not for labels: their text would lie under the glass.
+    func useGlass(cornerRadius: CGFloat) {
+        layer.cornerRadius = cornerRadius
+        if #available(iOS 26.0, *) {
+            backgroundColor = .clear
+            layer.masksToBounds = false
+            let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+            glass.isUserInteractionEnabled = false
+            glass.frame = bounds
+            glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            glass.cornerConfiguration = .uniformCorners(radius: .fixed(cornerRadius))
+            glass.tag = UIView.glassTag
+            insertSubview(glass, at: 0)
+        } else {
+            backgroundColor = .appGlass
+            layer.masksToBounds = true
+        }
+    }
+}
+
+/// A button for `useGlass`: a button adds its picture when it is first laid out, at the
+/// bottom, where the glass would cover it; this one keeps the glass underneath.
+class GlassButton: UIButton {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if let glass = viewWithTag(UIView.glassTag), glass.superview === self { sendSubviewToBack(glass) }
+    }
+}
+
 extension View {
     /// The quiet grey card everything that belongs together sits on.
     func card(padding: CGFloat = 12) -> some View {
