@@ -95,7 +95,7 @@ class RecordButton: UIView {
 
     private func toggle() {
         recording.toggle()
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        // No vibration: the accelerometer being recorded would measure it (LiveGuidance.swift).
         showState(animated: true)
         callback?(recording)
     }

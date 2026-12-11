@@ -190,7 +190,7 @@ final class MapView: UIView {
             (text as NSString).draw(at: CGPoint(x: fromRight ? point.x - size.width : point.x, y: point.y), withAttributes: attributes)
         }
         guard let s = shot, hasExtent, s.maps > 0 else {
-            write("Move sideways to start the map", at: CGPoint(x: 8, y: 6))
+            write("No map yet", at: CGPoint(x: 8, y: 6))   // what to do is said at the top of the picture
             return
         }
         guard let view = projection() else { return }

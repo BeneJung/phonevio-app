@@ -131,8 +131,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         guidance.onReady = { [weak self] ready in self?.recordButton.ready = ready }
         // The focus lock is in the settings, not here: on this screen it was switched off by
         // a stray tap, and the lens then moved through a whole recording unnoticed.
-        installViewButton(above: guidance.settingButton)
-        arrangeHintButtons()
+        installViewButton()
         installMarkButton()
         // The time label hugs its text, so it can be turned in place.
         timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
@@ -220,26 +219,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         }
         tallLayout = tall
         wideLayout = wide
-    }
-
-    /// The hints switch (placed above the gear by LiveGuidance) and the appearance button
-    /// above it: so below the picture; beside it, side by side at the foot of the column.
-    private func arrangeHintButtons() {
-        let toggle = guidance.settingButton
-        let placed = view.constraints.filter { c in
-            (c.firstItem === toggle || c.firstItem === viewButton) && c.secondItem != nil && c.firstAttribute != .width && c.firstAttribute != .height
-        }
-        NSLayoutConstraint.deactivate(placed)
-        let safe = view.safeAreaLayoutGuide
-        let wide = [
-            toggle.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -16),
-            toggle.trailingAnchor.constraint(equalTo: recordButton.centerXAnchor, constant: -4),
-            viewButton.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
-            viewButton.leadingAnchor.constraint(equalTo: recordButton.centerXAnchor, constant: 4),
-        ]
-        tallLayout += placed
-        wideLayout += wide
-        if self.wide == true { NSLayoutConstraint.activate(wide) } else if self.wide == false { NSLayoutConstraint.activate(placed) }
     }
 
     /// Switches between the two arrangements when the window's shape changes.
@@ -341,22 +320,17 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     }
 
     /// Opens what can be changed about the look of this screen (the same controls as in the settings).
-    private func installViewButton(above anchor: UIView) {
+    private func installViewButton() {
         viewButton.setUp()
         // A tap switches the map points in the picture on or off; held, the rest of the view's
         // settings (depth over the picture, ORB-SLAM3's viewer while it follows the recording).
         viewButton.addTarget(self, action: #selector(pointsButtonTapped), for: .touchUpInside)
         showPointsButton()
-        view.addSubview(viewButton)
-        NSLayoutConstraint.activate([
-            viewButton.trailingAnchor.constraint(equalTo: anchor.trailingAnchor),
-            viewButton.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -8),
-        ])
+        guidance.addAboveToggle(viewButton)   // over the picture, turned with it
     }
 
     @objc private func pointsButtonTapped() {
         UserDefaults.standard.set(!showsMapPoints, forKey: MapPointsUserDefaultsKey)
-        UISelectionFeedbackGenerator().selectionChanged()
         showPointsButton()
     }
 
@@ -390,8 +364,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         // The part of the picture the person sees: within the safe area, not under the bars.
         let picture = depthView.frame.intersection(safe)
         if picture.isEmpty { return }
-        let toggle = guidance.settingButton
-        let controls: [UIView] = [settingsButton, timeLabel, toggle, viewButton]
+        let controls: [UIView] = [settingsButton, timeLabel]
         let hold = screenHold
         let beside = wide ?? false
         let stripMiddle = (picture.maxY + safe.maxY) / 2
@@ -415,8 +388,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             }
             place(self.settingsButton, x: self.settingsButton.center.x)
             place(self.timeLabel, x: self.timeLabel.center.x)
-            place(toggle, x: self.settingsButton.center.x + self.settingsButton.bounds.height / 2 + 10 + toggle.bounds.height / 2)
-            place(self.viewButton, x: self.timeLabel.center.x - self.timeLabel.bounds.height / 2 - 10 - self.viewButton.bounds.height / 2)
         }
         if animated {
             UIView.animate(withDuration: 0.25, animations: change)
