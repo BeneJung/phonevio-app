@@ -26,11 +26,14 @@ struct RecordingCamera: UIViewControllerRepresentable {
 
 struct NewSessionView: View {
     var body: some View {
+        // Dark in both appearances, as a camera is (see RecordSessionViewController.setViewProperties).
         RecordingCamera()
             .ignoresSafeArea()
+            .environment(\.colorScheme, .dark)
             .navigationTitle("Recording")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color.appBackground, for: .navigationBar)
+            .toolbarBackground(Color.appNavy, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
     }
 }

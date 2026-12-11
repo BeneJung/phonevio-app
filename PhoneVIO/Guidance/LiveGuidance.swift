@@ -345,7 +345,7 @@ final class LiveGuidance: NSObject {
     private func updateToggle() {
         // An "i": filled while the hints are shown, an outline while not, faint where they cannot be
         // given. (A lamp until 11 Dec 2026, which read as a torch.)
-        toggle.setImage(UIImage(systemName: enabled && !tooSlow ? "info.circle.fill" : "info.circle"), for: .normal)
+        toggle.setImage(enabled && !tooSlow ? UIImage(systemName: "info.circle.fill") : UIImage.struckThrough(systemName: "info.circle"), for: .normal)
         toggle.alpha = tooSlow ? 0.5 : 1
         toggle.accessibilityLabel = tooSlow ? "Recording hints are not available" : enabled ? "Recording hints are on" : "Recording hints are off"
     }

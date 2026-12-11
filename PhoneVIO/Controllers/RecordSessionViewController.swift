@@ -337,17 +337,34 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     /// Opens what can be changed about the look of this screen (the same controls as in the settings).
     private func installViewButton(above anchor: UIView) {
         viewButton.translatesAutoresizingMaskIntoConstraints = false
-        viewButton.setImage(UIImage(systemName: "slider.horizontal.3"), for: .normal)
         viewButton.tintColor = .white
         viewButton.useGlass(cornerRadius: 12)
         viewButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
-        viewButton.accessibilityLabel = "Appearance of this screen"
-        viewButton.addTarget(self, action: #selector(viewButtonTapped), for: .touchUpInside)
+        // A tap switches the map points in the picture on or off; held, the rest of the view's
+        // settings (depth over the picture, ORB-SLAM3's viewer while it follows the recording).
+        viewButton.addTarget(self, action: #selector(pointsButtonTapped), for: .touchUpInside)
+        viewButton.menu = UIMenu(children: [UIAction(title: "More view options", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
+            self?.viewButtonTapped()
+        }])
+        showPointsButton()
         view.addSubview(viewButton)
         NSLayoutConstraint.activate([
             viewButton.leadingAnchor.constraint(equalTo: anchor.leadingAnchor),
             viewButton.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -8),
         ])
+    }
+
+    @objc private func pointsButtonTapped() {
+        UserDefaults.standard.set(!showsMapPoints, forKey: MapPointsUserDefaultsKey)
+        UISelectionFeedbackGenerator().selectionChanged()
+        showPointsButton()
+    }
+
+    private func showPointsButton() {
+        let on = showsMapPoints
+        viewButton.setImage(on ? UIImage(systemName: "aqi.medium") : UIImage.struckThrough(systemName: "aqi.medium"), for: .normal)
+        viewButton.accessibilityLabel = on ? "Map points are shown" : "Map points are hidden"
+        viewButton.accessibilityHint = "Tap to switch. Hold for more view options."
     }
 
     @objc private func viewButtonTapped() {
@@ -932,7 +949,9 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
 
     private func setViewProperties() {
         // Dark in both appearances, as a camera is: the picture is the brightest thing on it.
+        // On the view: SwiftUI hands its own appearance down to the controller.
         overrideUserInterfaceStyle = .dark
+        view.overrideUserInterfaceStyle = .dark
         self.view.backgroundColor = UIColor.appBackground
         timeLabel.textColor = .white
         fpsButton.setTitleColor(.white, for: .normal)

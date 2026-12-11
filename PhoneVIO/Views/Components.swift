@@ -22,6 +22,8 @@ extension Color {
     static let appOnAccent = Color("AppOnAccent")
     static let appInfo = Color("AppInfo")
     static let appDanger = Color("AppDanger")
+    /// The icon's navy in both appearances, for the camera page.
+    static let appNavy = Color(red: 11 / 255, green: 30 / 255, blue: 63 / 255)
 }
 
 extension UIColor {
@@ -57,6 +59,30 @@ extension UIView {
             backgroundColor = .appGlass
             layer.masksToBounds = true
         }
+    }
+}
+
+extension UIImage {
+    /// A symbol struck through, for a switch that is off (SF Symbols has no slashed form of most).
+    static func struckThrough(systemName: String) -> UIImage? {
+        guard let base = UIImage(systemName: systemName) else { return nil }
+        let size = base.size
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            base.withTintColor(.black).draw(at: .zero)
+            let c = context.cgContext
+            let from = CGPoint(x: size.width * 0.1, y: size.height * 0.1)
+            let to = CGPoint(x: size.width * 0.9, y: size.height * 0.9)
+            c.setLineCap(.round)
+            // A gap round the bar, then the bar.
+            c.setBlendMode(.clear)
+            c.setLineWidth(size.width * 0.24)
+            c.move(to: from); c.addLine(to: to); c.strokePath()
+            c.setBlendMode(.normal)
+            c.setStrokeColor(UIColor.black.cgColor)
+            c.setLineWidth(size.width * 0.09)
+            c.move(to: from); c.addLine(to: to); c.strokePath()
+        }
+        return image.withRenderingMode(.alwaysTemplate)
     }
 }
 
