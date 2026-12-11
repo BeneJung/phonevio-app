@@ -36,4 +36,4 @@ If this policy changes, the new version will be published at this address with a
 
 ## Contact
 
-Benedikt Jung – CONTACT_EMAIL
+Benedikt Jung – benedikt.jung@uzh.ch
