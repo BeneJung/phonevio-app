@@ -29,3 +29,6 @@ Check that the archive holds no `ORBvoc.bin`.
 
 A new file that calls into the port from outside `OrbSlamSwift/` needs a `#if !STORE_BUILD` too;
 the Store build above fails if one is missing.
+
+- In the Store configuration the bundle identifier is `benejung.phonevio` (the store app); Debug and
+  Release keep `io.github.benejung.phonevio`, so both apps can be on one phone.

@@ -10,8 +10,8 @@ German added as a localization.
 | Name [30] | PhoneVIO (fallback if taken: "PhoneVIO – Camera Path & Map") |
 | Subtitle [30] EN | Camera path and 3D map |
 | Subtitle [30] DE | Kamerapfad und 3D-Karte |
-| Bundle ID | io.github.benejung.phonevio |
-| SKU | phonevio-ios-1 |
+| Bundle ID | benejung.phonevio (Store configuration only; Debug/Release keep io.github.benejung.phonevio) |
+| SKU | phonevio |
 | Primary category | Utilities |
 | Secondary category | Education |
 | Content rights | Contains no third-party content |
