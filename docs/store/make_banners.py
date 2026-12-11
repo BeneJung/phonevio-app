@@ -60,7 +60,7 @@ def make(out, guide=False):
     bg.paste(glow, (0, 0), glow)
     d = ImageDraw.Draw(bg)
     f = font(168, "Bold"); sub = font(60, "Regular")
-    lines = [("Your phone,", (255, 255, 255)), ("your VIO lab.", ORANGE)]
+    lines = [("The VIO lab", (255, 255, 255)), ("on your phone.", ORANGE)]
     y = SAFE[1] + 205
     for text, col in lines:
         d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=col); y += 210

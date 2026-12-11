@@ -65,7 +65,7 @@ DE: `VIO,SLAM,Odometrie,3D-Karte,Punktwolke,Trajektorie,ARKit,Robotik,Computer V
 
 ## Promotional text [170]
 
-EN: Walk, record, and see the camera's path and a 3D map of the room, computed on your iPhone.
+EN: The VIO lab on your phone. Record synchronized camera and IMU data, see the estimated path and map live, and export raw data and results.
 DE: Gehen, aufnehmen und den Kamerapfad samt 3D-Karte des Raums sehen, berechnet auf deinem iPhone.
 
 ## URLs
