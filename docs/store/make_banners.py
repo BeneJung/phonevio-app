@@ -60,10 +60,14 @@ def make(out, guide=False):
     bg.paste(glow, (0, 0), glow)
     d = ImageDraw.Draw(bg)
     f = font(168, "Bold"); sub = font(60, "Regular")
-    lines = [("The VIO lab", (255, 255, 255)), ("on your phone.", ORANGE)]
+    white = (255, 255, 255)
+    lines = [[("The ", white), ("VIO lab", ORANGE)], [("on your ", white), ("phone", ORANGE), (".", white)]]
     y = SAFE[1] + 205
-    for text, col in lines:
-        d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=col); y += 210
+    for parts in lines:
+        x = (W - sum(d.textlength(t, font=f) for t, _ in parts)) / 2
+        for t, col in parts:
+            d.text((x, y), t, font=f, fill=col); x += d.textlength(t, font=f)
+        y += 210
     s = "Path and 3D map, live on iPhone"
     d.text(((W - d.textlength(s, font=sub)) / 2, y + 40), s, font=sub, fill=LIGHT)
     bg.save(out)
