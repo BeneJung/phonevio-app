@@ -110,7 +110,13 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         settingsButton.tintColor = .white
         settingsButton.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium), forImageIn: .normal)
         settingsButton.accessibilityLabel = "Recording settings"
-        settingsButton.widthAnchor.constraint(equalToConstant: 50).isActive = true   // as wide as the switches above it
+        // As large as the two switches (GlassToggleButton's 50 x 40), not as high as the time.
+        if let high = view.constraints.first(where: { $0.firstItem === settingsButton && $0.firstAttribute == .height }) {
+            high.isActive = false
+        }
+        settingsButton.contentEdgeInsets = .zero
+        NSLayoutConstraint.activate([settingsButton.widthAnchor.constraint(equalToConstant: 50),
+                                     settingsButton.heightAnchor.constraint(equalToConstant: 40)])
         timeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .medium)
         
         imuOperationQueue.qualityOfService = .userInitiated
@@ -341,7 +347,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         showPointsButton()
         view.addSubview(viewButton)
         NSLayoutConstraint.activate([
-            viewButton.leadingAnchor.constraint(equalTo: anchor.leadingAnchor),
+            viewButton.trailingAnchor.constraint(equalTo: anchor.trailingAnchor),
             viewButton.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -8),
         ])
     }

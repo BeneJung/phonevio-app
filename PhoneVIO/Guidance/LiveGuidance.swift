@@ -243,11 +243,12 @@ final class LiveGuidance: NSObject {
             banner.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18),
             banner.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             banner.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -32),
-            progress.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -12),
+            // Between the small map (lower left, 150 wide) and the switches (lower right, 50 wide).
+            progress.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -76),
             progress.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -12),
-            // Beside the small map in the other corner (150 wide), not over it.
-            progress.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -186),
-            toggle.leadingAnchor.constraint(equalTo: anchor.leadingAnchor),
+            progress.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -250),
+            // In the lower right corner of the picture (11 Dec 2026; the lower left is the map's).
+            toggle.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             toggle.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -17),
         ])
         updateToggle()
@@ -272,7 +273,7 @@ final class LiveGuidance: NSObject {
         return live
     }
 
-    /// Small in the lower left corner of the picture, or over all of it; a tap changes it at once
+    /// Small in the lower left corner of the picture (right in the corner), or over all of it; a tap changes it at once
     /// (turning and zooming are swipes and pinches, so a tap can mean only this).
     private func placeMap() {
         NSLayoutConstraint.deactivate(mapConstraints)
@@ -286,7 +287,7 @@ final class LiveGuidance: NSObject {
         } else {
             mapConstraints = [
                 map.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 10),
-                map.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -50),
+                map.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
                 map.widthAnchor.constraint(equalToConstant: 150),
                 map.heightAnchor.constraint(equalToConstant: 150),
             ]
