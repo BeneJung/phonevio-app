@@ -95,6 +95,13 @@ class RecordButton: UIView {
         if press.state == .began && !recording && !ready { toggle() }
     }
 
+    /// Puts the button back without telling the page, for a recording that could not start.
+    func showStopped() {
+        guard recording else { return }
+        recording = false
+        showState(animated: true)
+    }
+
     private func toggle() {
         recording.toggle()
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()

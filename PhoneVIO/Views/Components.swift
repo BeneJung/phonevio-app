@@ -32,6 +32,8 @@ extension UIColor {
     static let appAccentFill = UIColor(named: "AppAccentFill")!
     static let appOnAccent = UIColor(named: "AppOnAccent")!
     static let appDanger = UIColor(named: "AppDanger")!
+    /// The see-through navy of the small panels over the camera picture.
+    static let appGlass = UIColor(red: 11 / 255, green: 30 / 255, blue: 63 / 255, alpha: 0.72)
 }
 
 extension View {

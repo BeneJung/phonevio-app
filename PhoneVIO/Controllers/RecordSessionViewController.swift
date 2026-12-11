@@ -144,7 +144,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         markButton.tintColor = .white
         markButton.setTitleColor(.white, for: .normal)
         markButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
-        markButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        markButton.backgroundColor = UIColor.appGlass
         markButton.layer.cornerRadius = 12
         markButton.layer.masksToBounds = true
         markButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
@@ -342,7 +342,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         viewButton.translatesAutoresizingMaskIntoConstraints = false
         viewButton.setImage(UIImage(systemName: "slider.horizontal.3"), for: .normal)
         viewButton.tintColor = .white
-        viewButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        viewButton.backgroundColor = UIColor.appGlass
         viewButton.layer.cornerRadius = 12
         viewButton.layer.masksToBounds = true
         viewButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
@@ -564,6 +564,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     private func toggleRecording(_ recording: Bool) {
         // A source that failed while recording (the camera alone): the recording can still be stopped.
         if unsupported && startedRecording == nil {
+            recordButton.showStopped()
             showUnsupportedAlert()
             return
         }
@@ -578,6 +579,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
 
     private func startRecording() {
         self.startedRecording = Date()
+        showRecordingFrame(true)
         updateTime()
         updateLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             self.updateTime()
@@ -691,6 +693,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             print("Hasn't started recording. Something is wrong.")
             return
         }
+        showRecordingFrame(false)
         startedRecording = nil
         try? marks?.close()
         marks = nil
@@ -933,7 +936,22 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     }
 
     private func setViewProperties() {
+        // Dark in both appearances, as a camera is: the picture is the brightest thing on it.
+        overrideUserInterfaceStyle = .dark
         self.view.backgroundColor = UIColor.appBackground
+        timeLabel.textColor = .white
+        fpsButton.backgroundColor = UIColor.appSurface
+        fpsButton.setTitleColor(.white, for: .normal)
+        for picture in [depthView!, rgbView!] {
+            picture.layer.borderColor = UIColor.appAccentFill.cgColor
+        }
+    }
+
+    /// An amber edge round the picture while recording.
+    private func showRecordingFrame(_ on: Bool) {
+        for picture in [depthView!, rgbView!] {
+            picture.layer.borderWidth = on ? 3 : 0
+        }
     }
     
     /// With ARKit the rates offered (60 a second divided). The camera alone may run at another

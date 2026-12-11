@@ -233,7 +233,7 @@ final class LiveGuidance: NSObject {
 
         toggle.translatesAutoresizingMaskIntoConstraints = false
         toggle.tintColor = .white
-        toggle.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        toggle.backgroundColor = UIColor.appGlass
         toggle.layer.cornerRadius = 12
         toggle.layer.masksToBounds = true
         toggle.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
@@ -524,7 +524,7 @@ final class LiveGuidance: NSObject {
         }
         progress.isHidden = tooSlow
         progress.text = ready ? "Ready to record" : "Move sideways to build the map.\nHold the button to record anyway."
-        progress.backgroundColor = ready ? UIColor.systemGreen.withAlphaComponent(0.8) : UIColor.black.withAlphaComponent(0.55)
+        progress.backgroundColor = ready ? UIColor.systemGreen.withAlphaComponent(0.8) : UIColor.appGlass
     }
 
     /// Shown while recording, so that stopping too early is a choice made knowingly: until
@@ -540,7 +540,7 @@ final class LiveGuidance: NSObject {
             progress.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.8)
         } else {
             progress.text = "Keep recording: \(Int((enough - collected).rounded(.up))) s more for the scale"
-            progress.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+            progress.backgroundColor = UIColor.appGlass
         }
     }
 
