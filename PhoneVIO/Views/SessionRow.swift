@@ -96,7 +96,7 @@ struct SessionRow: View {
                 } else if let picture = picture {
                     Image(uiImage: picture).resizable().scaledToFill()
                 } else {
-                    Image(systemName: "video").foregroundStyle(Color.appSecondaryText)
+                    Image(systemName: "video").textTone(.secondary)
                 }
             }
             .frame(width: 58, height: 58)
@@ -104,20 +104,20 @@ struct SessionRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.appText)
+                    .textFont(.bodyStrong)
+                    .textTone(.primary)
                     .lineLimit(1)
                 HStack(spacing: 8) {
                     Text((session.customName == nil ? "" : session.dateTitle + " · ") + clockTime(session.duration))
                         .monospacedDigit()
-                        .font(.caption)
-                        .foregroundStyle(Color.appSecondaryText)
+                        .textFont(.caption)
+                        .textTone(.secondary)
                         .lineLimit(1)
                     if looked && sketch == nil {
                         Text("not run yet")
-                            .font(.caption2.weight(.medium))
+                            .textFont(.badge)
                             .padding(.horizontal, 7).padding(.vertical, 2)
-                            .foregroundStyle(Color.appAccent)
+                            .textTone(.accent)
                             .background(Color.appAccentFill.opacity(0.18), in: Capsule())
                     }
                 }

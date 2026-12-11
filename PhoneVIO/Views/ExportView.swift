@@ -62,7 +62,7 @@ struct ExportView: View {
                             Toggle("Z axis up", isOn: $zUp)
                             Text(zUp ? "The world has z against gravity, x along the first viewing direction, and starts at the first pose."
                                      : "The world is the first camera frame, as computed: x right, y down, z forward. Gravity is not along an axis.")
-                                .font(.footnote).foregroundColor(.secondary)
+                                .textStyle(.detail, .secondary)
                             Toggle("Path in the other formats too", isOn: $otherPathFormats)
                             Toggle("Map also as PCD", isOn: $mapPCD)
                             Toggle("Map also as XYZ text", isOn: $mapXYZ)
