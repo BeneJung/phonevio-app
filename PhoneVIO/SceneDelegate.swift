@@ -45,7 +45,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 window.rootViewController = UIHostingController(rootView: orbSlamViewerPreview(URL(fileURLWithPath: path, isDirectory: true),
                                                                                                 env["P2V_ORBVIEW"] ?? ""))
             } else if env["P2V_PREVIEW_SETTINGS"] != nil {
-                window.rootViewController = UIHostingController(rootView: SettingsView())
+                window.rootViewController = UIHostingController(rootView: NavigationStack { SettingsPage() })
             } else if env["P2V_PREVIEW_VALUES"] != nil {
                 window.rootViewController = UIHostingController(rootView: NavigationStack { AdvancedSettingsView() })
             }

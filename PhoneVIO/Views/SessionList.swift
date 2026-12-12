@@ -132,7 +132,8 @@ struct SessionList: View {
                                   onDelete: { viewModel.delete(recording) })
                 }
             }
-            .sheet(isPresented: $showingSettings) { SettingsView() }
+            // The settings page, pushed as from the recording page's gear: one page, no sheet.
+            .navigationDestination(isPresented: $showingSettings) { SettingsPage() }
             .sheet(item: $exporting) { recording in
                 if let directory = recording.directoryPath() {
                     ExportView(directory: directory) { exporting = nil }
