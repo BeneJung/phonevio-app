@@ -31,7 +31,7 @@ enum RunStore {
     }
 
     static func folder(_ directory: URL) -> URL {
-        directory.appendingPathComponent("phone_vio").appendingPathComponent("runs", isDirectory: true)
+        resultsFolder(directory).appendingPathComponent("runs", isDirectory: true)
     }
 
     static func list(_ directory: URL) -> [Kept] {
@@ -50,7 +50,7 @@ enum RunStore {
     @discardableResult
     static func keep(_ directory: URL, engine: ResultEngine, name: String) -> Kept? {
         let fm = FileManager.default
-        let source = directory.appendingPathComponent("phone_vio")
+        let source = resultsFolder(directory)
         let stamp = DateFormatter()
         stamp.dateFormat = "yyyyMMdd-HHmmss"
         stamp.locale = Locale(identifier: "en_US_POSIX")
@@ -161,7 +161,7 @@ final class CompareModel: ObservableObject {
             var track: PathTrack
             var info: [String: Any]
         }
-        let folder = directory.appendingPathComponent("phone_vio")
+        let folder = resultsFolder(directory)
         var raws: [Raw] = []
         if let track = PathTrack(directory: directory, engine: .arkit) {
             raws.append(Raw(entry: CompareEntry(id: "arkit", name: "ARKit", detail: "as recorded", colour: Color(ResultEngine.arkit.colour), isReference: true),

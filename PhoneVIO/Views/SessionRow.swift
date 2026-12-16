@@ -39,7 +39,9 @@ struct PathSketch {
     let points: [CGPoint]
 
     init?(directory: URL) {
-        guard let track = PathTrack(directory: directory, engine: .own) else { return nil }
+        // A trimmed recording whose stretch is not computed yet shows the path of the whole recording.
+        guard let track = PathTrack(directory: directory, engine: .own)
+                ?? PathTrack(trajectory: directory.appendingPathComponent("phone_vio").appendingPathComponent("trajectory.txt")) else { return nil }
         let p = track.p
         let lo = p.dropFirst().reduce(p[0]) { pointwiseMin($0, $1) }
         let hi = p.dropFirst().reduce(p[0]) { pointwiseMax($0, $1) }
@@ -82,9 +84,13 @@ struct PathSketchView: View {
 
 struct SessionRow: View {
     @ObservedObject var session: Recording
+    /// Counted up by the list when it changed a trim, and when it comes back from a recording's
+    /// page: the row then looks at the trim and the path again.
+    var refresh = 0
     @State private var picture: UIImage?
     @State private var sketch: PathSketch?
     @State private var looked = false
+    @State private var trimmed = false
 
     var body: some View {
         let directory = session.directoryPath()
@@ -113,6 +119,13 @@ struct SessionRow: View {
                         .textFont(.caption)
                         .textTone(.secondary)
                         .lineLimit(1)
+                    if trimmed {
+                        Text("Trimmed")
+                            .textFont(.badge)
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .textTone(.secondary)
+                            .background(Color.appSecondaryText.opacity(0.18), in: Capsule())
+                    }
                     if looked && sketch == nil {
                         Text("not run yet")
                             .textFont(.badge)
@@ -125,8 +138,9 @@ struct SessionRow: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
-        .task(id: directory) {
+        .task(id: "\(directory?.path ?? "")-\(refresh)") {
             guard let directory = directory else { return }
+            trimmed = RecordingTrim.of(directory) != nil
             sketch = await Task.detached(priority: .utility) { PathSketch(directory: directory) }.value
             looked = true
             if sketch == nil { picture = await UprightVideo.thumbnail(of: directory) }

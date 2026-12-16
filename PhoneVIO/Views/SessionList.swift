@@ -73,6 +73,7 @@ struct SessionList: View {
     @State private var exporting: Recording?
     @State private var renaming: Recording?
     @State private var newName = ""
+    @State private var rowsRefresh = 0
 
     var body: some View {
         NavigationStack {
@@ -84,7 +85,7 @@ struct SessionList: View {
                     List {
                         ForEach(viewModel.sessions, id: \.objectID) { recording in
                             NavigationLink(value: recording) {
-                                SessionRow(session: recording)
+                                SessionRow(session: recording, refresh: rowsRefresh)
                             }
                             .listRowBackground(Color.appSurface)
                             // A long press: what can be done with a recording without opening it.
@@ -94,6 +95,13 @@ struct SessionList: View {
                                     renaming = recording
                                 } label: { Label("Rename", systemImage: "pencil") }
                                 Button { exporting = recording } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                                // A trimmed recording back to the whole one (Odometry/RecordingTrim.swift): nothing was deleted.
+                                if let directory = recording.directoryPath(), RecordingTrim.of(directory) != nil {
+                                    Button {
+                                        RecordingTrim.reset(directory)
+                                        rowsRefresh += 1
+                                    } label: { Label("Back to the original", systemImage: "arrow.uturn.backward") }
+                                }
                                 Button(role: .destructive) { deleting = recording } label: { Label("Delete", systemImage: "trash") }
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -113,6 +121,8 @@ struct SessionList: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle("Recordings")
+            // Back from a recording's page: its trim and path may have changed.
+            .onAppear { rowsRefresh += 1 }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }

@@ -1,7 +1,7 @@
 //
 //  Writes an export of a recording as the app's export page does (ResultExport.swift).
 //
-//  build:  ../our_vio_build.sh export_check --alone ../../PhoneVIO/Odometry/ResultExport.swift main.swift
+//  build:  ../our_vio_build.sh export_check --alone ../../PhoneVIO/Odometry/ResultExport.swift ../../PhoneVIO/Odometry/RecordingTrim.swift main.swift
 //          (with Our VIO's sources, PhoneVIO/OurVIO, for Maths.swift)
 //  usage:  export_check <recording folder> <target folder> [path=tum,euroc,kitti] [map=ply,pcd,xyz]
 //              [frame=gravity|firstCamera] [recording=0|1] [result=0|1] [preview=0|1]

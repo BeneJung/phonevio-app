@@ -145,6 +145,20 @@ struct PassTiming {
     }
 }
 
+/// odometry.csv as the passes after the recording read it: within the recording's trim, if it
+/// has one (`RecordingTrim.framesForPass`), else as stored.
+func readPassFrames(_ directory: URL) -> [String: [Double]] {
+    let table = readNumberTable(directory.appendingPathComponent("odometry.csv"))
+    return RecordingTrim.of(directory).map { $0.framesForPass(table) } ?? table
+}
+
+/// imu.csv as the passes after the recording read it: within the recording's trim and the IMU
+/// kept before it (`RecordingTrim.imuForPass`), else as stored.
+func readPassImu(_ directory: URL) -> [String: [Double]] {
+    let table = readNumberTable(directory.appendingPathComponent("imu.csv"))
+    return RecordingTrim.of(directory).map { $0.imuForPass(table) } ?? table
+}
+
 /// A table of numbers with a header line; cells that are not numbers become nan.
 func readNumberTable(_ url: URL) -> [String: [Double]] {
     guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
@@ -323,8 +337,8 @@ func finishRecordingPass(directory: URL, lane: TrackingLane, config cfg: Recordi
 func trackRecording(directory: URL, configs: [RecordingPassConfig], prepared: [TrackingLane] = [],
                     progress: ((Double) -> Bool)? = nil) throws -> [TrackingLane] {
     let wait = configs.map { $0.waitForVideo }.max() ?? 0
-    // Frame times and intrinsics.
-    let frames = readNumberTable(directory.appendingPathComponent("odometry.csv"))
+    // Frame times and intrinsics, within the recording's trim (`readPassFrames`).
+    let frames = readPassFrames(directory)
     guard let frameT = frames["timestamp"], frameT.count >= 10 else { throw RecordingPassError.missing("odometry.csv") }
     func middle(_ name: String) -> Double? { frames[name].map { median($0.filter { $0.isFinite }) } }
     guard let fx = middle("fx"), let fy = middle("fy"), let cx = middle("cx"), let cy = middle("cy"), fx.isFinite else {
@@ -355,7 +369,7 @@ func trackRecording(directory: URL, configs: [RecordingPassConfig], prepared: [T
                                imu: [:], recording: true))
 
     // IMU of the pieces and of the recording in one sequence of strictly increasing times.
-    let recordingImu = readNumberTable(directory.appendingPathComponent("imu.csv"))
+    let recordingImu = readPassImu(directory)
     guard let recordingImuT = recordingImu["timestamp"], recordingImuT.count >= 10 else { throw RecordingPassError.missing("imu.csv") }
     var lanes: [TrackingLane] = [], keys: [String] = [], laneOf: [Int] = []
     var toTrack: [TrackingLane] = []

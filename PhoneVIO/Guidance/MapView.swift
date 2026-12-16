@@ -800,7 +800,7 @@ func breakLengths(_ log: [String]) -> [Double] {
 /// if that engine has not run on the recording.
 func storedSummary(_ directory: URL, engine: ResultEngine, prefix other: String? = nil) -> MapSummary? {
     if engine == .arkit { return arkitSummary(directory) }
-    let folder = directory.appendingPathComponent("phone_vio")
+    let folder = resultsFolder(directory)   // the stretch's result while the recording is trimmed
     let prefix = other ?? engine.prefix
     let poses = readStoredTrajectory(folder.appendingPathComponent(prefix + "trajectory.txt"))
     guard poses.count >= 2, let first = poses.first, let last = poses.last else { return nil }
@@ -1159,8 +1159,10 @@ final class RecordingPassRunner {
                 // stop is finished, and the lane stands for every run that tracks as the first
                 // does; the others are tracked from the video as always. With both inputs on, the
                 // camera frames' lane is computed beside the result, to compare the two.
-                let during = tuned ? nil : DuringRecording.take(directory, input: .pieces) ?? DuringRecording.take(directory, input: .cameraFrames)
-                let beside = !tuned && during?.input == .pieces ? DuringRecording.take(directory, input: .cameraFrames) : nil
+                // Not for a trimmed recording: what was tracked while recording is of the whole recording.
+                let whole = RecordingTrim.of(directory) == nil
+                let during = tuned || !whole ? nil : DuringRecording.take(directory, input: .pieces) ?? DuringRecording.take(directory, input: .cameraFrames)
+                let beside = !tuned && whole && during?.input == .pieces ? DuringRecording.take(directory, input: .cameraFrames) : nil
                 var duringInfo: [String: Any]?
                 var prepared: [TrackingLane] = []
                 if let d = during {
@@ -1374,7 +1376,7 @@ final class RecordingPassRunner {
                 }
                 let writing = Markers.pass.beginInterval("write", id: Markers.pass.makeSignpostID())
                 let writeStarted = Markers.now
-                let folder = directory.appendingPathComponent("phone_vio")
+                let folder = resultsFolder(directory)
                 do {
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     // Times on the IMU clock, as the offline pipeline writes them.
@@ -1564,7 +1566,7 @@ extension RecordingPassRunner {
                 throw RecordingPassError.missing("the vocabulary of ORB-SLAM3 in the app")
             }
             // The camera delay our own pass measured for this recording, if it ran.
-            let folder = directory.appendingPathComponent("phone_vio")
+            let folder = resultsFolder(directory)
             var delay = ResultSettings.cameraDelay
             if let data = try? Data(contentsOf: folder.appendingPathComponent("summary.json")),
                let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -1590,10 +1592,12 @@ extension RecordingPassRunner {
             // `delayTolerance`; otherwise the run is computed as always.
             var first: OrbSlamPassResult?
             var duringInfo: [String: Any]?
-            let during = DuringRecording.takeOrbSlam(directory)
+            // Not for a trimmed recording: what was computed while recording is of the whole recording.
+            let whole = RecordingTrim.of(directory) == nil
+            let during = whole ? DuringRecording.takeOrbSlam(directory) : nil
             // Not in memory (the app ended, or the page closed, before ORB-SLAM3 was started from
             // it): as it was kept on disk (`OrbSlamDuringStore`).
-            let stored = during == nil ? OrbSlamDuringStore.load(directory) : nil
+            let stored = during == nil && whole ? OrbSlamDuringStore.load(directory) : nil
             if during != nil || stored != nil {
                 let got = during?.finish { share in
                     let whole = 0.97 * share
@@ -1739,7 +1743,7 @@ extension RecordingPassRunner {
                 d["pass_failed"] = "\(error)"
                 timing.during = d
                 timing.finish()
-                let folder = directory.appendingPathComponent("phone_vio")
+                let folder = resultsFolder(directory)
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 timing.write(to: folder.appendingPathComponent("orbslam3_timing.json"))
             }
@@ -2174,7 +2178,7 @@ extension OrbSlamReplay.Setup {
     /// they are. Nil without the vocabulary.
     static func asThePass(_ directory: URL) -> OrbSlamReplay.Setup? {
         guard let vocabulary = Bundle.main.url(forResource: "ORBvoc", withExtension: "bin") else { return nil }
-        let folder = directory.appendingPathComponent("phone_vio")
+        let folder = resultsFolder(directory)
         var delay = ResultSettings.cameraDelay
         for name in ["orbslam3_summary.json", "summary.json"] {
             if let data = try? Data(contentsOf: folder.appendingPathComponent(name)),

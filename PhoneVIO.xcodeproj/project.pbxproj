@@ -69,6 +69,7 @@
 		5F0A11E1C0DE4A0B9E000002 /* PrerollRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */; };
 		5F0A11E1C0DE4A0B9E000003 /* PrerollRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */; };
 		2903A5DEC2DFD93AFA9B224D /* ResultExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */; };
+		9BCBBC305577DAC7536AAF18 /* RecordingTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 195A5D80631497A134F86195 /* RecordingTrim.swift */; };
 		38045D582561A7370004F23C /* SessionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38045D572561A7370004F23C /* SessionRow.swift */; };
 		38045D5A2561AC000004F23C /* SessionList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38045D592561AC000004F23C /* SessionList.swift */; };
 		380B9189259B39E300580D30 /* RecordSessionView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 380B9188259B39E300580D30 /* RecordSessionView.xib */; };
@@ -129,20 +130,25 @@
 		38FB730F2572A9FA007D9CB0 /* RecordSessionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38FB730E2572A9FA007D9CB0 /* RecordSessionViewController.swift */; };
 		38FB73162572AF63007D9CB0 /* Shaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 38FB73152572AF63007D9CB0 /* Shaders.metal */; };
 		6A682E0C89F438ACF5DA0579 /* ResultExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */; };
+		0DC05C34E4490E5B14FB9396 /* RecordingTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 195A5D80631497A134F86195 /* RecordingTrim.swift */; };
 		6B1A85C7EEC066C73696EB67 /* LiveGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */; };
 		709259192E0B79AB00A7B62E /* UprightVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* UprightVideo.swift */; };
+		0C7C92B6B7C0A66FAD9C934B /* TrimmedVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */; };
 		70CF35492E17803700276207 /* UprightVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* UprightVideo.swift */; };
+		FC3CB50132889F7AC1248775 /* TrimmedVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */; };
 		70D1234B2E1800000027BEEF /* DistortionEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D1234A2E1800000027BEEF /* DistortionEncoder.swift */; };
 		70D1234C2E1800000027BEEF /* DistortionEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D1234A2E1800000027BEEF /* DistortionEncoder.swift */; };
 		71FA6F1B40C323CF48DD6734 /* CameraControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77C03819B6B543C6A8693F64 /* CameraControl.swift */; };
 		8DB2CE60AF176A0166FC3BC7 /* CameraControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77C03819B6B543C6A8693F64 /* CameraControl.swift */; };
 		A060AC9EFE19076752647603 /* OrbSlamPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8334B51005604169C3EAE87 /* OrbSlamPass.swift */; };
 		B235B8DC8145CD2B4743C6C5 /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */; };
+		9DF1784DB71D86E9779F50BD /* TrimEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BECA059413561F85688AE35 /* TrimEditor.swift */; };
 		B82AF7976E8A897F3E7A6924 /* ORBvoc.bin in Resources */ = {isa = PBXBuildFile; fileRef = 52FC6EF0E4E4AA5332CC3C4F /* ORBvoc.bin */; };
 		BBD51ABBCBBFF17A72DDB16B /* DuringRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365D837633FA0861D8E2A0D9 /* DuringRecording.swift */; };
 		C88978279E064FCD953A0C4D /* OrbSlamPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8334B51005604169C3EAE87 /* OrbSlamPass.swift */; };
 		D35C684F17F0DCE261DF3A9F /* DuringRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365D837633FA0861D8E2A0D9 /* DuringRecording.swift */; };
 		EE2361180CACFCDBA97A98EA /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */; };
+		E9631281F8EDB62B1C0AA013 /* TrimEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BECA059413561F85688AE35 /* TrimEditor.swift */; };
 		F6A5A622BBE6E422C17D276A /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD483906BF675968BAE30A /* MapView.swift */; };
 		25D7BD9AFE406E50B533922A /* Atlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0467F9608FF8730A5DBA0128 /* Atlas.swift */; };
 		A77ACD2DFF0BCFF68751352C /* AtlasFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3EE3815010739271F6FBAE2 /* AtlasFile.swift */; };
@@ -280,6 +286,7 @@
 		EDF73CA23673CFF84513874F /* ArkitFrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArkitFrameSource.swift; sourceTree = "<group>"; };
 		E03B50FF9E6B7660CC3823B7 /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
 		15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExportView.swift; sourceTree = "<group>"; };
+		3BECA059413561F85688AE35 /* TrimEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrimEditor.swift; sourceTree = "<group>"; };
 		365D837633FA0861D8E2A0D9 /* DuringRecording.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuringRecording.swift; sourceTree = "<group>"; };
 		38045D572561A7370004F23C /* SessionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRow.swift; sourceTree = "<group>"; };
 		38045D592561AC000004F23C /* SessionList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionList.swift; sourceTree = "<group>"; };
@@ -323,9 +330,11 @@
 		4ADD483906BF675968BAE30A /* MapView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
 		52FC6EF0E4E4AA5332CC3C4F /* ORBvoc.bin */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = archive.macbinary; name = ORBvoc.bin; path = vocabulary/ORBvoc.bin; sourceTree = "<group>"; };
 		709259182E0B79AB00A7B62E /* UprightVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UprightVideo.swift; sourceTree = "<group>"; };
+		A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrimmedVideo.swift; sourceTree = "<group>"; };
 		70D1234A2E1800000027BEEF /* DistortionEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DistortionEncoder.swift; sourceTree = "<group>"; };
 		77C03819B6B543C6A8693F64 /* CameraControl.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CameraControl.swift; sourceTree = "<group>"; };
 		9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ResultExport.swift; sourceTree = "<group>"; };
+		195A5D80631497A134F86195 /* RecordingTrim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingTrim.swift; sourceTree = "<group>"; };
 		B8334B51005604169C3EAE87 /* OrbSlamPass.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrbSlamPass.swift; sourceTree = "<group>"; };
 		CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveGuidance.swift; sourceTree = "<group>"; };
 		7A11C0DE00000000000000A1 /* Tuning.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tuning.swift; sourceTree = "<group>"; };
@@ -459,6 +468,7 @@
 				387B57C125EC065600132903 /* InformationView.swift */,
 				A91D95C32A40978E0AF65C1B /* CameraProbeView.swift */,
 				15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */,
+				3BECA059413561F85688AE35 /* TrimEditor.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -523,6 +533,7 @@
 			isa = PBXGroup;
 			children = (
 				709259182E0B79AB00A7B62E /* UprightVideo.swift */,
+				A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */,
 				38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */,
 				38694C6D26D2C66F00546EA1 /* ConfidenceEncoder.swift */,
 				38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */,
@@ -581,6 +592,7 @@
 			isa = PBXGroup;
 			children = (
 				9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */,
+				195A5D80631497A134F86195 /* RecordingTrim.swift */,
 				223F92D89981B4D02CB4466A /* DepthFiles.swift */,
 				39298A072F6622E93D0AC020 /* ArkitFiles.swift */,
 			);
@@ -880,6 +892,7 @@
 				386E277825991163007D023B /* RecordButton.swift in Sources */,
 				385999BF25616F2B00F3F681 /* SceneDelegate.swift in Sources */,
 				709259192E0B79AB00A7B62E /* UprightVideo.swift in Sources */,
+				0C7C92B6B7C0A66FAD9C934B /* TrimmedVideo.swift in Sources */,
 				38694C8026D2C66F00546EA1 /* DepthEncoder.swift in Sources */,
 				70D1234B2E1800000027BEEF /* DistortionEncoder.swift in Sources */,
 				38C17B13259BE1DA006B3FDA /* Recording+CoreDataProperties.swift in Sources */,
@@ -891,7 +904,9 @@
 				F6A5A622BBE6E422C17D276A /* MapView.swift in Sources */,
 				BBD51ABBCBBFF17A72DDB16B /* DuringRecording.swift in Sources */,
 				6A682E0C89F438ACF5DA0579 /* ResultExport.swift in Sources */,
+				0DC05C34E4490E5B14FB9396 /* RecordingTrim.swift in Sources */,
 				B235B8DC8145CD2B4743C6C5 /* ExportView.swift in Sources */,
+				9DF1784DB71D86E9779F50BD /* TrimEditor.swift in Sources */,
 				C88978279E064FCD953A0C4D /* OrbSlamPass.swift in Sources */,
 				25D7BD9AFE406E50B533922A /* Atlas.swift in Sources */,
 				A77ACD2DFF0BCFF68751352C /* AtlasFile.swift in Sources */,
@@ -1003,6 +1018,7 @@
 				3863FE6A25FCBB0E00C1DA4F /* RecordButton.swift in Sources */,
 				3863FE6C25FCBB0E00C1DA4F /* SceneDelegate.swift in Sources */,
 				70CF35492E17803700276207 /* UprightVideo.swift in Sources */,
+				FC3CB50132889F7AC1248775 /* TrimmedVideo.swift in Sources */,
 				38694C8126D2C66F00546EA1 /* DepthEncoder.swift in Sources */,
 				70D1234C2E1800000027BEEF /* DistortionEncoder.swift in Sources */,
 				3863FE6E25FCBB0E00C1DA4F /* Recording+CoreDataProperties.swift in Sources */,
@@ -1014,7 +1030,9 @@
 				2158ECF6464E47063DA6601E /* MapView.swift in Sources */,
 				D35C684F17F0DCE261DF3A9F /* DuringRecording.swift in Sources */,
 				2903A5DEC2DFD93AFA9B224D /* ResultExport.swift in Sources */,
+				9BCBBC305577DAC7536AAF18 /* RecordingTrim.swift in Sources */,
 				EE2361180CACFCDBA97A98EA /* ExportView.swift in Sources */,
+				E9631281F8EDB62B1C0AA013 /* TrimEditor.swift in Sources */,
 				A060AC9EFE19076752647603 /* OrbSlamPass.swift in Sources */,
 				8FF23C1DDB95DC00426F9DB9 /* Atlas.swift in Sources */,
 				EB64B4C6F647415430756F87 /* AtlasFile.swift in Sources */,

@@ -136,9 +136,14 @@ struct OrbSlamStart: Equatable {
     /// (`earlySeconds`, the same in the work during the recording); nil: all of them.
     init?(frames all: [String: [Double]], imuT allImuT: [Double], delay: Double, firstSeconds: Double? = nil) {
         var frames = all, imuT = allImuT
-        if let s = firstSeconds, let t = all["timestamp"], let t0 = t.first {
+        // A trimmed recording's rows before its stretch have the time -infinity (`RecordingTrim.framesForPass`):
+        // they are left out here, so that the start is taken from the stretch.
+        if let t = all["timestamp"], let kept = t.firstIndex(where: { $0.isFinite }), kept > 0 {
+            for (k, v) in all where v.count == t.count { frames[k] = Array(v[kept...]) }
+        }
+        if let s = firstSeconds, let t = frames["timestamp"], let t0 = t.first {
             let n = t.firstIndex { $0 > t0 + s } ?? t.count
-            for (k, v) in all where v.count == t.count { frames[k] = Array(v[0..<n]) }
+            for (k, v) in frames where v.count == t.count { frames[k] = Array(v[0..<n]) }
             imuT = allImuT.filter { $0 <= t0 + s }
         }
         guard let frameT = frames["timestamp"], frameT.count >= 10, imuT.count >= 10 else { return nil }
@@ -577,10 +582,11 @@ func runOrbSlamPass(directory: URL, vocabulary: URL, delay: Double = 0, rows: In
                     start givenStart: OrbSlamStart? = nil, progress: ((Double) -> Bool)? = nil,
                     afterFrame: ((OrbSlamEngine, [UInt8], Int, Int, Double, Bool) throws -> Void)? = nil) throws -> OrbSlamPassResult {
     guard orbSlamEngineBuilt else { throw RecordingPassError.missing("ORB-SLAM3 (this app was built without it)") }
-    let frames = readNumberTable(directory.appendingPathComponent("odometry.csv"))
+    // Within the recording's trim, if it has one (`readPassFrames`, `readPassImu`).
+    let frames = readPassFrames(directory)
     guard let frameT = frames["timestamp"], frameT.count >= 10 else { throw RecordingPassError.missing("odometry.csv") }
     var parts = usePreroll ? prerollParts(of: directory, before: frameT[0], wait: waitForVideo) : []
-    let merged = mergedImu(parts.map { $0.imu } + [readNumberTable(directory.appendingPathComponent("imu.csv"))])
+    let merged = mergedImu(parts.map { $0.imu } + [readPassImu(directory)])
     guard merged.count >= 10 else { throw RecordingPassError.missing("imu.csv") }
     parts.append(RecordingPart(video: directory.appendingPathComponent("rgb.mp4"), frames: frames, frameT: frameT,
                                imu: [:], recording: true))
@@ -673,7 +679,7 @@ struct OrbSlamMounting {
 /// pass wrote one (its Experiments setting, `variant_` too), else measured now (tracked once
 /// more, then the delay and the estimate; `measureMounting`). A failure keeps the iPhone's.
 func orbSlamMounting(directory: URL, waitForVideo: Double = 0) -> OrbSlamMounting {
-    let folder = directory.appendingPathComponent("phone_vio")
+    let folder = resultsFolder(directory)
     for name in ["mounting.json", "variant_mounting.json"] {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)),
               let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
