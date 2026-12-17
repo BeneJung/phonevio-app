@@ -1,10 +1,11 @@
 //
-//  Runs the tracker of the app on a recording exported by phone2vio (a EuRoC folder) and
+//  Runs the tracker of the app on a recording exported by phonevio (a EuRoC folder) and
 //  writes its tracks, so the offline odometry can be run on them
 //  (code/scripts/eval_own_vio.py --tracks-dir): the test of whether the phone's tracker
 //  is good enough to be the front end of an odometry on the phone.
 //
-//  build:  swiftc -O ../../StrayScanner/Guidance/LiveTracker.swift main.swift -o track_dump
+//  build:  ./build.sh [<out binary>]   (Our VIO's sources, PhoneVIO/OurVIO, with the app's readers of a
+//          recording; ../our_vio_build.sh)
 //  usage:  track_dump <euroc folder> <out.csv> [name=value ...]
 //  output: frame,id,x,y   (frame: index of the image; x, y: pixels of the exported image)
 //

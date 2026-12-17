@@ -1,0 +1,129 @@
+# Suggested change for G2oOptimizer.swift (not applied: not this unit's file; changes 8 of the 16 mono regression runs).
+# The Schur complement products of BlockSolver.solve in Eigen's evaluation order (probe_schur.cpp).
+# With it every test of this check was bit-identical to the C++ on 4 Dec 2026 (411 of 411).
+--- OrbSlamSwift/G2oOptimizer.swift	2026-12-04 10:49:55
++++ pt/G2oOptimizer.swift	2026-12-04 12:15:05
+@@ -138,7 +138,34 @@
+         var k = 1
+         while k < aR { s += a[j * aR + k] * v[k]; k += 1 }
+         out[j] = s
++    }
++}
++
++
++// MARK: - Eigen's evaluation order of the products of BlockSolver::solve (scripts/oss_check/optimizer/probe_schur.cpp)
++/// one coefficient of a column-major product L * r, row i: Eigen's packet rows are a fused chain from the plain
++/// product of k = 0; its scalar rows a redux of the products, the unrolled tree (fixed sizes) or sequential (dynamic).
++@inline(__always)
++fileprivate func schurCoeff(_ l: UnsafePointer<Double>, _ lr: Int, _ i: Int, _ r: UnsafePointer<Double>, _ rs: Int,
++                            _ depth: Int, _ packetRow: Bool, _ fixed: Bool) -> Double {
++    if packetRow {
++        var s = l[i] * r[0]
++        var k = 1
++        while k < depth { s = s.addingProduct(l[i + k * lr], r[k * rs]); k += 1 }
++        return s
++    }
++    if fixed {
++        func tree(_ lo: Int, _ n: Int) -> Double {
++            if n == 1 { return l[i + lo * lr] * r[lo * rs] }
++            let h = n / 2
++            return tree(lo, h) + tree(lo + h, n - h)
++        }
++        return tree(0, depth)
+     }
++    var s = l[i] * r[0]
++    var k = 1
++    while k < depth { s = s + l[i + k * lr] * r[k * rs]; k += 1 }
++    return s
+ }
+ 
+ // MARK: - Eigen's evaluation order for the fixed-size products of BaseUnaryEdge / BaseBinaryEdge
+@@ -1756,7 +1783,8 @@
+ 
+                 // db = Dinv * b_l
+                 let db = s3
+-                gemvN(Dinv, L, L, bv + (sizePoses + hllBase[landmarkIndex]), db)
++                let blp = bv + (sizePoses + hllBase[landmarkIndex])
++                for i in 0..<L { db[i] = schurCoeff(Dinv, L, i, blp, 1, L, i < (L / 2) * 2, fixedBlockSizes) }
+ 
+                 let c0 = hplColPtr[landmarkIndex], c1 = hplColPtr[landmarkIndex + 1]
+                 var itOuter = c0
+@@ -1765,12 +1793,14 @@
+                     let P = poseDim[i1]
+                     let Bi = hpl + hplValOff[itOuter]
+ 
+-                    // BDinv = Bi * Dinv
+-                    gemmNN(Bi, P, L, Dinv, L, s1)
+-                    // Bb += Bi * db
+-                    gemvN(Bi, P, L, db, s4)
++                    // BDinv = Bi * Dinv (lazy product; the MatrixXd temporary of BlockSolverX is aligned, P even)
++                    for c in 0..<L {
++                        let dc = UnsafePointer(Dinv + c * L)
++                        for i in 0..<P { s1[c * P + i] = schurCoeff(Bi, P, i, dc, 1, L, i < (P / 2) * 2, fixedBlockSizes) }
++                    }
++                    // Bb += Bi * db (fixed: lazy product, unaligned packets from row 0; dynamic: GEMV kernel)
+                     let cp = coef + poseBase[i1]
+-                    for q in 0..<P { cp[q] += s4[q] }
++                    for i in 0..<P { cp[i] += schurCoeff(Bi, P, i, UnsafePointer(db), 1, L, i < (P / 2) * 2, fixedBlockSizes) }
+ 
+                     // walk the row i1 of Hschur in step with the landmark column
+                     var target = schurRowPtr[i1]
+@@ -1782,7 +1812,9 @@
+                         while schurRowCol[target] < i2 { target += 1 }
+                         let Hi1i2 = hs + schurRowOff[target]
+                         // Hi1i2 -= BDinv * Bj^T
+-                        gemmNTSub(s1, P, L, Bj, P2, Hi1i2)
++                        for c in 0..<P2 {
++                            for i in 0..<P { Hi1i2[c * P + i] -= schurCoeff(UnsafePointer(s1), P, i, Bj + c, P2, L, i < (P / 2) * 2, fixedBlockSizes) }
++                        }
+                         itInner += 1
+                     }
+                     itOuter += 1
+@@ -1814,18 +1846,43 @@
+                 for t in hplColPtr[l]..<hplColPtr[l + 1] {
+                     let p = hplRowIdx[t]
+                     let P = poseDim[p]
+-                    gemvT(hpl + hplValOff[t], P, L, cp + poseBase[p], s4)
++                    let A = hpl + hplValOff[t], xv = cp + poseBase[p]
+                     let clp = cl + hllBase[l]
+-                    for q in 0..<L { clp[q] += s4[q] }
++                    for j in 0..<L {
++                        let col = A + j * P
++                        var r: Double
++                        if fixedBlockSizes {
++                            // vectorised redux of the P products (packets as a tree, lane0 + lane1, odd rest)
++                            func vtree(_ q: Int, _ n: Int) -> (Double, Double) {
++                                if n == 1 { return (col[2 * q] * xv[2 * q], col[2 * q + 1] * xv[2 * q + 1]) }
++                                let h = n / 2
++                                let a = vtree(q, h), b = vtree(q + h, n - h)
++                                return (a.0 + b.0, a.1 + b.1)
++                            }
++                            let np = P / 2
++                            if np == 0 { r = col[0] * xv[0] } else {
++                                let v = vtree(0, np)
++                                r = v.0 + v.1
++                                if 2 * np != P { r = r + col[P - 1] * xv[P - 1] }
++                            }
++                        } else {
++                            // row-major GEMV kernel: two lanes of fma over the pairs, lane0 + lane1, odd tail
++                            var l0 = 0.0, l1 = 0.0
++                            var k = 0
++                            while k + 2 <= P { l0 = l0.addingProduct(col[k], xv[k]); l1 = l1.addingProduct(col[k + 1], xv[k + 1]); k += 2 }
++                            r = l0 + l1
++                            while k < P { r = r + col[k] * xv[k]; k += 1 }
++                        }
++                        clp[j] += r
++                    }
+                 }
+             }
+             // xl = Dinv * cl   (_DInvSchur->multiply)
+             for i in 0..<sizeLandmarks { xl[i] = 0 }
+             for l in 0..<numLandmarks {
+                 let L = hllDim[l]
+-                gemvN(dinvAll + hllOff[l], L, L, cl + hllBase[l], s4)
+                 let xlp = xl + hllBase[l]
+-                for q in 0..<L { xlp[q] += s4[q] }
++                for i in 0..<L { xlp[i] += schurCoeff(UnsafePointer(dinvAll + hllOff[l]), L, i, UnsafePointer(cl + hllBase[l]), 1, L, i < (L / 2) * 2, fixedBlockSizes) }
+             }
+             return true
+         }

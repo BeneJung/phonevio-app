@@ -12,7 +12,7 @@ DEPTH_HEIGHT = 192
 
 def read_args():
     parser = ArgumentParser()
-    parser.add_argument('path', type=str, help="Path to StrayScanner folder to process.")
+    parser.add_argument('path', type=str, help="Path to PhoneVIO folder to process.")
     parser.add_argument('--frames', action='store_true', help="Visualize coordinate frames.")
     parser.add_argument('--point-clouds', action='store_true', help="Visualize point clouds one-by-one.")
     parser.add_argument('--integrate', action='store_true', help="Visualize point clouds one-by-one.")

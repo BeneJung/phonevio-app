@@ -3,3 +3,10 @@
 xcuserdata/
 # Xcode build products
 /build/
+
+# Python caches of the Mac check tools
+__pycache__/
+*.pyc
+
+# ORB-SLAM3 vocabulary (49 MB, made by scripts/make_vocabulary; see vocabulary/README.md)
+/vocabulary/ORBvoc.bin
