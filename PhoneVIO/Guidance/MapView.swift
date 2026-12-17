@@ -708,14 +708,14 @@ enum ResultSettings {
     /// Where Experiments starts from (Tuning). Our own method's only: ORB-SLAM3 (the plain port)
     /// takes its pictures made smaller on the processor, as its input has always been prepared.
     static let ownScaledDecodeKey = "OwnScaledDecode"
-    static var ownScaledDecode: Bool { UserDefaults.standard.bool(forKey: ownScaledDecodeKey) }
+    static var ownScaledDecode: Bool { false }   // not in the settings since 17 Dec 2026: always off, also where it was switched on before (still under Experiments)
     /// ORB-SLAM3 started with the intrinsics, frame and IMU spacing of the recording's first
     /// `OrbSlamStart.earlySeconds` s also after the recording, as computed while recording from the
     /// pieces: the two results are then the same to the bit (with the same camera delay). Off: from
     /// the whole recording after it, from what is there at the start while recording. New 5 Dec 2026.
     /// An input setting, not a change to ORB-SLAM3.
     static let orbSlam3EarlyIntrinsicsKey = "OrbSlam3EarlyIntrinsics"
-    static var orbSlam3EarlyIntrinsics: Bool { UserDefaults.standard.bool(forKey: orbSlam3EarlyIntrinsicsKey) }
+    static var orbSlam3EarlyIntrinsics: Bool { false }   // not in the settings since 17 Dec 2026: always off, also where it was switched on before
     /// ORB-SLAM3 given the camera-IMU rotation found from the recording (Our VIO's
     /// MountingCalibration.swift) instead of the iPhone's, when the estimate is trusted
     /// (OrbSlamPass.swift, `orbSlamMounting`). Off unless switched on (5 Dec 2026).
@@ -733,13 +733,13 @@ enum ResultSettings {
     /// differ in the last digits and, through them, a little more; off unless switched on, and
     /// where Experiments starts from (Tuning). ORB-SLAM3's own faster ways come with its Swift port.
     static let ownTrackerVImageKey = "OwnTrackerVImage"
-    static var ownTrackerVImage: Bool { UserDefaults.standard.bool(forKey: ownTrackerVImageKey) }
+    static var ownTrackerVImage: Bool { false }   // not in the settings since 17 Dec 2026: always off, also where it was switched on before (still under Experiments)
     static let ownTrackerGPUKey = "OwnTrackerGPU"
-    static var ownTrackerGPU: Bool { UserDefaults.standard.bool(forKey: ownTrackerGPUKey) }
+    static var ownTrackerGPU: Bool { false }   // not in the settings since 17 Dec 2026: always off, also where it was switched on before (still under Experiments)
     /// With the GPU: new corners checked on the processor in the GPU's pyramid, not by a second
     /// trip to the GPU (`verifyOnProcessor`); off unless switched on (4 Dec 2026).
     static let ownTrackerGPUCheckOnProcessorKey = "OwnTrackerGPUCheckOnProcessor"
-    static var ownTrackerGPUCheckOnProcessor: Bool { UserDefaults.standard.bool(forKey: ownTrackerGPUCheckOnProcessorKey) }
+    static var ownTrackerGPUCheckOnProcessor: Bool { false }   // not in the settings since 17 Dec 2026: always off, also where it was switched on before (still under Experiments)
 
     /// Computing while recording (DuringRecording.swift, `DuringRecordingTracker`): our own method
     /// follows the recording as it is written, at low priority, and after the stop only what is
