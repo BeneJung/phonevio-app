@@ -40,6 +40,8 @@ final class VideoEncoder {
             input.expectsMediaDataInRealTime = true
             input.mediaTimeScale = timeScale
             input.performsMultiPassEncodingIfSupported = false
+            // The adaptor must exist before the writer starts, or AVFoundation raises an exception.
+            let adapter = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
             guard writer.canAdd(input) else { throw NSError(domain: "VideoEncoder", code: 1) }
             writer.add(input)
             // A writer that cannot start would never take a picture (see `add`).
@@ -47,7 +49,7 @@ final class VideoEncoder {
             writer.startSession(atSourceTime: .zero)
             self.writer = writer
             self.input = input
-            adapter = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+            self.adapter = adapter
         } catch {
             print("Could not create the video writer: \(error)")
             status = .error
