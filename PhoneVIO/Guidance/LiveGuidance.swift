@@ -126,6 +126,15 @@ final class LiveGuidance: NSObject {
     // It lets the person see the reserve shrink before any message is due.
     private let meter = UIProgressView(progressViewStyle: .bar)
     private let meterFull: Float = 120  // mappable points shown as a full bar (twice the warning level)
+    // A short word under the bar while it is green but not full: all is well, and what adds
+    // reserve (Peter Lehmann, 17 Dec 2026). The screen's message moves down below it meanwhile.
+    private let meterNote = BannerLabel()
+    private var messageBelowNote: NSLayoutConstraint?
+    // Below this mean image value (0-255) only points that have been seen to move with the
+    // scene are drawn: in a dark picture many sit on the sensor's own pattern (LiveTracker,
+    // `trackChecks`). Drawing only; the odometry gets every point (docs/OWN_VIO.md, "The size
+    // in the dark": dropping them made the path worse). Tracking was patchy at 30-40.
+    private let dimBelow: Float = 40
     private let toggle = GlassToggleButton(type: .system)
     private var recording = false          // main thread only
     private let overlay = PassThroughView()  // holds messages, meter and map; turned as a whole
@@ -228,8 +237,15 @@ final class LiveGuidance: NSObject {
         meter.isUserInteractionEnabled = false
         overlay.addSubview(meter)
 
+        meterNote.translatesAutoresizingMaskIntoConstraints = false
+        meterNote.setUp()
+        meterNote.font = TextStyle.detail.uiFont
+        meterNote.isAccessibilityElement = false   // the meter's value says the same
+        overlay.addSubview(meterNote)
+
         map.translatesAutoresizingMaskIntoConstraints = false
         map.isHidden = true
+        map.showsLegend = true
         map.onTap = { [weak self] in self?.toggleMapSize() }
         overlay.insertSubview(map, at: 0)
         placeMap()
@@ -244,7 +260,10 @@ final class LiveGuidance: NSObject {
             meter.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
             meter.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
             meter.heightAnchor.constraint(equalToConstant: 6),
-            message.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18),
+            message.topAnchor.constraint(greaterThanOrEqualTo: overlay.topAnchor, constant: 18),
+            { let c = message.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18); c.priority = .defaultHigh; return c }(),
+            meterNote.topAnchor.constraint(equalTo: meter.bottomAnchor, constant: 6),
+            meterNote.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             message.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             message.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -32),
             // In the lower right corner of the picture as the person holds the phone (11 Dec 2026;
@@ -252,6 +271,7 @@ final class LiveGuidance: NSObject {
             toggle.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -10),
             toggle.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
         ])
+        messageBelowNote = message.topAnchor.constraint(greaterThanOrEqualTo: meterNote.bottomAnchor, constant: 6)
         updateToggle()
     }
 
@@ -339,6 +359,7 @@ final class LiveGuidance: NSObject {
             if recording { setStatus(nil) }
             showMessage()
             meter.isHidden = true
+            setMeterNote(nil)
             // The tracker goes on: the odometry builds its map on it, also before the recording.
             if !recording { queue.async { self.monitor.reset() } }
         }
@@ -423,9 +444,12 @@ final class LiveGuidance: NSObject {
             let drawPoints = showsMapPoints
             if drawPoints {
                 let tracks = self.tracker.tracks
+                // In a dim picture only points seen to move with the scene (Peter Lehmann, 17 Dec 2026).
+                let checks = stats.brightness < self.dimBelow ? self.tracker.trackChecks : nil
                 let inMap = self.currentLive?.inMap(tracks.map { $0.id }) ?? [Bool](repeating: false, count: tracks.count)
                 let w = CGFloat(image.width), h = CGFloat(image.height)
                 for (i, track) in tracks.enumerated() {
+                    if let checks = checks, checks[i] != true { continue }
                     let place = CGPoint(x: (CGFloat(track.x) + 0.5) / w, y: (CGFloat(track.y) + 0.5) / h)
                     if inMap[i] { seen.append(place) } else { other.append(place) }
                 }
@@ -453,9 +477,9 @@ final class LiveGuidance: NSObject {
                     if let shot = shot { self.lastShot = shot }
                     if let shot = self.lastShot, shot.hasMap, !self.tooSlow {
                         let least = shot.located ? shot.fittingLeast : 0
-                        self.showMeter(least, least < 20 ? .error : least < 40 ? .warning : .ok)
+                        self.showMeter(least, least < 20 ? .error : least < 40 ? .warning : .ok, stats)
                     } else {
-                        self.showMeter(self.tooSlow ? nil : stats.mappable, state.level)
+                        self.showMeter(self.tooSlow ? nil : stats.mappable, state.level, stats)
                     }
                     self.showProgress(self.tooSlow ? nil : collected, enough)
                 }
@@ -490,9 +514,10 @@ final class LiveGuidance: NSObject {
         return now < lossUntil ? GuidanceState(level: wasLocated ? .warning : .error, code: "map_lost", message: lossText) : nil
     }
 
-    private func showMeter(_ mappable: Int?, _ level: GuidanceLevel) {
+    private func showMeter(_ mappable: Int?, _ level: GuidanceLevel, _ stats: LiveTrackerStats) {
         guard let mappable = mappable else {
             meter.isHidden = true
+            setMeterNote(nil)
             return
         }
         meter.isHidden = false
@@ -502,6 +527,17 @@ final class LiveGuidance: NSObject {
         case .warning: meter.progressTintColor = .systemYellow
         case .error: meter.progressTintColor = .systemRed
         }
+        // Yellow and red have the message; a full bar needs no word.
+        guard level == .ok && Float(mappable) < meterFull else { setMeterNote(nil); return }
+        setMeterNote(stats.brightness < dimBelow ? "OK · more light helps"
+                     : stats.tracked < 2 * monitor.config.fewTracked ? "OK · more detail in view helps"
+                     : "OK · moving sideways helps")
+    }
+
+    private func setMeterNote(_ text: String?) {
+        meterNote.isHidden = text == nil
+        if meterNote.text != text { meterNote.text = text }
+        messageBelowNote?.isActive = text != nil
     }
 
     /// Before a recording, hints on or off: says whether the recording can start.
@@ -616,10 +652,12 @@ final class LiveGuidance: NSObject {
 
     /// Starts the odometry when the screen opens: the map builds up while the phone is
     /// aimed, and is there when the recording starts. Main thread.
+    /// The small map stays hidden until the record button (17 Dec 2026): what is computed
+    /// before the recording is the same, only the screen shows none of it.
     func startWarmup() {
         let new = makeLive()
         map.reset()
-        map.isHidden = false
+        map.isHidden = true
         ready = false
         readyFrames = 0
         lostFrames = 0
@@ -658,6 +696,9 @@ final class LiveGuidance: NSObject {
         losses = 0
         setStatus(nil)   // "Ready to record" has done its part; the scale's progress follows if hints are on
         showMessage()
+        // The map appears with the recording, framed anew; its path starts there (LiveOdometry's
+        // snapshot), the points built before stay in it.
+        map.reset()
         map.isHidden = false
         // The odometry, tracker and map go on: the recording only marks where the result starts.
         let fresh = makeLive()
