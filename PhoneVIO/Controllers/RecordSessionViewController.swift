@@ -31,6 +31,7 @@ class RecordSessionViewController : UIViewController {
     private var startedRecording: Date?
     private var dataContext: NSManagedObjectContext!
     private var datasetEncoder: DatasetEncoder?
+    private let preroll = PrerollRecorder()   // what came before the record button, for the pass
     private let imuOperationQueue = OperationQueue()
     private let guidance = LiveGuidance()
     private var lastFrameTime: Double = 0   // time stamp of the last camera frame (main thread)
@@ -288,6 +289,7 @@ class RecordSessionViewController : UIViewController {
         // it stops. Here and not when the screen begins to go: a swipe back can still be called off.
         finishLeftRecording()
         datasetEncoder = nil
+        preroll.discard()
         source.stop()
         stopRawIMU()
         guidance.stopLog()
@@ -327,6 +329,9 @@ class RecordSessionViewController : UIViewController {
         startRawIMU()
         // The tracker starts now; the map and the odometry start with the recording.
         guidance.startWarmup()
+        // What the camera and the IMU see before the record button is kept for the pass after
+        // the recording (at most 30 frames a second, at a smaller size).
+        preroll.start(imageSize: source.imageSize, fpsDivider: 1)
     }
 
     private func startRawIMU() {
@@ -340,6 +345,7 @@ class RecordSessionViewController : UIViewController {
                     return
                 }
                 self.guidance.add(accelerometer: data)
+                self.preroll.add(accelerometer: data)
                 self.datasetEncoder?.addRawAccelerometer(data: data)
             }
         } else {
@@ -356,6 +362,7 @@ class RecordSessionViewController : UIViewController {
                     return
                 }
                 self.guidance.add(gyro: data)
+                self.preroll.add(gyro: data)
                 self.datasetEncoder?.addRawGyroscope(data: data)
             }
         } else {
@@ -396,6 +403,8 @@ class RecordSessionViewController : UIViewController {
         }
         let encoder = DatasetEncoder(imageSize: source.imageSize)
         datasetEncoder = encoder
+        // What is still needed from before goes into the recording's folder (preroll/).
+        preroll.handOver(to: encoder.directory, neededSince: guidance.neededSince)
         guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime)
         camera.droppedFrames = { [weak encoder] in encoder?.droppedFrames ?? 0 }
         camera.recordingStarted(in: encoder.directory)
@@ -563,6 +572,7 @@ class RecordSessionViewController : UIViewController {
     private func add(_ frame: CameraFrame) {
         renderer?.render(frame: frame, camera: source)
         guidance.add(frame: frame)
+        if startedRecording == nil { preroll.add(frame: frame, neededSince: guidance.neededSince) }
         if startedRecording != nil { datasetEncoder?.add(frame: frame) }
         lastFrameTime = frame.timestamp
     }

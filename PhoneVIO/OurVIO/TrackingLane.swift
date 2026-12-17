@@ -4,7 +4,8 @@
 //
 //  The tracking part of a pass over a recording (RecordingPass.swift): what the loop over its
 //  pictures keeps for the rest of the pass. The pictures come from the app's reader
-//  (Guidance/RecordingReader.swift: AVAssetReader on the stored video) as `TrackFrame`s.
+//  (Guidance/RecordingReader.swift: AVAssetReader on the stored video and on the pieces kept
+//  from before the recording) as `TrackFrame`s.
 //
 
 import Foundation
@@ -51,12 +52,17 @@ public final class TrackingLane {
     public let imuT: [Double]
     public let tracker: LiveTracker
     public let spacing: Double
-    // The rows of odometry.csv, paired with the pictures (without the row of a first frame that
-    // cannot be read), and the median K for frames without their own.
-    public let frameT: [Double]
-    public let frames: [String: [Double]]
+    // The median K of the recording, for frames without their own.
     public let fx: Double, fy: Double, cx: Double, cy: Double
-    public let firstFrameLost: Bool
+    public var firstFrameLost = false
+    // The part being read (a piece from before the recording, or the recording): its rows of
+    // odometry.csv paired with its pictures (without the row of a first frame that cannot be
+    // read), and the intrinsics of the camera image to the pixels of its video.
+    public private(set) var frameT: [Double] = []
+    public private(set) var frames: [String: [Double]] = [:]
+    public private(set) var toVideo = 1.0
+    public private(set) var partRecording = false
+    public private(set) var firstRecorded = 0     // the recording's first frame among those used
     private var lastChosen = -Double.infinity
     private var nextGyro = 0
     private var lastPlace = -Double.infinity
@@ -65,35 +71,38 @@ public final class TrackingLane {
     public var focal = 0.0, rows = 0
     public var colour: [Int: SIMD3<UInt8>] = [:]  // per track, from the frame it was first seen in
     public var places: [PlaceRecord] = []         // for loop closing
-    public var dark = 0                           // frames too dark to see by
+    public var recorded = 0, dark = 0             // frames of the recording, and those too dark to see by
     public var trackSeconds = 0.0
 
-    /// `frames`: odometry.csv; `firstFrameLost`: the video's first picture cannot be read (the
-    /// reader's `firstVideoFrameLost`), so its row is left out and picture k is paired with row k.
-    public init(config cfg: RecordingPassConfig, kept: [(t: Double, a: V3, w: V3)], frames table: [String: [Double]],
-                firstFrameLost: Bool, fx: Double, fy: Double, cx: Double, cy: Double) {
+    /// `kept`: the IMU of the pieces from before the recording and of the recording, in one
+    /// sequence. The parts come in with `begin`, oldest first.
+    public init(config cfg: RecordingPassConfig, kept: [(t: Double, a: V3, w: V3)],
+                fx: Double, fy: Double, cx: Double, cy: Double) {
         self.cfg = cfg
         self.kept = kept
         imuT = kept.map { $0.t }
-        let times = table["timestamp"] ?? []
-        if firstFrameLost && times.count > 1 {
-            frameT = Array(times.dropFirst())
-            frames = table.mapValues { $0.count == times.count ? Array($0.dropFirst()) : $0 }
-        } else {
-            frameT = times
-            frames = table
-        }
-        self.firstFrameLost = firstFrameLost
         // Frames are chosen by their time, not by counting: a recording that lost frames has
         // some 17 ms and some 50 ms apart, and every second one is then no even 30 per second.
-        // On a recording without losses this takes the same frames as every second one.
+        // On a recording without losses this takes the same frames as every second one. The
+        // choice runs on across the pieces into the recording.
         spacing = 0.8 / cfg.frameRate
         tracker = LiveTracker(config: { var c = cfg.tracker; c.cameraDelay = cfg.assumedDelay; c.mounting = cfg.mounting; return c }())
         tracker.markers = Markers.pass
         self.fx = fx; self.fy = fy; self.cx = cx; self.cy = cy
     }
 
-    /// Whether this lane takes picture `index` (by its time, and with IMU samples on both sides).
+    /// A part begins: its rows paired with its pictures, and its size against the camera image.
+    /// `videoRows`: the height of the part's video; `firstFrameLost`: its first picture cannot be
+    /// read (the reader's `firstVideoFrameLost`).
+    public func begin(_ part: RecordingPart, videoRows partRows: Double, firstFrameLost: Bool, cameraRows: Double) {
+        if part.recording { firstRecorded = t.count; self.firstFrameLost = firstFrameLost }
+        let paired = part.pairedWithPictures(firstFrameLost: firstFrameLost)
+        frameT = paired.frameT; frames = paired.frames
+        toVideo = part.recording || cameraRows <= 0 || partRows <= 0 ? 1.0 : partRows / cameraRows
+        partRecording = part.recording
+    }
+
+    /// Whether this lane takes picture `index` of the part (by its time, and with IMU samples on both sides).
     public func chooses(_ index: Int) -> Bool {
         if index >= frameT.count || frameT[index] - lastChosen < spacing { return false }
         lastChosen = frameT[index]
@@ -132,9 +141,13 @@ public final class TrackingLane {
            a[index].isFinite, b[index].isFinite, c[index].isFinite, d[index].isFinite, a[index] > 0 {
             kfx = a[index]; kfy = b[index]; kcx = c[index]; kcy = d[index]
         }
+        if toVideo != 1 {   // a piece from before the recording: its video is smaller than the camera image
+            kfx *= toVideo; kfy *= toVideo
+            kcx = (kcx + 0.5) * toVideo - 0.5; kcy = (kcy + 0.5) * toVideo - 0.5
+        }
         let wfx = Float(kfx) * s, wfy = Float(kfy) * s, wcx = Float(kcx) * s - half, wcy = Float(kcy) * s - half
         let seen = tracker.process(image: image, timestamp: frameT[index], fx: wfx, fy: wfy, cx: wcx, cy: wcy)
-        if seen.brightness < cfg.darkBelow { dark += 1 }
+        if partRecording { recorded += 1; if seen.brightness < cfg.darkBelow { dark += 1 } }
         let tracks = tracker.tracks
         // A fisheye's points far from the axis are not handed to the odometry (`fisheyeMaxDeg`).
         var handed = [Bool](repeating: true, count: tracks.count)

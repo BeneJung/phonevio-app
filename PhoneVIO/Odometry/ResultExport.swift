@@ -235,6 +235,12 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
         if fm.fileExists(atPath: directory.appendingPathComponent("phone_vio").path) {
             readme += "phone_vio          the phone's result as stored (first camera frame, time in ns)\n"
         }
+        if fm.fileExists(atPath: directory.appendingPathComponent("preroll").path) {
+            readme += "preroll/000, ...   what the camera and IMU saw before the record button, oldest first, in pieces of 5 s:\n"
+            readme += "                   rgb.mp4 smaller than the camera image (the size the passes track at), odometry.csv with the\n"
+            readme += "                   camera's own intrinsics (scale them by the video's height over the camera's), imu.csv.\n"
+            readme += "                   The results start at the record button all the same.\n"
+        }
     }
 
     if options.result {

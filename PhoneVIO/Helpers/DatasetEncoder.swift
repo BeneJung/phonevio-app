@@ -26,6 +26,7 @@ final class DatasetEncoder {
     private var lastIntrinsics: simd_float3x3?  // not the frame: a kept frame keeps its image
     private var dispatchGroup = DispatchGroup()
     private var currentFrame: Int = -1
+    private let frameInterval: Int
     private var savedFrames: Int = 0
     /// Frames left out because the encoder was behind. Raised on the main thread, read once a
     /// second for camera.csv: under `countLock`.
@@ -53,13 +54,28 @@ final class DatasetEncoder {
     private var latestAccelerometerData: (timestamp: Double, data: simd_double3)?
     private var latestGyroscopeData: (timestamp: Double, data: simd_double3)?
 
-    /// `imageSize`: the camera picture's size; the video has the same.
-    init(imageSize: CGSize) {
+    /// `imageSize`: the camera picture's size; the video has the same unless `videoRows` makes
+    /// it smaller (the width follows the image's shape; the intrinsics in odometry.csv stay the
+    /// camera's). `directory`: where to write; by default a new folder in the app's documents.
+    /// `fpsDivider`: only every n-th frame is kept. The last three are for the pieces kept
+    /// from before the recording (PrerollRecorder).
+    init(imageSize: CGSize, directory: URL? = nil, videoRows: Int? = nil, fpsDivider: Int = 1) {
         var theId = UUID()
-        datasetDirectory = DatasetEncoder.createDirectory(id: &theId)
+        if let directory = directory {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+            datasetDirectory = directory
+        } else {
+            datasetDirectory = DatasetEncoder.createDirectory(id: &theId)
+        }
         id = theId
+        frameInterval = max(1, fpsDivider)
+        var width = imageSize.width, height = imageSize.height
+        if let rows = videoRows, CGFloat(rows) < height {
+            width = 2 * (width * CGFloat(rows) / height / 2).rounded()
+            height = CGFloat(rows)
+        }
         rgbFilePath = datasetDirectory.appendingPathComponent("rgb.mp4")
-        rgbEncoder = VideoEncoder(file: rgbFilePath, width: imageSize.width, height: imageSize.height)
+        rgbEncoder = VideoEncoder(file: rgbFilePath, width: width, height: height)
         cameraMatrixPath = datasetDirectory.appendingPathComponent("camera_matrix.csv", isDirectory: false)
         odometryPath = datasetDirectory.appendingPathComponent("odometry.csv", isDirectory: false)
         odometryEncoder = OdometryEncoder(url: odometryPath)
@@ -79,6 +95,7 @@ final class DatasetEncoder {
         let totalFrames = currentFrame
         if let before = lastFrameTime, frame.timestamp - before > 0.5 { gaps.append((before, frame.timestamp)) }
         lastFrameTime = frame.timestamp
+        if currentFrame % frameInterval != 0 { return false }
         // Drop frame if encoding is backed up to avoid accumulating the camera's buffers.
         guard encodingSemaphore.wait(timeout: .now()) == .success else {
             countLock.lock(); dropped += 1; countLock.unlock()

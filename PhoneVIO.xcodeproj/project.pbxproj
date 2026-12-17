@@ -33,6 +33,8 @@
 		4C411899033E6306CF852D3E /* Odometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F681BD1C2A6709AF8BA466 /* Odometry.swift */; };
 		5A5731DAE9F4344F305F39DB /* Pipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 467BDF6B914165E20AE968BD /* Pipeline.swift */; };
 		464C833B5E313B36F1204DBB /* Pipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 467BDF6B914165E20AE968BD /* Pipeline.swift */; };
+		18AF741BAF19D5E01F79FEE4 /* RateJoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05C4D0433AD7C97365F4E767 /* RateJoin.swift */; };
+		9032E7449911C82EEE18271D /* RateJoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05C4D0433AD7C97365F4E767 /* RateJoin.swift */; };
 		5FB2421C1CA8A81C08D870E9 /* RecordingPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EE1813A8BEEF3F5D069D4A5 /* RecordingPass.swift */; };
 		F6A5DCD255D44F6F8B08022B /* RecordingPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EE1813A8BEEF3F5D069D4A5 /* RecordingPass.swift */; };
 		7169CD8040A5E94913B033C4 /* TrackingLane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CCA80F3142D64AD57E40039 /* TrackingLane.swift */; };
@@ -78,6 +80,8 @@
 		3863FE7A25FCBB0E00C1DA4F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 385999C525616F3000F3F681 /* Assets.xcassets */; };
 		38694C7426D2C66F00546EA1 /* DatasetEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */; };
 		38694C7526D2C66F00546EA1 /* DatasetEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */; };
+		5F0A11E1C0DE4A0B9E000002 /* PrerollRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */; };
+		5F0A11E1C0DE4A0B9E000003 /* PrerollRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */; };
 		38694C7826D2C66F00546EA1 /* VideoEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */; };
 		38694C7926D2C66F00546EA1 /* VideoEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */; };
 		38694C7A26D2C66F00546EA1 /* IMUEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38694C6F26D2C66F00546EA1 /* IMUEncoder.swift */; };
@@ -148,6 +152,7 @@
 		385999CD25616F3000F3F681 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		3863FE7E25FCBB0E00C1DA4F /* PhoneVIO debug.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "PhoneVIO debug.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DatasetEncoder.swift; sourceTree = "<group>"; };
+		5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PrerollRecorder.swift; sourceTree = "<group>"; };
 		38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VideoEncoder.swift; sourceTree = "<group>"; };
 		38694C6F26D2C66F00546EA1 /* IMUEncoder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = IMUEncoder.swift; sourceTree = "<group>"; };
 		38694C7026D2C66F00546EA1 /* CameraRenderer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CameraRenderer.swift; sourceTree = "<group>"; };
@@ -186,6 +191,7 @@
 		37EE9D23910A0F7B4AB77E99 /* Maths.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Maths.swift; sourceTree = "<group>"; };
 		93F681BD1C2A6709AF8BA466 /* Odometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Odometry.swift; sourceTree = "<group>"; };
 		467BDF6B914165E20AE968BD /* Pipeline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Pipeline.swift; sourceTree = "<group>"; };
+		05C4D0433AD7C97365F4E767 /* RateJoin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RateJoin.swift; sourceTree = "<group>"; };
 		6EE1813A8BEEF3F5D069D4A5 /* RecordingPass.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordingPass.swift; sourceTree = "<group>"; };
 		4CCA80F3142D64AD57E40039 /* TrackingLane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrackingLane.swift; sourceTree = "<group>"; };
 		602D8EC8F18B279A05612CF6 /* WholeFit.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WholeFit.swift; sourceTree = "<group>"; };
@@ -311,6 +317,7 @@
 				709259182E0B79AB00A7B62E /* UprightVideo.swift */,
 				A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */,
 				38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */,
+				5F0A11E1C0DE4A0B9E000001 /* PrerollRecorder.swift */,
 				38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */,
 				38694C6F26D2C66F00546EA1 /* IMUEncoder.swift */,
 				38694C7026D2C66F00546EA1 /* CameraRenderer.swift */,
@@ -397,6 +404,7 @@
 				37EE9D23910A0F7B4AB77E99 /* Maths.swift */,
 				93F681BD1C2A6709AF8BA466 /* Odometry.swift */,
 				467BDF6B914165E20AE968BD /* Pipeline.swift */,
+				05C4D0433AD7C97365F4E767 /* RateJoin.swift */,
 				6EE1813A8BEEF3F5D069D4A5 /* RecordingPass.swift */,
 				4CCA80F3142D64AD57E40039 /* TrackingLane.swift */,
 				602D8EC8F18B279A05612CF6 /* WholeFit.swift */,
@@ -555,6 +563,7 @@
 				3713A3FFFEEB8EE2DF090CE7 /* Maths.swift in Sources */,
 				AD28DC036451CC1A654593A0 /* Odometry.swift in Sources */,
 				5A5731DAE9F4344F305F39DB /* Pipeline.swift in Sources */,
+				18AF741BAF19D5E01F79FEE4 /* RateJoin.swift in Sources */,
 				5FB2421C1CA8A81C08D870E9 /* RecordingPass.swift in Sources */,
 				7169CD8040A5E94913B033C4 /* TrackingLane.swift in Sources */,
 				AD6E9B0A3AB795D4771386FA /* WholeFit.swift in Sources */,
@@ -565,6 +574,7 @@
 				38694C7826D2C66F00546EA1 /* VideoEncoder.swift in Sources */,
 				38045D582561A7370004F23C /* SessionRow.swift in Sources */,
 				38694C7426D2C66F00546EA1 /* DatasetEncoder.swift in Sources */,
+				5F0A11E1C0DE4A0B9E000002 /* PrerollRecorder.swift in Sources */,
 				38694C7C26D2C66F00546EA1 /* CameraRenderer.swift in Sources */,
 				38694C7A26D2C66F00546EA1 /* IMUEncoder.swift in Sources */,
 				38FB73162572AF63007D9CB0 /* Shaders.metal in Sources */,
@@ -608,6 +618,7 @@
 				D0124638D306708E2BB139C3 /* Maths.swift in Sources */,
 				4C411899033E6306CF852D3E /* Odometry.swift in Sources */,
 				464C833B5E313B36F1204DBB /* Pipeline.swift in Sources */,
+				9032E7449911C82EEE18271D /* RateJoin.swift in Sources */,
 				F6A5DCD255D44F6F8B08022B /* RecordingPass.swift in Sources */,
 				73500F9F27338B7DCA328502 /* TrackingLane.swift in Sources */,
 				004E8760633BAF21A634214B /* WholeFit.swift in Sources */,
@@ -618,6 +629,7 @@
 				38694C7926D2C66F00546EA1 /* VideoEncoder.swift in Sources */,
 				3863FE6325FCBB0E00C1DA4F /* SessionRow.swift in Sources */,
 				38694C7526D2C66F00546EA1 /* DatasetEncoder.swift in Sources */,
+				5F0A11E1C0DE4A0B9E000003 /* PrerollRecorder.swift in Sources */,
 				38694C7D26D2C66F00546EA1 /* CameraRenderer.swift in Sources */,
 				38694C7B26D2C66F00546EA1 /* IMUEncoder.swift in Sources */,
 				3863FE6425FCBB0E00C1DA4F /* Shaders.metal in Sources */,

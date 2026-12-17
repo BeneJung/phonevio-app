@@ -57,6 +57,10 @@ public struct RecordingPassConfig {
     public var delaySearch = 0.06         // s around the assumed delay
     public var referenceRows = 480.0      // image height the odometry's pixel thresholds refer to
     public var waitForVideo = 0.0         // s to wait for a video that is still being closed
+    // What was kept from before the recording (the app's PrerollRecorder, preroll/ in the
+    // recording's folder) goes in first: the map and the scale start there, the result with the
+    // recording (`finishRecordingPass`).
+    public var usePreroll = true
     // Loop closing (LoopClosing.swift): places seen twice are recognised and the drift between
     // the visits is taken out of the path. With the whole fit, EuRoC MH_01 26.6 to 8.5 cm, V1_01
     // 17.0 to 3.9 cm from ground truth (OWN_VIO "Our own method against real ground truth").
@@ -156,9 +160,35 @@ public struct RecordingPassResult {
     // The positions before loop closing moved them (same frames as the result), if it moved
     // any: the plain odometry of the same run, to compare the two on one recording.
     public var plain: [V3]?
+    public var preroll = 0.0              // s from before the recording that went in
     // Share of the recording's frames too dark to see by: there the tracked points sit on the
     // sensor's own pattern and the path comes out too short (docs/OWN_VIO.md, "Fixing the three").
     public var darkShare = 0.0
+}
+
+/// A piece of what was kept from before the recording (the app's PrerollRecorder), or the recording itself.
+public struct RecordingPart {
+    public var video: URL
+    public var frames: [String: [Double]]   // its odometry.csv
+    public var frameT: [Double]
+    public var imu: [String: [Double]]      // its imu.csv (empty for the recording: read on its own)
+    public var recording: Bool
+
+    public init(video: URL, frames: [String: [Double]], frameT: [Double], imu: [String: [Double]], recording: Bool) {
+        self.video = video; self.frames = frames; self.frameT = frameT; self.imu = imu; self.recording = recording
+    }
+}
+
+extension RecordingPart {
+    /// The part without the row of a first frame that cannot be read (`firstFrameLost`: the
+    /// reader's `firstVideoFrameLost`), so that the k-th picture and the k-th row belong together.
+    public func pairedWithPictures(firstFrameLost: Bool) -> RecordingPart {
+        guard firstFrameLost, frameT.count > 1 else { return self }
+        var out = self
+        out.frameT = Array(frameT.dropFirst())
+        out.frames = frames.mapValues { $0.count == frameT.count ? Array($0.dropFirst()) : $0 }
+        return out
+    }
 }
 
 public enum RecordingPassError: Error, CustomStringConvertible {
@@ -183,7 +213,7 @@ public enum RecordingPassError: Error, CustomStringConvertible {
 /// rounds while they run and nil when they are over.
 public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassConfig,
                                 progress: ((Double) -> Bool)? = nil, stage: ((String?) -> Void)? = nil) throws -> RecordingPassResult {
-    let t = lane.t, ids = lane.ids, rays = lane.rays, places = lane.places
+    let t = lane.t, ids = lane.ids, rays = lane.rays, places = lane.places, firstRecorded = lane.firstRecorded
     let colour = lane.colour, focal = lane.focal, rows = lane.rows
     // IMU in the camera frame: rotation rate, and specific force in m/s^2 (the app stores
     // Core Motion's value, which is minus the specific force in g).
@@ -195,7 +225,7 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     // A known lever arm: the accelerometer moved to the camera centre for everything after.
     let leverKnown = simd_length(cfg.leverArm) > 0
     if leverKnown { accel = accelMovedToCamera(imuT: imuT, gyro: gyro, accel: accel, leverArm: cfg.leverArm) }
-    guard t.count >= 10 else { throw RecordingPassError.tooShort }
+    guard t.count - firstRecorded >= 10 else { throw RecordingPassError.tooShort }
 
     // The delay, from the same tracks.
     var delay = cfg.assumedDelay
@@ -296,7 +326,7 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
                 if fitStopped { throw RecordingPassError.stopped }
                 if let g = second {
                     fitted = g; points = g.X
-                    loops = found.loops
+                    loops = found.loops.map { var l = $0; l.a -= firstRecorded; l.b -= firstRecorded; return l }
                     let left = found.loops.map { abs(simd_length(whole.p[$0.b] - whole.p[$0.a]) - simd_length(before[$0.b] + $0.drift - before[$0.a])) }
                     whole.odometry.log.append(String(format: "whole fit: drift between the visits median %.3f m; after the second fit the two visits are off from what the pictures found by median %.3f m, largest %.3f m",
                                                      median(found.loops.map { simd_length($0.drift) }), median(left), left.max()!))
@@ -315,17 +345,19 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
         }
         whole.odometry.log += closed.log
         if !closed.loops.isEmpty {
-            plain = whole.p
+            plain = Array(whole.p[max(0, min(firstRecorded, whole.p.count))...])
             for k in 0..<whole.p.count { whole.p[k] += closed.shift[k] }
             for i in 0..<points.count { points[i] += closed.shift[min(max(placed[i].born, 0), closed.shift.count - 1)] }
-            loops = closed.loops
+            loops = closed.loops.map { var l = $0; l.a -= firstRecorded; l.b -= firstRecorded; return l }
         }
     }
     let colors = (fitted.map { $0.ids.map { Int($0) } } ?? pointIDs).map { colour[$0] ?? SIMD3<UInt8>(255, 255, 255) }
-    let res = whole.frames(from: 0)
+    // The result starts with the recording; what came before went into the map and the scale.
+    let res = whole.frames(from: firstRecorded)
     _ = progress?(1)
     return RecordingPassResult(result: res, points: points, colors: colors, clockOffset: t0, pathLength: pathLength(res),
                                delay: delay, delayEstimate: estimate, trackSeconds: lane.trackSeconds,
                                odometrySeconds: Date().timeIntervalSince(tic2), rows: rows, loops: loops, plain: plain,
-                               darkShare: Double(lane.dark) / Double(max(t.count, 1)))
+                               preroll: firstRecorded > 0 ? t[firstRecorded] - t[0] : 0,
+                               darkShare: Double(lane.dark) / Double(max(lane.recorded, 1)))
 }

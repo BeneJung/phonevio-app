@@ -249,14 +249,6 @@ func breakLengths(_ log: [String]) -> [Double] {
     }
 }
 
-/// The share of a recording's pictures under a brightness of 30, from what the app logged while
-/// recording (guidance.csv); nil without such a log.
-func dimShare(_ directory: URL) -> Double? {
-    guard let brightness = readNumberTable(directory.appendingPathComponent("guidance.csv"))["brightness"]?
-            .filter({ $0.isFinite && $0 > 0 }), brightness.count >= 30 else { return nil }
-    return Double(brightness.filter { $0 < 30 }.count) / Double(brightness.count)
-}
-
 // MARK: - Stored results
 
 /// Our VIO's result stored in a recording's folder (phone_vio/<prefix>trajectory.txt, map.ply,
@@ -433,7 +425,7 @@ final class RecordingPassRunner {
             config.waitForVideo = waitForVideo
             var summary: MapSummary?, failure: String?
             do {
-                let out = try runRecordingPass(directory: directory, config: config, progress: { share in
+                let (out, rates) = try runRecordingPassByTheLight(directory: directory, config: config, progress: { share in
                     // Sent under the lock, so the values reach the screen in the order they rose.
                     self.lock.lock()
                     if share - self.lastShare >= 0.01 {
@@ -444,7 +436,8 @@ final class RecordingPassRunner {
                     self.lock.unlock()
                     return going
                 }, stage: { text in DispatchQueue.main.async { if !self.isStopped { stage(text) } } })
-                summary = RecordingPassRunner.save(out, config: config, directory: directory, seconds: Date().timeIntervalSince(started))
+                summary = RecordingPassRunner.save(out, config: config, directory: directory, seconds: Date().timeIntervalSince(started),
+                                                   rates: rates)
             } catch {
                 failure = "\(error)"
             }
@@ -456,21 +449,23 @@ final class RecordingPassRunner {
         }
     }
 
-    /// The pass's settings: the standard, loop closing as set, the search for the camera delay
-    /// around the one last measured on this phone, and every second picture for a recording
-    /// that is dim for more than a fifth of its pictures (a third nearer to ARKit on the dim
-    /// recordings, docs/OWN_VIO.md, "Settings that follow the conditions").
+    /// The pass's settings: the standard, loop closing as set and the search for the camera
+    /// delay around the one last measured on this phone. The rate follows the light
+    /// (`runRecordingPassByTheLight`): every second picture for a recording that is dim for more
+    /// than a fifth of its pictures (a third nearer to ARKit on the dim recordings,
+    /// docs/OWN_VIO.md, "Settings that follow the conditions"), and its dim stretches from a
+    /// second run at every second picture for one that is dim in places.
     static func config(for directory: URL) -> RecordingPassConfig {
         var config = RecordingPassConfig()
         config.assumedDelay = ResultSettings.cameraDelay
         config.loopClosing = ResultSettings.ownLoopClosing
-        if let dim = dimShare(directory), dim > 0.2 { config.frameRate = 15 }
         return config
     }
 
     /// Writes the result into phone_vio (trajectory.txt and trajectory_plain.txt on the IMU
     /// clock, map.ply, summary.json) and gives it as the page shows it.
-    static func save(_ out: RecordingPassResult, config: RecordingPassConfig, directory: URL, seconds: Double) -> MapSummary {
+    static func save(_ out: RecordingPassResult, config: RecordingPassConfig, directory: URL, seconds: Double,
+                     rates: String = "") -> MapSummary {
         let res = out.result
         let n = res.t.count
         let length = pathLength(res)
@@ -511,9 +506,10 @@ final class RecordingPassRunner {
             try plyText(out.points, colors: out.colors).write(to: folder.appendingPathComponent("map.ply"), atomically: true, encoding: .utf8)
             var info: [String: Any] = [
                 "metres_from": res.metresFrom, "duration_s": s.duration, "path_m": length, "points": s.points,
-                "located_share": s.byVision, "maps": s.maps, "frames": n, "frame_rate": config.frameRate,
+                "located_share": s.byVision, "maps": s.maps, "frames": n,
                 "camera_delay_used_s": out.delay, "total_s": seconds, "log": res.odometry.log,
                 "loop_closing": config.loopClosing, "loops": out.loops.count, "dark_share": out.darkShare,
+                "rates": rates, "preroll_s": out.preroll,
             ]
             if let up = res.up { info["up"] = [up.x, up.y, up.z] }
             if let gap = s.startToEnd { info["start_to_end_m"] = gap }

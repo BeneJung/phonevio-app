@@ -18,6 +18,7 @@ let args = CommandLine.arguments
 guard args.count >= 3 else { print("usage: final_check <recording folder> <out.txt> [name=value ...]"); exit(1) }
 var cfg = RecordingPassConfig()
 var resultFolder: String?   // also write trajectory.txt and map.ply there, as the app does
+var byTheLight = false      // join=1: runRecordingPassByTheLight, as the app runs it; else one run at fps
 for a in args.dropFirst(3) {
     let kv = a.split(separator: "=")
     if kv[0] == "folder" { resultFolder = String(kv[1]); continue }
@@ -30,6 +31,8 @@ for a in args.dropFirst(3) {
     case "loop": cfg.loopClosing = v > 0
     case "wholeFit": cfg.wholeFit = v > 0
     case "lowAngleBelow": cfg.odometry.lowAngleBelow = Int(v)
+    case "preroll": cfg.usePreroll = v > 0                 // what was kept from before the recording (preroll/)
+    case "join": byTheLight = v > 0                      // the rate by the light, as the app runs the pass
     case "k1": cfg.distortionK1 = Float(v)
     case "k2": cfg.distortionK2 = Float(v)
     case "fisheye1", "fisheye2", "fisheye3", "fisheye4":   // equidistant fisheye k1-k4, TUM-VI
@@ -44,7 +47,9 @@ for a in args.dropFirst(3) {
     }
 }
 do {
-    let out = try runRecordingPass(directory: URL(fileURLWithPath: args[1]), config: cfg)
+    let directory = URL(fileURLWithPath: args[1])
+    let out = byTheLight ? try runRecordingPassByTheLight(directory: directory, config: cfg).out
+                         : try runRecordingPass(directory: directory, config: cfg)
     let res = out.result
     try trajectoryText(res, clockOffset: out.clockOffset).write(toFile: args[2], atomically: true, encoding: .utf8)
     var segText = "# time_ns located segment from_vision\n"

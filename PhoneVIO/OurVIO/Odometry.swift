@@ -56,12 +56,12 @@ public struct OdometryConfig {
     // Triangulation angle while the map runs empty: in a frame with fewer than `lowAngleBelow`
     // points fitting its position, new points are placed from `lowAngleDeg` instead of
     // `triParallaxDeg`. 0: off.
-    // On since 17 Dec 2026 at 40: fast turns empty the map before new points reach 2 deg. Three
-    // seeds, eight phone recordings and TUM-VI room2-6 (fisheye lens): maps per run 4.3 to 3
-    // (loop 615923db4d), 2 to 1 (87a8d65a1a), 7.7 to 3.7 (room6), 39 to 35 (room5); errors within
-    // the seeds' spread everywhere (rooms against ground truth 2.4/2.6/2.9/4.4/1.8 cm, now
-    // 2.4/2.4/3.0/4.4/1.9).
-    public var lowAngleBelow = 40
+    // Off, as in the app before the cleanup: at 40 fast turns empty the map less often (three
+    // seeds, eight phone recordings and TUM-VI room2-6: maps per run 4.3 to 3 on loop 615923db4d,
+    // 7.7 to 3.7 on room6, errors within the seeds' spread), but it changes every result, and
+    // against ARKit 74f9907916 went from 11.9 to 19.1 cm (seed 0, 17 Dec 2026). Kept off until
+    // it is measured against ground truth.
+    public var lowAngleBelow = 0
     public var lowAngleDeg = 1.0
     // The fit to the accelerometer (InertialAlign.swift), wherever this odometry's result is put
     // in metres: live, and after a pass.
