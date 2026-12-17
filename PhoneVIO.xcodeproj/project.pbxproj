@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		25BD24F8B3B848ED1190B005 /* ArkitCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */; };
+		90A8F51F2C6E98C180F89809 /* ArkitCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */; };
+		187D11E5C8BA2B8B4B3DDAC1 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F10EA36842A5A4DE12D2074 /* Results.swift */; };
+		53C91CCD4C2C0775107A8550 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F10EA36842A5A4DE12D2074 /* Results.swift */; };
 		7A3C0E5B2D9F4A16B8E10C51 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */; };
 		7A3C0E5B2D9F4A16B8E10C52 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */; };
 		83881B1D96053F9E3E519684 /* ArkitReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1826D043EFA55BE3D88AECA5 /* ArkitReference.swift */; };
@@ -40,9 +44,9 @@
 		7739B5B9A70E93A395531802 /* RecordingReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A5E2D9611D59E5866CCEED /* RecordingReader.swift */; };
 		01F8B492B7348BBB4268957B /* RecordingReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A5E2D9611D59E5866CCEED /* RecordingReader.swift */; };
 		2158ECF6464E47063DA6601E /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD483906BF675968BAE30A /* MapView.swift */; };
-		53C91CCD4C2C0775107A8550 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F10EA36842A5A4DE12D2074 /* Results.swift */; };
 		229C5F737967FB87BD9C9148 /* LiveGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */; };
 		2903A5DEC2DFD93AFA9B224D /* ResultExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */; };
+		9BCBBC305577DAC7536AAF18 /* RecordingTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 195A5D80631497A134F86195 /* RecordingTrim.swift */; };
 		38045D582561A7370004F23C /* SessionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38045D572561A7370004F23C /* SessionRow.swift */; };
 		38045D5A2561AC000004F23C /* SessionList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38045D592561AC000004F23C /* SessionList.swift */; };
 		380B9189259B39E300580D30 /* RecordSessionView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 380B9188259B39E300580D30 /* RecordSessionView.xib */; };
@@ -97,17 +101,19 @@
 		38FB730F2572A9FA007D9CB0 /* RecordSessionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38FB730E2572A9FA007D9CB0 /* RecordSessionViewController.swift */; };
 		38FB73162572AF63007D9CB0 /* Shaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 38FB73152572AF63007D9CB0 /* Shaders.metal */; };
 		6A682E0C89F438ACF5DA0579 /* ResultExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */; };
+		0DC05C34E4490E5B14FB9396 /* RecordingTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 195A5D80631497A134F86195 /* RecordingTrim.swift */; };
 		6B1A85C7EEC066C73696EB67 /* LiveGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */; };
 		709259192E0B79AB00A7B62E /* UprightVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* UprightVideo.swift */; };
+		0C7C92B6B7C0A66FAD9C934B /* TrimmedVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */; };
 		70CF35492E17803700276207 /* UprightVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* UprightVideo.swift */; };
+		FC3CB50132889F7AC1248775 /* TrimmedVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */; };
 		71FA6F1B40C323CF48DD6734 /* CameraControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77C03819B6B543C6A8693F64 /* CameraControl.swift */; };
-		90A8F51F2C6E98C180F89809 /* ArkitCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */; };
 		8DB2CE60AF176A0166FC3BC7 /* CameraControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77C03819B6B543C6A8693F64 /* CameraControl.swift */; };
-		25BD24F8B3B848ED1190B005 /* ArkitCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */; };
 		B235B8DC8145CD2B4743C6C5 /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */; };
+		9DF1784DB71D86E9779F50BD /* TrimEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BECA059413561F85688AE35 /* TrimEditor.swift */; };
 		EE2361180CACFCDBA97A98EA /* ExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */; };
+		E9631281F8EDB62B1C0AA013 /* TrimEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BECA059413561F85688AE35 /* TrimEditor.swift */; };
 		F6A5A622BBE6E422C17D276A /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD483906BF675968BAE30A /* MapView.swift */; };
-		187D11E5C8BA2B8B4B3DDAC1 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F10EA36842A5A4DE12D2074 /* Results.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -121,10 +127,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArkitCamera.swift; sourceTree = "<group>"; };
+		8F10EA36842A5A4DE12D2074 /* Results.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Results.swift; sourceTree = "<group>"; };
 		7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		39298A072F6622E93D0AC020 /* ArkitFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArkitFiles.swift; sourceTree = "<group>"; };
 		51A5E2D9611D59E5866CCEED /* RecordingReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordingReader.swift; sourceTree = "<group>"; };
 		15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExportView.swift; sourceTree = "<group>"; };
+		3BECA059413561F85688AE35 /* TrimEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrimEditor.swift; sourceTree = "<group>"; };
 		38045D572561A7370004F23C /* SessionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRow.swift; sourceTree = "<group>"; };
 		38045D592561AC000004F23C /* SessionList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionList.swift; sourceTree = "<group>"; };
 		380B9188259B39E300580D30 /* RecordSessionView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = RecordSessionView.xib; sourceTree = "<group>"; };
@@ -161,11 +170,11 @@
 		38FB731F2573EABB007D9CB0 /* ShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ShaderTypes.h; sourceTree = "<group>"; };
 		38FB73242573ECE2007D9CB0 /* BridgeHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = BridgeHeader.h; path = PhoneVIO/BridgeHeader.h; sourceTree = "<group>"; };
 		4ADD483906BF675968BAE30A /* MapView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
-		8F10EA36842A5A4DE12D2074 /* Results.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Results.swift; sourceTree = "<group>"; };
 		709259182E0B79AB00A7B62E /* UprightVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UprightVideo.swift; sourceTree = "<group>"; };
+		A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrimmedVideo.swift; sourceTree = "<group>"; };
 		77C03819B6B543C6A8693F64 /* CameraControl.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CameraControl.swift; sourceTree = "<group>"; };
-		BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArkitCamera.swift; sourceTree = "<group>"; };
 		9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ResultExport.swift; sourceTree = "<group>"; };
+		195A5D80631497A134F86195 /* RecordingTrim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingTrim.swift; sourceTree = "<group>"; };
 		CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveGuidance.swift; sourceTree = "<group>"; };
 		1826D043EFA55BE3D88AECA5 /* ArkitReference.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArkitReference.swift; sourceTree = "<group>"; };
 		593AB06BA9AC187D6755907F /* CameraDelay.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CameraDelay.swift; sourceTree = "<group>"; };
@@ -235,6 +244,7 @@
 				AA11C0DE00000000000F0021 /* Components.swift */,
 				387B57C125EC065600132903 /* InformationView.swift */,
 				15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */,
+				3BECA059413561F85688AE35 /* TrimEditor.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -297,7 +307,9 @@
 		38694C6B26D2C66F00546EA1 /* Helpers */ = {
 			isa = PBXGroup;
 			children = (
+				BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */,
 				709259182E0B79AB00A7B62E /* UprightVideo.swift */,
+				A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */,
 				38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */,
 				38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */,
 				38694C6F26D2C66F00546EA1 /* IMUEncoder.swift */,
@@ -305,7 +317,6 @@
 				38694C7126D2C66F00546EA1 /* OdometryEncoder.swift */,
 				38694C7326D2C66F00546EA1 /* AppDaemon.swift */,
 				77C03819B6B543C6A8693F64 /* CameraControl.swift */,
-				BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */,
 			);
 			path = Helpers;
 			sourceTree = "<group>";
@@ -349,6 +360,7 @@
 			isa = PBXGroup;
 			children = (
 				9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */,
+				195A5D80631497A134F86195 /* RecordingTrim.swift */,
 				39298A072F6622E93D0AC020 /* ArkitFiles.swift */,
 			);
 			path = Odometry;
@@ -364,9 +376,9 @@
 		E6406A67CC35C4BB820697DE /* Guidance */ = {
 			isa = PBXGroup;
 			children = (
+				8F10EA36842A5A4DE12D2074 /* Results.swift */,
 				CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */,
 				4ADD483906BF675968BAE30A /* MapView.swift */,
-				8F10EA36842A5A4DE12D2074 /* Results.swift */,
 				51A5E2D9611D59E5866CCEED /* RecordingReader.swift */,
 			);
 			path = Guidance;
@@ -531,6 +543,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				25BD24F8B3B848ED1190B005 /* ArkitCamera.swift in Sources */,
+				187D11E5C8BA2B8B4B3DDAC1 /* Results.swift in Sources */,
 				83881B1D96053F9E3E519684 /* ArkitReference.swift in Sources */,
 				D396DFFAF05AE44240D26F0D /* CameraDelay.swift in Sources */,
 				AC6026F33D9FC3EE4EE6BD22 /* GuidanceMonitor.swift in Sources */,
@@ -563,15 +577,16 @@
 				386E277825991163007D023B /* RecordButton.swift in Sources */,
 				385999BF25616F2B00F3F681 /* SceneDelegate.swift in Sources */,
 				709259192E0B79AB00A7B62E /* UprightVideo.swift in Sources */,
+				0C7C92B6B7C0A66FAD9C934B /* TrimmedVideo.swift in Sources */,
 				38C17B13259BE1DA006B3FDA /* Recording+CoreDataProperties.swift in Sources */,
 				38C17B12259BE1DA006B3FDA /* Recording+CoreDataClass.swift in Sources */,
 				229C5F737967FB87BD9C9148 /* LiveGuidance.swift in Sources */,
 				8DB2CE60AF176A0166FC3BC7 /* CameraControl.swift in Sources */,
-				25BD24F8B3B848ED1190B005 /* ArkitCamera.swift in Sources */,
 				F6A5A622BBE6E422C17D276A /* MapView.swift in Sources */,
-				187D11E5C8BA2B8B4B3DDAC1 /* Results.swift in Sources */,
 				6A682E0C89F438ACF5DA0579 /* ResultExport.swift in Sources */,
+				0DC05C34E4490E5B14FB9396 /* RecordingTrim.swift in Sources */,
 				B235B8DC8145CD2B4743C6C5 /* ExportView.swift in Sources */,
+				9DF1784DB71D86E9779F50BD /* TrimEditor.swift in Sources */,
 				01F8B492B7348BBB4268957B /* RecordingReader.swift in Sources */,
 				8CCA36C7E52D378A86A56869 /* ArkitFiles.swift in Sources */,
 			);
@@ -581,6 +596,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				90A8F51F2C6E98C180F89809 /* ArkitCamera.swift in Sources */,
+				53C91CCD4C2C0775107A8550 /* Results.swift in Sources */,
 				79A7DF5BFE55CD91799BB25D /* ArkitReference.swift in Sources */,
 				61C76395D3BE2823731031BD /* CameraDelay.swift in Sources */,
 				F0275484A4A7A092ADB4800A /* GuidanceMonitor.swift in Sources */,
@@ -613,15 +630,16 @@
 				3863FE6A25FCBB0E00C1DA4F /* RecordButton.swift in Sources */,
 				3863FE6C25FCBB0E00C1DA4F /* SceneDelegate.swift in Sources */,
 				70CF35492E17803700276207 /* UprightVideo.swift in Sources */,
+				FC3CB50132889F7AC1248775 /* TrimmedVideo.swift in Sources */,
 				3863FE6E25FCBB0E00C1DA4F /* Recording+CoreDataProperties.swift in Sources */,
 				3863FE6F25FCBB0E00C1DA4F /* Recording+CoreDataClass.swift in Sources */,
 				6B1A85C7EEC066C73696EB67 /* LiveGuidance.swift in Sources */,
 				71FA6F1B40C323CF48DD6734 /* CameraControl.swift in Sources */,
-				90A8F51F2C6E98C180F89809 /* ArkitCamera.swift in Sources */,
 				2158ECF6464E47063DA6601E /* MapView.swift in Sources */,
-				53C91CCD4C2C0775107A8550 /* Results.swift in Sources */,
 				2903A5DEC2DFD93AFA9B224D /* ResultExport.swift in Sources */,
+				9BCBBC305577DAC7536AAF18 /* RecordingTrim.swift in Sources */,
 				EE2361180CACFCDBA97A98EA /* ExportView.swift in Sources */,
+				E9631281F8EDB62B1C0AA013 /* TrimEditor.swift in Sources */,
 				7739B5B9A70E93A395531802 /* RecordingReader.swift in Sources */,
 				A572B6A9EE4DEE5283DB4891 /* ArkitFiles.swift in Sources */,
 			);
@@ -779,13 +797,71 @@
 			};
 			name = Release;
 		};
+		385999DA25616F3100F3F6FA /* Store */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OBJC_BRIDGING_HEADER = PhoneVIO/BridgeHeader.h;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Store;
+		};
 		385999DC25616F3100F3F681 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = PhoneVIO;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_ASSET_PATHS = "\"PhoneVIO/Preview Content\"";
 				DEVELOPMENT_TEAM = 7TQ695B49Z;
 				ENABLE_PREVIEWS = YES;
@@ -795,7 +871,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -813,7 +889,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = PhoneVIO;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_ASSET_PATHS = "\"PhoneVIO/Preview Content\"";
 				DEVELOPMENT_TEAM = 7TQ695B49Z;
 				ENABLE_PREVIEWS = YES;
@@ -823,7 +899,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -833,10 +909,37 @@
 			};
 			name = Release;
 		};
+		385999DD25616F3100F3F6FA /* Store */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = STORE_BUILD;
+				ASSETCATALOG_COMPILER_APPICON_NAME = PhoneVIO;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_ASSET_PATHS = "\"PhoneVIO/Preview Content\"";
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = PhoneVIO/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = benejung.phonevio;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_OBJC_BRIDGING_HEADER = PhoneVIO/BridgeHeader.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Store;
+		};
 		3863FE7C25FCBB0E00C1DA4F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				ASSETCATALOG_COMPILER_APPICON_NAME = PhoneVIO;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
@@ -849,7 +952,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -864,7 +967,7 @@
 		3863FE7D25FCBB0E00C1DA4F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				ASSETCATALOG_COMPILER_APPICON_NAME = PhoneVIO;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
@@ -877,7 +980,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -886,6 +989,32 @@
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
+		};
+		3863FE7D25FCBB0E00C1DAFA /* Store */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 5;
+				ASSETCATALOG_COMPILER_APPICON_NAME = PhoneVIO;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_ASSET_PATHS = "\"PhoneVIO/Preview Content\"";
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = "PhoneVIO/Info-debug.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio.debug;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_OBJC_BRIDGING_HEADER = PhoneVIO/BridgeHeader.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Store;
 		};
 		387B578625EA5BB900132903 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -934,6 +1063,29 @@
 			};
 			name = Release;
 		};
+		387B578725EA5BB9001329FA /* Store */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 7TQ695B49Z;
+				INFOPLIST_FILE = PhoneVIOTests/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.benejung.phonevio.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,6";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhoneVIO.app/PhoneVIO";
+			};
+			name = Store;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -942,6 +1094,7 @@
 			buildConfigurations = (
 				385999D925616F3100F3F681 /* Debug */,
 				385999DA25616F3100F3F681 /* Release */,
+				385999DA25616F3100F3F6FA /* Store */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -951,6 +1104,7 @@
 			buildConfigurations = (
 				385999DC25616F3100F3F681 /* Debug */,
 				385999DD25616F3100F3F681 /* Release */,
+				385999DD25616F3100F3F6FA /* Store */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -960,6 +1114,7 @@
 			buildConfigurations = (
 				3863FE7C25FCBB0E00C1DA4F /* Debug */,
 				3863FE7D25FCBB0E00C1DA4F /* Release */,
+				3863FE7D25FCBB0E00C1DAFA /* Store */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -969,6 +1124,7 @@
 			buildConfigurations = (
 				387B578625EA5BB900132903 /* Debug */,
 				387B578725EA5BB900132903 /* Release */,
+				387B578725EA5BB9001329FA /* Store */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

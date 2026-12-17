@@ -44,10 +44,16 @@ final class ResultModel: ObservableObject, ResultDisplay {
     private var loading = false
     /// The pages to choose from: ours, and ARKit's path to compare with.
     let engines = ResultEngine.allCases
+    /// The stretch the recording is cut to (Odometry/RecordingTrim.swift), nil for the whole
+    /// recording. The page's results are those of the stretch then.
+    @Published private(set) var trim: RecordingTrim?
+    /// Engines to compute once what is stored has been read (after a new trim).
+    private var computeAfterLoad: [ResultEngine] = []
 
     init(directory: URL, afterRecording: Bool = false) {
         self.directory = directory
         self.afterRecording = afterRecording
+        trim = RecordingTrim.of(directory)
         loaded = afterRecording
         if afterRecording { readRecording() }
     }
@@ -79,8 +85,30 @@ final class ResultModel: ObservableObject, ResultDisplay {
                 self.frames = frames
                 self.loading = false
                 self.loaded = true
+                // After a new trim: the stretch's result, for the engines that had one before.
+                let due = self.computeAfterLoad.filter { !self.state($0).full }
+                self.computeAfterLoad = []
+                for engine in due { self.compute(engine) }
             }
         }
+    }
+
+    /// Cuts the recording to a stretch, or back to the whole recording (nil). Nothing of the
+    /// recording is copied or removed: the trim is stored as two times, and the page then shows
+    /// the stretch's result, which is computed for every engine that had a result before (our own
+    /// method always). Back to the whole recording, the first result is there as it was.
+    func setTrim(_ new: RecordingTrim?) throws {
+        guard new != trim else { return }
+        let had = engines.filter { $0 != .arkit && state($0).full }
+        cancel()
+        if let new = new { try new.save(to: directory) } else { RecordingTrim.reset(directory) }
+        trim = new
+        computeAfterLoad = new == nil ? [] : Array(Set(had + [.own])).sorted { $0.rawValue < $1.rawValue }.filter { engines.contains($0) }
+        states = [:]
+        tracks = [:]
+        loaded = false
+        loading = false
+        load()
     }
 
     /// Turns to an engine's page. Nothing is computed by looking: a page with nothing to
@@ -254,9 +282,15 @@ struct PathTrack {
             guard let path = readArkitPath(directory) else { return nil }
             t = path.t; p = path.p; q = path.q
         } else {
-            let poses = readStoredTrajectory(directory.appendingPathComponent("phone_vio").appendingPathComponent("trajectory.txt"))
+            let poses = readStoredTrajectory(resultsFolder(directory).appendingPathComponent("trajectory.txt"))
             t = poses.map { $0.ns * 1e-9 }; p = poses.map { $0.p }; q = poses.map { $0.q }
         }
+        if t.count < 2 { return nil }
+    }
+
+    init?(trajectory url: URL) {
+        let poses = readStoredTrajectory(url)
+        t = poses.map { $0.ns * 1e-9 }; p = poses.map { $0.p }; q = poses.map { $0.q }
         if t.count < 2 { return nil }
     }
 
@@ -317,6 +351,14 @@ final class VideoLink: ObservableObject {
         self.player = player
     }
 
+    /// Plays only `range` (s into the video), or the whole video (nil), and moves to its start.
+    func limit(to range: ClosedRange<Double>?) {
+        guard let item = player?.currentItem else { return }
+        item.reversePlaybackEndTime = range.map { CMTime(seconds: $0.lowerBound, preferredTimescale: 600) } ?? .invalid
+        item.forwardPlaybackEndTime = range.map { CMTime(seconds: $0.upperBound, preferredTimescale: 600) } ?? .invalid
+        if let range = range, time < range.lowerBound || time > range.upperBound { seek(to: range.lowerBound) }
+    }
+
     /// Moves the video to a moment; it goes on playing if it was.
     func seek(to seconds: Double) {
         let zero = CMTime(value: 1, timescale: 30)
@@ -355,6 +397,7 @@ struct RecordingPage: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showingExport = false
     @State private var confirmingDelete = false
+    @State private var showingTrim = false
 
     /// `onDelete` removes the recording. `onDone` is set where the page stands by itself
     /// (after a recording): it then has its own row of buttons instead of the navigation bar's.
@@ -381,8 +424,9 @@ struct RecordingPage: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let onDone = onDone {
                     HStack(spacing: 4) {
-                        titleButton(.title2.weight(.bold))
+                        titleButton(.pageTitle)
                         Spacer()
+                        trimButton
                         exportButton
                         deleteButton
                         Button("Done", action: onDone).buttonStyle(.borderedProminent).padding(.leading, 6)
@@ -400,6 +444,7 @@ struct RecordingPage: View {
                     ResultTiles(summary: summary)
                 }
                 computing
+                trimming
                 if let summary = state.summary {
                     PageHeading("Details")
                     ResultDetails(sections: summary.sections).id(engine)
@@ -414,20 +459,28 @@ struct RecordingPage: View {
             .padding(16)
         }
         .defaultScrollAnchor(RecordingPage.previewFromBottom ? .bottom : .top)
-        .background(Color("BackgroundColor").ignoresSafeArea())
+        .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if onDone == nil {
-                ToolbarItem(placement: .principal) { titleButton(.headline) }
+                ToolbarItem(placement: .principal) { titleButton(.heading) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    trimButton
                     exportButton
                     deleteButton
                 }
             }
         }
         .sheet(isPresented: $showingExport) {
-            ExportView(directory: model.directory) { showingExport = false }
+            ExportView(directory: model.directory, onEditTrim: model.afterRecording ? nil : {
+                // One sheet at a time: the editor opens once the export page has gone.
+                showingExport = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showingTrim = true }
+            }) { showingExport = false }
+        }
+        .sheet(isPresented: $showingTrim) {
+            NavigationStack { TrimEditor(model: model, onDone: { showingTrim = false }) }
         }
         .confirmationDialog("Delete this recording?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: delete)
@@ -448,14 +501,14 @@ struct RecordingPage: View {
     }
 
     /// The title; a tap renames the recording. The pencil says so.
-    private func titleButton(_ font: Font) -> some View {
+    private func titleButton(_ style: TextStyle) -> some View {
         Button {
             newName = rename?.current() ?? ""
             renaming = true
         } label: {
             HStack(spacing: 5) {
-                Text(title).font(font).lineLimit(1)
-                if rename != nil { Image(systemName: "pencil").font(.footnote).foregroundStyle(.secondary) }
+                Text(title).textFont(style).lineLimit(1)
+                if rename != nil { Image(systemName: "pencil").textStyle(.detail, .secondary) }
             }
         }
         .buttonStyle(.plain)
@@ -471,10 +524,18 @@ struct RecordingPage: View {
             .frame(minWidth: 36, minHeight: 36)
     }
 
+    /// Cutting the recording to a stretch (TrimEditor.swift). Not right after a recording: its files are still being closed.
+    private var trimButton: some View {
+        Button { showingTrim = true } label: { Image(systemName: "scissors") }
+            .accessibilityLabel(model.trim == nil ? "Trim recording" : "Edit trim")
+            .disabled(model.afterRecording || !model.loaded)
+            .frame(minWidth: 36, minHeight: 36)
+    }
+
     private var deleteButton: some View {
         Button { confirmingDelete = true } label: { Image(systemName: "trash") }
             .accessibilityLabel("Delete")
-            .tint(Color("DangerColor"))
+            .tint(Color.appDanger)
             .frame(minWidth: 36, minHeight: 36)
     }
 
@@ -496,7 +557,7 @@ struct RecordingPage: View {
         return VStack(alignment: .leading, spacing: 8) {
             if let progress = state.progress { ProgressView(value: progress) }
             HStack(alignment: .center, spacing: 10) {
-                Text(model.status(engine)).font(.footnote).foregroundStyle(.secondary)
+                Text(model.status(engine)).textStyle(.detail, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if busy {
                     Button("Stop") { model.cancel() }.buttonStyle(.bordered).controlSize(.small)
@@ -512,6 +573,44 @@ struct RecordingPage: View {
         }
     }
 
+    // MARK: Trim
+
+    /// Where the recording stands with its trim: the way to the editor, and back to the original.
+    @ViewBuilder
+    private var trimming: some View {
+        if let trim = model.trim {
+            HStack(spacing: 12) {
+                Button { showingTrim = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "scissors").textStyle(.symbol, .accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Trimmed to \(trimRange(trim))").textFont(.labelStrong)
+                            Text("These results are of the stretch. The original recording and its result are kept.")
+                                .textStyle(.detail, .secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Edits the trim")
+                Button("Original") { try? model.setTrim(nil) }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .accessibilityLabel("Back to the original recording")
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .card()
+            .disabled(!model.loaded)
+        }
+    }
+
+    /// "0:05 to 1:10", from the recording's first frame.
+    private func trimRange(_ trim: RecordingTrim) -> String {
+        let t0 = model.frames?.t.first ?? trim.start
+        return clockTime(trim.start - t0) + " to " + clockTime(trim.end - t0)
+    }
+
+
     // MARK: Recording
 
     private var details: some View {
@@ -519,6 +618,7 @@ struct RecordingPage: View {
         if let recorded = recorded { rows.append(("Recorded", recorded)) }
         if let facts = model.facts {
             if let duration = facts.duration { rows.append(("Duration", clockTime(duration))) }
+            if let trim = model.trim { rows.append(("Trimmed", trimRange(trim) + " (" + clockTime(trim.duration) + " kept)")) }
             if let rate = facts.frameRate { rows.append(("Pictures", String(format: "%.0f per second", rate))) }
             rows.append(("Size", ByteCountFormatter.string(fromByteCount: facts.bytes, countStyle: .file)))
             rows.append(("Held", facts.held == .portrait ? "Portrait" : "Landscape"))
@@ -579,10 +679,10 @@ private struct MapPanel: View {
                         ProgressView().controlSize(.large).tint(.white)
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up").font(.largeTitle)
+                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up").textFont(.hero)
                             Text(state.failure == nil ? "No path and map yet" : "No result")
                         }
-                        .foregroundStyle(.white.opacity(0.6))
+                        .textTone(.onDarkSecondary)
                     }
                 }
             }
@@ -594,7 +694,7 @@ private struct MapPanel: View {
                 legend
                 if !picks.isEmpty {
                     Text("Drag to turn the map, pinch to zoom. Tap the path to jump there in the video.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .textStyle(.caption, .secondary)
                 }
             }
         }
@@ -633,8 +733,8 @@ private struct MapPanel: View {
             Spacer(minLength: 0)
           }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .textFont(.caption)
+        .textTone(.secondary)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
@@ -709,11 +809,11 @@ private struct VideoCard: View {
                         .accessibilityHidden(true)
                     }
             } else if missing {
-                Text("No video in this recording").foregroundStyle(.white.opacity(0.6))
+                Text("No video in this recording").textTone(.onDarkSecondary)
             } else {
                 VStack(spacing: 8) {
                     ProgressView().tint(.white)
-                    if model.afterRecording { Text("Saving the video…").font(.footnote).foregroundStyle(.white.opacity(0.6)) }
+                    if model.afterRecording { Text("Saving the video…").textStyle(.detail, .onDarkSecondary) }
                 }
             }
         }
@@ -729,12 +829,23 @@ private struct VideoCard: View {
                 if let found = await UprightVideo.asset(of: directory) {
                     aspect = found.size.width / found.size.height
                     video.attach(found, held: UprightVideo.hold(of: directory))
+                    limitToTrim()
                     return
                 }
             }
             missing = true
         }
         .onDisappear { video.player?.pause() }
+        .onChange(of: model.trim) { _, _ in limitToTrim() }
+        .onChange(of: model.frames?.t.count) { _, _ in limitToTrim() }   // the frames' times come after the video at times
+    }
+
+    /// The video plays the stretch of a trimmed recording, the whole video otherwise.
+    private func limitToTrim() {
+        let range = model.trim.flatMap { trim in
+            model.videoTime(recording: trim.start).flatMap { a in model.videoTime(recording: trim.end).map { b in a...b } }
+        }
+        video.limit(to: range)
     }
 
     /// The points of the map shown, where the camera saw them at the moment the video shows:

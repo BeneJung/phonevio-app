@@ -262,7 +262,7 @@ func dimShare(_ directory: URL) -> Double? {
 /// Our VIO's result stored in a recording's folder (phone_vio/<prefix>trajectory.txt, map.ply,
 /// summary.json), or nil if there is none. Prefix "live_": the preview from the recording screen.
 func storedSummary(_ directory: URL, prefix: String = "") -> MapSummary? {
-    let folder = directory.appendingPathComponent("phone_vio")
+    let folder = resultsFolder(directory)   // the stretch's result while the recording is trimmed
     let poses = readStoredTrajectory(folder.appendingPathComponent(prefix + "trajectory.txt"))
     guard poses.count >= 2, let first = poses.first, let last = poses.last else { return nil }
     var info: [String: Any] = [:]
@@ -497,7 +497,7 @@ final class RecordingPassRunner {
         if let plain = out.plain, plain.count == n, let a = valid.first, let b = valid.last, b > a {
             s.plainEnd = simd_length(plain[b] - plain[a])
         }
-        let folder = directory.appendingPathComponent("phone_vio")
+        let folder = resultsFolder(directory)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try trajectoryText(res, clockOffset: out.clockOffset)

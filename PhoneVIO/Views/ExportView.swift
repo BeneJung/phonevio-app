@@ -7,6 +7,10 @@
 //  few people need. The files are written by ResultExport.swift, packed into a zip and
 //  handed to the system's share sheet.
 //
+//  A trimmed recording (Odometry/RecordingTrim.swift) is exported as its stretch unless
+//  "Original" is chosen: the stretch's files, its video included, are made for the export in the
+//  temporary folder and removed once the share sheet has closed (16 Dec 2026).
+//
 
 import SwiftUI
 import UIKit
@@ -20,6 +24,8 @@ struct ExportView: View {
     }
 
     let directory: URL
+    /// Opens the trim editor (the recording's page); nil where there is none.
+    var onEditTrim: (() -> Void)? = nil
     let onClose: () -> Void
 
     @State private var content = Content.result
@@ -35,6 +41,10 @@ struct ExportView: View {
     @State private var archive: URL?
     @State private var stored: (full: Bool, preview: Bool) = (false, false)
     @State private var recordingBytes: Int64 = 0
+    @State private var trim: RecordingTrim?
+    @State private var original = false
+    @State private var wholeDuration = 0.0
+    @State private var firstFrame = 0.0     // s, the time of the recording's first frame
 
     private var hasResult: Bool { stored.full || stored.preview }
     private var includesResult: Bool { content != .recording && hasResult }
@@ -42,6 +52,22 @@ struct ExportView: View {
     var body: some View {
         NavigationView {
             Form {
+                if trim != nil || onEditTrim != nil {
+                    Section(header: Text("Version"), footer: Text(versionFooter)) {
+                        if trim != nil {
+                            Picker("Version", selection: $original) {
+                                Text("Trimmed").tag(false)
+                                Text("Original").tag(true)
+                            }
+                            .pickerStyle(SegmentedPickerStyle())
+                        }
+                        if let edit = onEditTrim {
+                            Button(action: edit) {
+                                Label(trim == nil ? "Trim recording" : "Edit trim", systemImage: "scissors")
+                            }
+                        }
+                    }
+                }
                 Section(header: Text("What"), footer: Text(whatFooter)) {
                     Picker("What", selection: $content) {
                         ForEach(Content.allCases) { Text($0.rawValue).tag($0) }
@@ -61,7 +87,7 @@ struct ExportView: View {
                             Toggle("Z axis up", isOn: $zUp)
                             Text(zUp ? "z up, x along the first view, origin at the start."
                                      : "First camera view: x right, y down, z forward.")
-                                .font(.footnote).foregroundColor(.secondary)
+                                .textStyle(.detail, .secondary)
                             Toggle("All path formats", isOn: $otherPathFormats)
                             Toggle("Point cloud as PCD too", isOn: $mapPCD)
                             Toggle("Point cloud as XYZ too", isOn: $mapXYZ)
@@ -88,6 +114,7 @@ struct ExportView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear(perform: look)
+        .onChange(of: original) { _, _ in lookAtResults() }
         .sheet(isPresented: Binding(get: { archive != nil }, set: { if !$0 { cleanUp() } })) {
             if let url = archive {
                 ShareSheet(activityItems: [url]) { _, _, _, _ in
@@ -100,8 +127,19 @@ struct ExportView: View {
         }
     }
 
+    private var versionFooter: String {
+        guard let trim = trim else { return "Cut the recording to one stretch. The original is kept." }
+        let range = clockTime(trim.start - firstFrame) + " to " + clockTime(trim.end - firstFrame)
+        return original ? "The whole recording as recorded, with its first result."
+                        : "The stretch from \(range), with its own result. It is made now for this export and removed from the phone once it is shared; the phone keeps only the original."
+    }
+
+    private var exportsStretch: Bool { trim != nil && !original }
+
     private var whatFooter: String {
-        let size = ByteCountFormatter.string(fromByteCount: recordingBytes, countStyle: .file)
+        // The stretch's size is about its share of the recording (its video is made new).
+        let share = exportsStretch && wholeDuration > 0 ? min(1, trim!.duration / wholeDuration) : 1
+        let size = (share < 1 ? "about " : "") + ByteCountFormatter.string(fromByteCount: Int64(Double(recordingBytes) * share), countStyle: .file)
         if !hasResult {
             return "Video, intrinsics, frame times, motion data (\(size)). No result yet."
         }
@@ -112,8 +150,17 @@ struct ExportView: View {
         }
     }
 
+    /// The results stored for the version chosen.
+    private func lookAtResults() {
+        stored = hasStoredResult(directory, original: original)
+        if !hasResult { content = .recording }
+    }
+
     private func look() {
-        stored = hasStoredResult(directory)
+        trim = RecordingTrim.of(directory)
+        let times = readNumberTable(directory.appendingPathComponent("odometry.csv"))["timestamp"]?.filter { $0.isFinite } ?? []
+        if let a = times.first, let b = times.last { wholeDuration = b - a; firstFrame = a }
+        stored = hasStoredResult(directory, original: original)
         if !hasResult { content = .recording }
         var total: Int64 = 0
         if let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.fileSizeKey]) {
@@ -135,8 +182,11 @@ struct ExportView: View {
         options.mapFormats = [.ply] + (mapPCD ? [.pcd] : []) + (mapXYZ ? [.xyz] : [])
         options.frame = zUp ? .gravity : .firstCamera
         options.preview = withPreview
+        options.original = original
+        // The stretch's video, made now (Helpers/TrimmedVideo.swift); it goes with the export's folder.
+        options.cutVideo = { source, target, trim in try TrimmedVideo.write(directory: source, trim: trim, to: target) }
         let directory = self.directory
-        let name = directory.lastPathComponent + (options.recording ? "" : "_result")
+        let name = directory.lastPathComponent + (exportsStretch ? "_trimmed" : "") + (options.recording ? "" : "_result")
         working = true
         DispatchQueue.global(qos: .userInitiated).async {
             var made: URL?

@@ -2,48 +2,33 @@
 //  Recording+CoreDataProperties.swift
 //  PhoneVIO
 //
-//  Created by Kenneth Blomqvist on 12/30/20.
-//  Copyright © 2020 Stray Robots. All rights reserved.
-//
+//  The stored fields of a recording, and where its files are. The paths are stored relative
+//  to the app's Documents, whose place changes when the app is reinstalled.
 //
 
 import Foundation
 import CoreData
 
-
-extension Recording {
-
+extension Recording: Identifiable {
     @nonobjc public class func fetchRequest() -> NSFetchRequest<Recording> {
-        return NSFetchRequest<Recording>(entityName: "Recording")
+        NSFetchRequest<Recording>(entityName: "Recording")
     }
 
+    @NSManaged public var id: UUID?
+    @NSManaged public var name: String?
     @NSManaged public var createdAt: Date?
     @NSManaged public var duration: Double
-    @NSManaged public var name: String?
-    @NSManaged public var id: UUID?
+    /// "<folder>/rgb.mp4".
     @NSManaged public var rgbFilePath: String?
+    /// "<folder>/depth/".
     @NSManaged public var depthFilePath: String?
 
-    func directoryPath() -> URL? {
-        if let path = self.rgbFilePath {
-            let rgb = URL(fileURLWithPath: path, relativeTo: pathsRelativeTo())
-            return rgb.deletingLastPathComponent()
-        }
-        return Optional.none
-    }
-    
-    func absoluteRgbPath() -> URL? {
-        if let path = self.rgbFilePath {
-            return URL(fileURLWithPath: path, relativeTo: pathsRelativeTo())
-        }
-        return Optional.none
-    }
+    private static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
 
-    private func pathsRelativeTo() -> URL {
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-    }
-}
+    /// The recording's folder.
+    func directoryPath() -> URL? { absoluteRgbPath()?.deletingLastPathComponent() }
 
-extension Recording : Identifiable {
+    func absoluteRgbPath() -> URL? { rgbFilePath.map { URL(fileURLWithPath: $0, relativeTo: Recording.documents) } }
 
+    func absoluteDepthPath() -> URL? { depthFilePath.map { URL(fileURLWithPath: $0, relativeTo: Recording.documents) } }
 }

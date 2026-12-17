@@ -68,12 +68,12 @@ class SessionListViewModel: ObservableObject {
 
 struct SessionList: View {
     @StateObject private var viewModel = SessionListViewModel()
-    @State private var showingInfo = false
     @State private var showingSettings = false
     @State private var deleting: Recording?
     @State private var exporting: Recording?
     @State private var renaming: Recording?
     @State private var newName = ""
+    @State private var rowsRefresh = 0
 
     var body: some View {
         NavigationStack {
@@ -85,8 +85,9 @@ struct SessionList: View {
                     List {
                         ForEach(viewModel.sessions, id: \.objectID) { recording in
                             NavigationLink(value: recording) {
-                                SessionRow(session: recording)
+                                SessionRow(session: recording, refresh: rowsRefresh)
                             }
+                            .listRowBackground(Color.appSurface)
                             // A long press: what can be done with a recording without opening it.
                             .contextMenu {
                                 Button {
@@ -94,41 +95,44 @@ struct SessionList: View {
                                     renaming = recording
                                 } label: { Label("Rename", systemImage: "pencil") }
                                 Button { exporting = recording } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                                // A trimmed recording back to the whole one (Odometry/RecordingTrim.swift): nothing was deleted.
+                                if let directory = recording.directoryPath(), RecordingTrim.of(directory) != nil {
+                                    Button {
+                                        RecordingTrim.reset(directory)
+                                        rowsRefresh += 1
+                                    } label: { Label("Back to the original", systemImage: "arrow.uturn.backward") }
+                                }
                                 Button(role: .destructive) { deleting = recording } label: { Label("Delete", systemImage: "trash") }
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 // Not the destructive role: the row stays until the question is answered.
                                 Button { deleting = recording } label: { Label("Delete", systemImage: "trash") }
-                                    .tint(Color("DangerColor"))
+                                    .tint(Color.appDanger)
                             }
                         }
                     }
+                    .listStyle(.insetGrouped)
+                    .listRowSpacing(10)
                     .scrollContentBackground(.hidden)
+                    // Room under the last card for the floating button.
+                    .contentMargins(.bottom, 90, for: .scrollContent)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color("BackgroundColor").ignoresSafeArea())
+            .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle("Recordings")
+            // Back from a recording's page: its trim and path may have changed.
+            .onAppear { rowsRefresh += 1 }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
-                        .tint(Color("TextColor"))
-                    Button { showingInfo = true } label: { Image(systemName: "info.circle") }
-                        .accessibilityLabel("About this app")
-                        .tint(Color("TextColor"))
+                        .tint(Color.appText)
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                NavigationLink(destination: NewSessionView()) {
-                    Label("New recording", systemImage: "record.circle")
-                        .font(.title3)
-                        .padding(.horizontal, 26)
-                        .padding(.vertical, 16)
-                        .background(Color("TextColor"), in: Capsule())
-                        .foregroundColor(Color("LightColor"))
-                }
-                .padding(.bottom, 12)
+                NewRecordingButton()
+                    .padding(.bottom, 12)
             }
             .navigationDestination(for: Recording.self) { recording in
                 if let directory = recording.directoryPath() {
@@ -138,8 +142,8 @@ struct SessionList: View {
                                   onDelete: { viewModel.delete(recording) })
                 }
             }
-            .sheet(isPresented: $showingSettings) { SettingsView() }
-            .sheet(isPresented: $showingInfo) { InformationView() }
+            // The settings page, pushed as from the recording page's gear: one page, no sheet.
+            .navigationDestination(isPresented: $showingSettings) { SettingsPage() }
             .sheet(item: $exporting) { recording in
                 if let directory = recording.directoryPath() {
                     ExportView(directory: directory) { exporting = nil }
@@ -167,6 +171,33 @@ struct SessionList: View {
             .onAppear {
                 viewModel.fetchSessions()
                 (UIApplication.shared.delegate as? AppDelegate)?.appDaemon?.removeDeletedEntries()
+            }
+        }
+    }
+}
+
+/// The way to the camera page: amber Liquid Glass from iOS 26 on, a plain amber capsule before.
+struct NewRecordingButton: View {
+    private var label: some View {
+        Label("New recording", systemImage: "record.circle")
+            .textFont(.title)
+            .textTone(.onAccent)
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            NavigationLink(destination: NewSessionView()) {
+                label.padding(.horizontal, 12).padding(.vertical, 8)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Color.appAccentFill)
+        } else {
+            NavigationLink(destination: NewSessionView()) {
+                label
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 16)
+                    .background(Color.appAccentFill, in: Capsule())
+                    .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
             }
         }
     }

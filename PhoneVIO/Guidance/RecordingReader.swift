@@ -16,6 +16,20 @@ import AVFoundation
 import CoreVideo
 import simd
 
+/// odometry.csv as the passes after the recording read it: within the recording's trim, if it
+/// has one (`RecordingTrim.framesForPass`), else as stored.
+func readPassFrames(_ directory: URL) -> [String: [Double]] {
+    let table = readNumberTable(directory.appendingPathComponent("odometry.csv"))
+    return RecordingTrim.of(directory).map { $0.framesForPass(table) } ?? table
+}
+
+/// imu.csv as the passes after the recording read it: within the recording's trim and the IMU
+/// kept before it (`RecordingTrim.imuForPass`), else as stored.
+func readPassImu(_ directory: URL) -> [String: [Double]] {
+    let table = readNumberTable(directory.appendingPathComponent("imu.csv"))
+    return RecordingTrim.of(directory).map { $0.imuForPass(table) } ?? table
+}
+
 /// A table of numbers with a header line; cells that are not numbers become nan.
 func readNumberTable(_ url: URL) -> [String: [Double]] {
     guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
@@ -86,14 +100,14 @@ func runRecordingPass(directory: URL, config cfg: RecordingPassConfig = Recordin
 /// The tracking part of a pass: every picture of the video the lane chooses, tracked.
 /// `progress` as for `runRecordingPass` (0 to 0.9).
 func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: ((Double) -> Bool)? = nil) throws -> TrackingLane {
-    // Frame times and intrinsics.
-    let frames = readNumberTable(directory.appendingPathComponent("odometry.csv"))
+    // Frame times and intrinsics, within the recording's trim (`readPassFrames`).
+    let frames = readPassFrames(directory)
     guard let frameT = frames["timestamp"], frameT.count >= 10 else { throw RecordingPassError.missing("odometry.csv") }
     func middle(_ name: String) -> Double? { frames[name].map { median($0.filter { $0.isFinite }) } }
     guard let fx = middle("fx"), let fy = middle("fy"), let cx = middle("cx"), let cy = middle("cy"), fx.isFinite else {
         throw RecordingPassError.missing("the intrinsics in odometry.csv")
     }
-    let imu = mergedImu([readNumberTable(directory.appendingPathComponent("imu.csv"))])
+    let imu = mergedImu([readPassImu(directory)])
     guard imu.count >= 10 else { throw RecordingPassError.missing("imu.csv") }
 
     // The video of the recording; waited for while it is still being closed (right after a recording).

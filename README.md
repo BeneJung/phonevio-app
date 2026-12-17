@@ -20,6 +20,13 @@ git clone https://github.com/BeneJung/phonevio-ios.git PhoneVIO && cd PhoneVIO
 open PhoneVIO.xcodeproj        # scheme PhoneVIO; choose your team and bundle identifier, then Run
 ```
 
+Or from the command line, on an iPhone connected to the Mac:
+
+```bash
+scripts/install_on_iphone.sh                      # full app, with ORB-SLAM3
+scripts/install_on_iphone_without_orbslam3.sh     # as in the App Store, without ORB-SLAM3
+```
+
 The app is pure Swift (no CocoaPods, no C++).
 
 ## What this fork adds

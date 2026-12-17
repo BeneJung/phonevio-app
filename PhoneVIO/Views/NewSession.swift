@@ -1,58 +1,39 @@
 //
 //  NewSession.swift
-//  Stray Scanner
+//  PhoneVIO
 //
-//  Created by Kenneth Blomqvist on 11/28/20.
-//  Copyright © 2020 Stray Robots. All rights reserved.
+//  The camera page, opened from the list by "New recording". The page itself is a UIKit
+//  controller (RecordSessionViewController); it closes itself once a recording is saved.
 //
 
 import SwiftUI
 
-struct NavigationConfigurator: UIViewControllerRepresentable {
-    var configure: (UINavigationController) -> Void = { _ in }
+/// The camera page's controller in SwiftUI.
+struct RecordingCamera: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
 
-    func makeUIViewController(context: UIViewControllerRepresentableContext<NavigationConfigurator>) -> UIViewController {
-        UIViewController()
-    }
-    func updateUIViewController(_ uiViewController: UIViewController, context: UIViewControllerRepresentableContext<NavigationConfigurator>) {
-        if let nc = uiViewController.navigationController {
-            self.configure(nc)
+    func makeUIViewController(context: Context) -> RecordSessionViewController {
+        let controller = RecordSessionViewController(nibName: "RecordSessionView", bundle: nil)
+        controller.setDismissFunction { [weak controller] in
+            dismiss()
+            controller?.setDismissFunction(nil)
         }
+        return controller
     }
+
+    func updateUIViewController(_ controller: RecordSessionViewController, context: Context) {}
 }
 
-struct RecordSessionManager: UIViewControllerRepresentable {
-    @Environment(\.presentationMode) var presentationMode: Binding<PresentationMode>
-    
-    func makeUIViewController(context: Context) -> some UIViewController {
-        let viewController = RecordSessionViewController(nibName: "RecordSessionView", bundle: nil)
-        viewController.setDismissFunction {
-            presentationMode.wrappedValue.dismiss()
-            viewController.setDismissFunction(Optional.none)
-        }
-        return viewController
-    }
-
-    func updateUIViewController(_ uiViewController: UIViewControllerType, context: Context) {}
-}
-
-struct NewSessionView : View {
-    
+struct NewSessionView: View {
     var body: some View {
-        RecordSessionManager()
-            .padding(.vertical, 0.0)
-            .navigationBarTitle("Recording")
+        // The settings are on the list's page.
+        RecordingCamera()
+            .ignoresSafeArea()
+            .navigationTitle("Recording")
             .navigationBarTitleDisplayMode(.inline)
-            .edgesIgnoringSafeArea(.all)
-            .background(NavigationConfigurator { nc in
-                nc.navigationBar.barTintColor = UIColor(named: "BackgroundColor")
-            })
-
     }
 }
 
-struct NewSessionView_Previews: PreviewProvider {
-    static var previews: some View {
-        NewSessionView()
-    }
+#Preview {
+    NavigationStack { NewSessionView() }
 }

@@ -2,34 +2,39 @@
 //  InformationView.swift
 //  PhoneVIO
 //
-//  The settings (the gear on the start page) and what the app is (the "i").
-//  Based on Stray Scanner's page by Kenneth Blomqvist (Stray Robots, 2021).
+//  The settings (the gear on the start page and on the recording page) and About & Licenses.
 //
 
 import SwiftUI
 
 /// The two settings: whether the tracked points are drawn on the camera picture, and loop
 /// closing. Everything else is fixed at what measured best (focus held while recording, every
-/// picture, ...; docs/OWN_VIO.md).
-struct SettingsView: View {
-    @Environment(\.dismiss) private var dismiss
+/// picture, ...; docs/OWN_VIO.md). Pushed from the start page and from the recording page.
+struct SettingsPage: View {
     @AppStorage(MapPointsUserDefaultsKey) private var mapPoints = true
     @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(footer: Text("White dots: points being followed. Green: points in the map (move sideways to add them).")) {
-                    Toggle("Show tracked points", isOn: $mapPoints)
-                }
-                Section(footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {
-                    Toggle("Loop closing", isOn: $loopClosing)
+        Form {
+            Section(header: Text("Recording: screen"),
+                    footer: Text("White dots: points being followed. Green: points in the map (move sideways to add them). In dim light only points that move with the scene are shown.")) {
+                Toggle("Show tracked points", isOn: $mapPoints)
+            }
+            Section(header: Text(MethodNames.own),
+                    footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {
+                Toggle("Loop closing", isOn: $loopClosing)
+            }
+            Section {
+                NavigationLink("About & Licenses") {
+                    InformationView(inSheet: false)
                 }
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.appBackground.ignoresSafeArea())
+        .tint(Color.appAccentFill)
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -39,18 +44,28 @@ struct InformationView: View {
     /// The name the phone shows for the app, also in the Files app.
     private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "this app"
 
+    /// Shown in its own sheet with a Done button; false where it is pushed (Settings > About & Licenses).
+    var inSheet = true
+
     var body: some View {
-        NavigationStack {
+        if inSheet {
+            NavigationStack {
+                content.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("""
-This app records video, camera intrinsics and motion sensor data on any iPhone and computes the camera's path and a map of the scene on the phone, with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation; no calibration needed). ARKit's own path is recorded beside it to compare with.
-
-It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM from any smartphone" (Vision Algorithms for Mobile Robotics, University of Zurich).
+This app records video, camera intrinsics and motion sensor data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed).
 """)
                     heading("Getting recordings off the phone")
                     Text("""
-1. Export: open a recording and tap the export button at the top, then send it by AirDrop or mail, or save it to Files.
+1. Export: open a recording and tap the export button at the top. Choose what to include and the format, then send it by AirDrop or mail, or save it to Files.
 
 2. Files app: Browse > On My iPhone > \(appName). Each recording is one folder.
 
@@ -58,10 +73,12 @@ It is a fork of Stray Scanner, made for the mini-project "Zero-friction VIO/SLAM
 """)
                     heading("Licence and source code")
                     Text("""
-This app is free software under the GNU General Public License, version 3 (GPLv3): you may run, study, share and change it under the terms of that licence. It comes without any warranty. It builds on Stray Scanner by Stray Robots (MIT licence).
+This app is free software under the GNU General Public License, version 3 (GPLv3): you may run, study, share and change it under the terms of that licence. It comes without any warranty.
 """)
                     link("Source code of this app", "https://github.com/BeneJung/phonevio-ios")
                     link("The GPLv3", "https://www.gnu.org/licenses/gpl-3.0.html")
+                    heading("Stray Scanner")
+                    Text(InformationView.strayParts)
                     link("Stray Scanner", "https://github.com/StrayRobots/scanner")
                     heading("Disclaimer")
                     Text("This application is provided as is.\nIn no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
@@ -69,15 +86,30 @@ This app is free software under the GNU General Public License, version 3 (GPLv3
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
             }
-            .background(Color("BackgroundColor").ignoresSafeArea())
-            .navigationTitle("About")
+            .background(Color.appBackground.ignoresSafeArea())
+            .navigationTitle("About & Licenses")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
     }
 
+    /// What still comes from Stray Scanner, and its MIT notice, which must travel with it. Shorten
+    /// the list as parts are replaced; when none is left, the section goes.
+    static let strayParts = """
+These parts of the app come from Stray Scanner by Stray Robots, changed and extended for this app: the recording screen's controller and layout, the drawing of the camera picture (renderer and Metal shaders), and the writers that store a recording (video, motion sensors, camera poses and intrinsics). Everything else, including the look of the app, the list of recordings and the record button, is our own. Stray Scanner's licence:
+
+Copyright 2023 Stray Robots, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+"""
+
     private func heading(_ text: String) -> some View {
-        Text(text).font(.title3).fontWeight(.bold).padding(.top, 14)
+        Text(text)
+            .textFont(.symbol)
+            .fontWeight(.bold)
+            .padding(.top, 14)
     }
 
     @ViewBuilder
@@ -85,5 +117,11 @@ This app is free software under the GNU General Public License, version 3 (GPLv3
         if let url = URL(string: destination) {
             Link(text, destination: url).padding(.vertical, 4)
         }
+    }
+}
+
+struct InformationView_Previews: PreviewProvider {
+    static var previews: some View {
+        InformationView()
     }
 }

@@ -56,6 +56,13 @@ struct ExportOptions {
     var mapFormats: [MapFormat] = [.ply]
     var frame = WorldFrame.gravity
     var preview = false               // also the result computed while recording
+    /// A trimmed recording (RecordingTrim.swift) as it was recorded, with its first result, instead
+    /// of its stretch. No effect on a recording that is not trimmed.
+    var original = false
+    /// Writes the stretch of the video (the recording's folder, the target file, the trim) and returns
+    /// the times of the first and last row whose pictures it wrote (Helpers/TrimmedVideo.swift, the
+    /// app's). Nil (the checks): the whole video goes along, and the README says so.
+    var cutVideo: ((URL, URL, RecordingTrim) throws -> RecordingTrim)? = nil
 }
 
 /// One pose of the stored trajectory: time [ns], position, quaternion x y z w.
@@ -186,8 +193,9 @@ func gravityFrame(up: V3, first: StoredPose) -> (A: simd_double3x3, origin: V3)?
 }
 
 /// Whether a recording's folder holds a result of the phone.
-func hasStoredResult(_ directory: URL) -> (full: Bool, preview: Bool) {
-    let folder = directory.appendingPathComponent("phone_vio")
+/// `original`: of a trimmed recording, the result of the whole recording instead of its stretch's.
+func hasStoredResult(_ directory: URL, original: Bool = false) -> (full: Bool, preview: Bool) {
+    let folder = original ? directory.appendingPathComponent("phone_vio") : resultsFolder(directory)
     func there(_ name: String) -> Bool { FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) }
     return (there("trajectory.txt"), there("live_trajectory.txt"))
 }
@@ -202,14 +210,22 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
     try fm.createDirectory(at: target, withIntermediateDirectories: true)
     var written: [String] = []
     var readme = "Export from PhoneVIO.\n"
+    // The stretch of a trimmed recording, unless the original is asked for.
+    let trim = options.original ? nil : RecordingTrim.of(directory)
+    let results = options.original ? directory.appendingPathComponent("phone_vio") : resultsFolder(directory)
 
-    if options.recording {
+    if options.recording, let trim = trim {
+        written += try exportStretch(directory, trim: trim, results: results, cutVideo: options.cutVideo, to: target, readme: &readme)
+    } else if options.recording {
         // The recording as stored, by hard links where possible: no second copy of the video.
         for name in try fm.contentsOfDirectory(atPath: directory.path).sorted() {
+            if name == RecordingTrim.fileName { continue }   // the trim is the app's, not the recording's
             let source = directory.appendingPathComponent(name), goal = target.appendingPathComponent(name)
             do { try fm.linkItem(at: source, to: goal) } catch { try fm.copyItem(at: source, to: goal) }
             written.append(name)
         }
+        // The result of a stretch is not the recording's.
+        try? fm.removeItem(at: RecordingTrim.resultsFolder(target))
         readme += "\nThe recording as the app stored it:\n"
         readme += "rgb.mp4            the video\n"
         readme += "odometry.csv       per frame: time [s], ARKit pose, focal lengths and principal point [px]\n"
@@ -222,8 +238,8 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
     }
 
     if options.result {
-        let folder = directory.appendingPathComponent("phone_vio")
-        let stored = hasStoredResult(directory)
+        let folder = results
+        let stored = hasStoredResult(directory, original: options.original)
         var sets: [String] = []
         if stored.full { sets.append("") }
         if stored.preview && (options.preview || !stored.full) { sets.append("live_") }
@@ -303,4 +319,111 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
     try readme.write(to: target.appendingPathComponent("README.txt"), atomically: true, encoding: .utf8)
     written.append("README.txt")
     return written
+}
+
+/// The stretch of a trimmed recording (RecordingTrim.swift) as a recording of its own, made now in
+/// `target`: the video's pictures of the stretch (`cutVideo`), the rows of every table with times in
+/// it (imu.csv from `RecordingTrim.imuLead` s before), the depth files of its frames, the result of
+/// the stretch as phone_vio. Files are hard links where they are kept whole. Returns the files written.
+func exportStretch(_ directory: URL, trim given: RecordingTrim, results: URL, cutVideo: ((URL, URL, RecordingTrim) throws -> RecordingTrim)?,
+                   to target: URL, readme: inout String) throws -> [String] {
+    let fm = FileManager.default
+    var written: [String] = []
+    func link(_ source: URL, _ goal: URL) throws {
+        do { try fm.linkItem(at: source, to: goal) } catch { try fm.copyItem(at: source, to: goal) }
+    }
+    // The video first: the rows kept are those whose pictures it wrote.
+    var trim = given
+    let video = directory.appendingPathComponent("rgb.mp4")
+    var wholeVideo = false
+    if fm.fileExists(atPath: video.path) {
+        if let cut = cutVideo {
+            trim = try cut(directory, target.appendingPathComponent("rgb.mp4"), given)
+        } else {
+            try link(video, target.appendingPathComponent("rgb.mp4"))
+            wholeVideo = true
+        }
+        written.append("rgb.mp4")
+    } else {
+        throw NSError(domain: "PhoneVIO", code: 2, userInfo: [NSLocalizedDescriptionKey:
+            "This recording has no video, so its trimmed stretch cannot be exported. Export the original instead."])
+    }
+    // The frame numbers kept (`frame` of odometry.csv): the names of the depth files.
+    var kept = Set<Int>()
+    var firstFrame = Double.infinity
+    if let text = try? String(contentsOf: directory.appendingPathComponent("odometry.csv"), encoding: .utf8) {
+        let table = readNumberLinesForTrim(text)
+        if let t = table["timestamp"] {
+            firstFrame = t.filter { $0.isFinite }.min() ?? .infinity
+            if let frame = table["frame"] {
+                for k in t.indices where k < frame.count && t[k].isFinite && t[k] >= trim.start - 1e-6 && t[k] <= trim.end + 1e-6 && frame[k].isFinite {
+                    kept.insert(Int(frame[k]))
+                }
+            }
+        }
+    }
+    let cutsStart = trim.start > firstFrame + 1e-6
+    for name in try fm.contentsOfDirectory(atPath: directory.path).sorted() {
+        let source = directory.appendingPathComponent(name), goal = target.appendingPathComponent(name)
+        switch name {
+        case "rgb.mp4", "phone_vio", RecordingTrim.fileName:
+            continue
+        case "preroll":
+            // What was kept from before the record button (older recordings) lies before the stretch if its start is cut.
+            if cutsStart { continue }
+            try link(source, goal)
+        case "depth", "confidence", "distortion":
+            try fm.createDirectory(at: goal, withIntermediateDirectories: true)
+            for file in (try? fm.contentsOfDirectory(atPath: source.path)) ?? [] {
+                guard let number = Int(file.split(separator: ".").first ?? ""), kept.contains(number) else { continue }
+                try link(source.appendingPathComponent(file), goal.appendingPathComponent(file))
+            }
+        default:
+            if name.hasSuffix(".csv"), let text = try? String(contentsOf: source, encoding: .utf8),
+               let cut = RecordingTrim.lines(text, from: name == "imu.csv" ? trim.start - RecordingTrim.imuLead : trim.start - 1e-6,
+                                             to: name == "imu.csv" ? trim.end + RecordingTrim.imuLead : trim.end + 1e-6) {
+                try cut.write(to: goal, atomically: true, encoding: .utf8)
+            } else {
+                try link(source, goal)
+            }
+        }
+        written.append(name)
+    }
+    // The result of the stretch, as the recording's phone_vio.
+    let files = ((try? fm.contentsOfDirectory(atPath: results.path)) ?? []).filter { !$0.hasPrefix(".") }
+    let resultFiles = files.filter { var folder: ObjCBool = false
+        return fm.fileExists(atPath: results.appendingPathComponent($0).path, isDirectory: &folder) && !folder.boolValue }
+    if !resultFiles.isEmpty {
+        let out = target.appendingPathComponent("phone_vio")
+        try fm.createDirectory(at: out, withIntermediateDirectories: true)
+        for file in resultFiles { try link(results.appendingPathComponent(file), out.appendingPathComponent(file)) }
+        written.append("phone_vio")
+    }
+    readme += "\nThe recording, trimmed on the phone to " + String(format: "%.3f s to %.3f s", trim.start, trim.end)
+    readme += String(format: " (%.1f s; host clock, as every time in it):\n", trim.duration)
+    readme += wholeVideo ? "rgb.mp4            the whole video (this build cannot cut it): use the rows of odometry.csv by their frame numbers\n"
+                         : "rgb.mp4            the video's pictures of the stretch, one per row of odometry.csv, in order\n"
+    readme += "odometry.csv       the rows of the stretch, as recorded (the frame numbers are kept: they name the depth files)\n"
+    readme += String(format: "imu.csv            the IMU from %.1f s before the stretch to as long after it, so a method starts as on a whole recording\n", RecordingTrim.imuLead)
+    readme += "other .csv files   their lines with times in the stretch; depth/, confidence/: the files of its frames\n"
+    readme += "phone_vio          the phone's result of the stretch\n"
+    if cutsStart { readme += "preroll/           left out: what came before the record button lies before the stretch\n" }
+    readme += "The original recording stays on the phone; export it with \"Original\" on the export page.\n"
+    return written
+}
+
+/// A table's text as `readNumberTable` reads it (that function is not compiled into export_check).
+private func readNumberLinesForTrim(_ text: String) -> [String: [Double]] {
+    var lines = text.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }).makeIterator()
+    guard let head = lines.next() else { return [:] }
+    let names = head.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+    var columns = [[Double]](repeating: [], count: names.count)
+    while let line = lines.next() {
+        let cells = line.split(separator: ",", omittingEmptySubsequences: false)
+        if cells.count < names.count { continue }
+        for i in 0..<names.count { columns[i].append(Double(cells[i].trimmingCharacters(in: .whitespaces)) ?? .nan) }
+    }
+    var out: [String: [Double]] = [:]
+    for (i, name) in names.enumerated() where !name.isEmpty { out[name] = columns[i] }
+    return out
 }

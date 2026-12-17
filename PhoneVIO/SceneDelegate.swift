@@ -1,9 +1,9 @@
 //
 //  SceneDelegate.swift
-//  Stray Scanner
+//  PhoneVIO
 //
-//  Created by Kenneth Blomqvist on 11/15/20.
-//  Copyright © 2020 Stray Robots. All rights reserved.
+//  The app's window: the list of recordings, in the app's colours. In the simulator, a
+//  page can be opened directly for a look (see the environment variables below).
 //
 
 import UIKit
@@ -14,20 +14,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        // Use this method to optionally configure and attach the UIWindow `window` to the provided UIWindowScene `scene`.
-        // If using a storyboard, the `window` property will automatically be initialized and attached to the scene.
-        // This delegate does not imply the connecting scene or session are new (see `application:configurationForConnectingSceneSession` instead).
-
-        // Get the managed object context from the shared persistent container.
         let context = (UIApplication.shared.delegate as! AppDelegate).persistentContainer.viewContext
-
-        // Create the SwiftUI view and set the context as the value for the managedObjectContext environment keyPath.
-        // Add `@Environment(\.managedObjectContext)` in the views that will need the context.
         let sessionList = SessionList().environment(\.managedObjectContext, context)
-
-        // Use a UIHostingController as window root view controller.
         if let windowScene = scene as? UIWindowScene {
             let window = UIWindow(windowScene: windowScene)
+            // The app's own colours: amber for what can be tapped, navy for titles (Components.swift).
+            window.tintColor = .appAccent
+            UINavigationBar.appearance().largeTitleTextAttributes = [.foregroundColor: UIColor.appText]
+            UINavigationBar.appearance().titleTextAttributes = [.foregroundColor: UIColor.appText]
             window.rootViewController = UIHostingController(rootView: sessionList)
             #if targetEnvironment(simulator)
             // For looking at a page without a camera (xcrun simctl launch with SIMCTL_CHILD_...):
@@ -39,7 +33,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                     RecordingPage(model: ResultModel(directory: url), title: url.lastPathComponent, recorded: "preview", onDelete: {})
                 })
             } else if env["P2V_PREVIEW_SETTINGS"] != nil {
-                window.rootViewController = UIHostingController(rootView: SettingsView())
+                window.rootViewController = UIHostingController(rootView: NavigationStack { SettingsPage() })
             }
             #endif
             self.window = window
@@ -47,8 +41,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+
     func sceneDidEnterBackground(_ scene: UIScene) {
-        // Save changes in the application's managed object context when the application transitions to the background.
         (UIApplication.shared.delegate as? AppDelegate)?.saveContext()
     }
 

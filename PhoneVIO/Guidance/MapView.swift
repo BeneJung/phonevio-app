@@ -16,12 +16,17 @@ import simd
 import os
 
 final class MapView: UIView {
-    /// Called on a single tap.
-    var onTap: (() -> Void)?
+    /// Called on a single tap. Set, a tap answers at once: the double tap that resets the view is
+    /// switched off, since it would hold every single tap back until it is sure no second follows.
+    var onTap: (() -> Void)? { didSet { arrangeTaps() } }
+    private let doubleTap = UITapGestureRecognizer()
+    private var singleTap: UITapGestureRecognizer?
     /// Larger text and marks for the full size view.
     var large = false { didSet { setNeedsDisplay() } }
     /// The colour of the path shown. On a recording's page each engine has its own.
     var pathColour = UIColor.systemOrange { didSet { setNeedsDisplay() } }
+    /// What the colours mean, along the bottom where there is room (the live map; Peter Lehmann, 17 Dec 2026).
+    var showsLegend = false { didSet { setNeedsDisplay() } }
     /// Other paths in the same world, drawn thinner under the one shown (other engines' results).
     var others: [(path: [SIMD3<Float>], colour: UIColor)] = [] { didSet { setNeedsDisplay() } }
     /// A place on the path that is marked: where the camera was at the moment the video shows.
@@ -53,15 +58,30 @@ final class MapView: UIView {
         accessibilityLabel = "Map of the recording so far"
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(panned)))
         addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
-        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
-        double.numberOfTapsRequired = 2
-        addGestureRecognizer(double)
+        doubleTap.addTarget(self, action: #selector(doubleTapped))
+        doubleTap.numberOfTapsRequired = 2
+        arrangeTaps()
+    }
+
+    /// With `onTap`: one tap, answered at once. Without: one tap (to pick) and two (to reset).
+    private func arrangeTaps() {
+        if let old = singleTap { removeGestureRecognizer(old) }
+        removeGestureRecognizer(doubleTap)
         let single = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        single.require(toFail: double)
+        if onTap == nil {
+            addGestureRecognizer(doubleTap)
+            single.require(toFail: doubleTap)
+        }
         addGestureRecognizer(single)
+        singleTap = single
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Back to the standard view: not turned, not zoomed.
+    func resetView() {
+        doubleTapped()
+    }
 
     func reset() {
         shot = nil
@@ -182,14 +202,14 @@ final class MapView: UIView {
         let lost = shot.map { $0.maps > 0 && !$0.located } ?? false
         ctx.setFillColor(UIColor.black.withAlphaComponent(0.62).cgColor)
         ctx.fill(bounds)
-        let small = UIFont.systemFont(ofSize: large ? 15 : 11, weight: .semibold)
-        func write(_ text: String, at point: CGPoint, color: UIColor = .white, fromRight: Bool = false) {
+        let small = (large ? TextStyle.mapLabelLarge : TextStyle.mapLabel).uiFont
+        func write(_ text: String, at point: CGPoint, color: UIColor = TextTone.onDark.uiColor, fromRight: Bool = false) {
             let attributes: [NSAttributedString.Key: Any] = [.font: small, .foregroundColor: color]
             let size = (text as NSString).size(withAttributes: attributes)
             (text as NSString).draw(at: CGPoint(x: fromRight ? point.x - size.width : point.x, y: point.y), withAttributes: attributes)
         }
         guard let s = shot, hasExtent, s.maps > 0 else {
-            write("Move sideways to start the map", at: CGPoint(x: 8, y: 6))
+            write("No map yet", at: CGPoint(x: 8, y: 6))   // what to do is said at the top of the picture
             return
         }
         guard let view = projection() else { return }
