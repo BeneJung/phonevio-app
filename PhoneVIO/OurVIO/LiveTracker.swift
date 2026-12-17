@@ -366,6 +366,7 @@ public final class LiveTracker {
         public var turned = SIMD2<Float>(0, 0)      // image motion by the gyro since then
         public var checking = false
         public var stuckMarked = false              // for checks: the stuck test fired on it once
+        public var check: Bool?                     // last such check: true moved with the scene, false stayed put, nil not yet
     }
 
     private struct Level {
@@ -475,6 +476,11 @@ public final class LiveTracker {
     /// The points of the last processed frame, at working resolution: what an odometry
     /// takes as input (the same point keeps its id from frame to frame).
     public var tracks: [(id: Int, x: Float, y: Float)] { points.map { ($0.id, $0.x, $0.y) } }
+
+    /// For each of `tracks`: whether the point was last seen to move with the scene as the
+    /// camera turned (true), to stay put in the image (false), or not checked yet (nil).
+    /// Checked in every picture, also with `stuckBelow` off; for drawing only.
+    public var trackChecks: [Bool?] { points.map { $0.check } }
 
     public func reset() {
         points.removeAll()
@@ -702,21 +708,23 @@ public final class LiveTracker {
                 n.x = q.x
                 n.y = q.y
                 n.residual = (q - pred) / Float(dt)
-                if cfg.stuckBelow > 0 {
-                    if !n.checking { n.checking = true; n.checkedAt = SIMD2<Float>(p.x, p.y); n.turned = SIMD2<Float>(0, 0) }
-                    n.turned += pred - SIMD2<Float>(p.x, p.y)
-                    let should = simd_length(n.turned)
-                    if should >= cfg.stuckAfter * Float(image.height) / 240 {
-                        if stats.brightness < cfg.stuckBelow && simd_distance(q, n.checkedAt) < cfg.stuckShare * should {
-                            stats.stuck += 1
-                            if !n.stuckMarked {
-                                n.stuckMarked = true
-                                if timestamp - n.born < 0.5 { stats.stuckNewYoung += 1 } else { stats.stuckNewOld += 1 }
-                            }
-                            if !cfg.stuckCountOnly { continue }
+                // Checked always (for `trackChecks`, drawing only); acted on only with `stuckBelow` on,
+                // so with it off the tracking is the same as before.
+                if !n.checking { n.checking = true; n.checkedAt = SIMD2<Float>(p.x, p.y); n.turned = SIMD2<Float>(0, 0) }
+                n.turned += pred - SIMD2<Float>(p.x, p.y)
+                let should = simd_length(n.turned)
+                if should >= cfg.stuckAfter * Float(image.height) / 240 {
+                    let stayed = simd_distance(q, n.checkedAt) < cfg.stuckShare * should
+                    if cfg.stuckBelow > 0 && stats.brightness < cfg.stuckBelow && stayed {
+                        stats.stuck += 1
+                        if !n.stuckMarked {
+                            n.stuckMarked = true
+                            if timestamp - n.born < 0.5 { stats.stuckNewYoung += 1 } else { stats.stuckNewOld += 1 }
                         }
-                        n.checkedAt = q; n.turned = SIMD2<Float>(0, 0)
+                        if !cfg.stuckCountOnly { continue }
                     }
+                    n.check = !stayed
+                    n.checkedAt = q; n.turned = SIMD2<Float>(0, 0)
                 }
                 if !n.mappable {
                     // A point can be placed in 3D once it has been seen from two places:

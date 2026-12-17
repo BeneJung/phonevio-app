@@ -461,7 +461,6 @@ struct RecordingPage: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showingExport = false
     @State private var confirmingDelete = false
-    @State private var showingExperiments = false
     @State private var showingViewer = false
 
     /// `onDelete` removes the recording. `onDone` is set where the page stands by itself
@@ -510,7 +509,6 @@ struct RecordingPage: View {
                 }
                 computing
                 if engine == .orbSlam3 { orbSlamViewer }
-                experiments
                 if let summary = state.summary {
                     PageHeading("Details")
                     ResultDetails(sections: summary.sections).id(engine)
@@ -539,9 +537,6 @@ struct RecordingPage: View {
         }
         .sheet(isPresented: $showingExport) {
             ExportView(directory: model.directory) { showingExport = false }
-        }
-        .sheet(isPresented: $showingExperiments, onDismiss: { model.settingsChanged() }) {
-            NavigationStack { ExperimentsView(model: model, onDone: { showingExperiments = false }) }
         }
         .fullScreenCover(isPresented: $showingViewer) {
             if let setup = OrbSlamReplay.Setup.asThePass(model.directory) {
@@ -684,33 +679,6 @@ struct RecordingPage: View {
         }
         .buttonStyle(.plain)
         .disabled(!model.loaded || busy || !orbSlamAvailable)
-    }
-
-    // MARK: Experiments
-
-    /// The way to the runs with other settings: one page for choosing, running and comparing.
-    private var experiments: some View {
-        let kept = RunStore.list(model.directory).count
-        let running = model.state(.variant).progress != nil
-        return Button { showingExperiments = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "slider.horizontal.3").font(.title3).foregroundStyle(Color.accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Try other settings").font(.subheadline.weight(.semibold))
-                    Text(running ? "A run is being computed."
-                         : kept == 0 ? "Change a value of the pipeline, run it, and see it beside this result."
-                                     : "\(kept) run\(kept == 1 ? "" : "s") kept. Compare them, or compute another.")
-                        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .card()
-        }
-        .buttonStyle(.plain)
-        .disabled(!model.loaded)
-        .id(model.runsKept + model.settingsLooked)
     }
 
     // MARK: Recording

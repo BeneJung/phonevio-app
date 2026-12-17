@@ -87,7 +87,12 @@ public struct OdometryConfig {
     // Triangulation angle while the map runs empty: in a frame with fewer than `lowAngleBelow`
     // points fitting its position, new points are placed from `lowAngleDeg` instead of
     // `triParallaxDeg` (docs/OWN_VIO.md, stage 3d: "not tried"). 0: off.
-    public var lowAngleBelow = 0
+    // On since 17 Dec 2026 at 40: fast turns empty the map before new points reach 2 deg. Three
+    // seeds, eight phone recordings and TUM-VI room2-6 (fisheye lens): maps per run 4.3 to 3
+    // (loop 615923db4d), 2 to 1 (87a8d65a1a), 7.7 to 3.7 (room6), 39 to 35 (room5); errors within
+    // the seeds' spread everywhere (rooms against ground truth 2.4/2.6/2.9/4.4/1.8 cm, now
+    // 2.4/2.4/3.0/4.4/1.9).
+    public var lowAngleBelow = 40
     public var lowAngleDeg = 1.0
     // A new point is accepted by its depth uncertainty instead of the angle `triParallaxDeg`
     // (VIO survey, 4 Dec 2026; OKVIS2's updateLandmarks): with the rays' directions known to

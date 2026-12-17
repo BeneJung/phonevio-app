@@ -51,23 +51,23 @@ struct ExportView: View {
                     .disabled(!hasResult)
                 }
                 if includesResult {
-                    Section(header: Text("Format of the path"), footer: Text(pathFormat.detail)) {
+                    Section(header: Text("Path format"), footer: Text(pathFormat.detail)) {
                         Picker("Format", selection: $pathFormat) {
                             ForEach(TrajectoryFormat.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(SegmentedPickerStyle())
                     }
-                    Section(footer: Text("The map is a point cloud in PLY, in metres, coloured where the colour is known.")) {
+                    Section(footer: Text("Point cloud: PLY, in metres, colours from the camera.")) {
                         DisclosureGroup("Advanced", isExpanded: $advanced) {
                             Toggle("Z axis up", isOn: $zUp)
-                            Text(zUp ? "The world has z against gravity, x along the first viewing direction, and starts at the first pose."
-                                     : "The world is the first camera frame, as computed: x right, y down, z forward. Gravity is not along an axis.")
+                            Text(zUp ? "z up, x along the first view, origin at the start."
+                                     : "First camera view: x right, y down, z forward.")
                                 .font(.footnote).foregroundColor(.secondary)
-                            Toggle("Path in the other formats too", isOn: $otherPathFormats)
-                            Toggle("Map also as PCD", isOn: $mapPCD)
-                            Toggle("Map also as XYZ text", isOn: $mapXYZ)
+                            Toggle("All path formats", isOn: $otherPathFormats)
+                            Toggle("Point cloud as PCD too", isOn: $mapPCD)
+                            Toggle("Point cloud as XYZ too", isOn: $mapXYZ)
                             if stored.full && stored.preview {
-                                Toggle("Include the live preview's result", isOn: $withPreview)
+                                Toggle("Live preview too", isOn: $withPreview)
                             }
                         }
                     }
@@ -104,12 +104,12 @@ struct ExportView: View {
     private var whatFooter: String {
         let size = ByteCountFormatter.string(fromByteCount: recordingBytes, countStyle: .file)
         if !hasResult {
-            return "The recording: video, intrinsics, frame times, motion sensors (\(size)). The phone has no result for it yet; the recording's page computes one."
+            return "Video, intrinsics, frame times, motion data (\(size)). No result yet."
         }
         switch content {
-        case .result: return stored.orbSlam3 ? "Path and map computed on this phone, from every engine that ran. Small." : "Path and map computed on this phone. Small."
-        case .recording: return "Video, intrinsics, frame times and motion sensors, as stored (\(size))."
-        case .both: return "The recording as stored and the result in the chosen format (\(size))."
+        case .result: return stored.orbSlam3 ? "Path and point cloud from each engine. Small." : "Path and point cloud. Small."
+        case .recording: return "Video, intrinsics, frame times, motion data (\(size))."
+        case .both: return "Recording and result (\(size))."
         }
     }
 

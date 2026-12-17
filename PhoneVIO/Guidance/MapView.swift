@@ -40,7 +40,7 @@ final class MapView: UIView {
     private var centre = SIMD3<Float>(0, 0, 0)
     private var radius: Float = 1
     private var hasExtent = false
-    private var maxDrawn: Int { large ? 6000 : 1500 }   // the small map has 150 points of side: more cannot be told apart
+    private var maxDrawn: Int { large ? 3000 : 600 }   // the small map has 150 points of side: more cannot be told apart (fewer since 17 Dec 2026: less drawing on the main thread)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -76,8 +76,25 @@ final class MapView: UIView {
         updateExtent(new)
         accessibilityValue = new.metric ? String(format: "%.1f metres, %d points", new.pathLength, new.points.count)
                                         : "\(new.points.count) points, no scale yet"
-        setNeedsDisplay()
+        // Drawn at most every 0.5 s (small) or 0.25 s (large), 17 Dec 2026: the drawing runs on
+        // the main thread, which also shows the camera picture and moves the tracked dots, and
+        // the dots jumped while recording, when this map is shown. The newest snapshot is drawn.
+        let now = CACurrentMediaTime(), gap = large ? 0.25 : 0.5
+        if now - lastDrawn >= gap {
+            lastDrawn = now
+            setNeedsDisplay()
+        } else if !drawPending {
+            drawPending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + gap - (now - lastDrawn)) { [weak self] in
+                guard let self = self else { return }
+                self.drawPending = false
+                self.lastDrawn = CACurrentMediaTime()
+                self.setNeedsDisplay()
+            }
+        }
     }
+    private var lastDrawn: CFTimeInterval = 0
+    private var drawPending = false
 
     @objc private func panned(_ g: UIPanGestureRecognizer) {
         let d = g.translation(in: self)
@@ -273,6 +290,13 @@ final class MapView: UIView {
             ctx.strokePath()
             let label = length >= 1 ? String(format: "%g m", length) : String(format: "%g cm", length * 100)
             write(label, at: CGPoint(x: x1, y: y - small.lineHeight - 3), fromRight: true)
+        }
+        // What the colours mean, where there is room for it.
+        if bounds.width >= 250 {
+            let legend = s.colors.count == s.points.count && !s.points.isEmpty
+                ? "Points: colour from the camera · orange: path · green: phone"
+                : "Points: white (no colour yet) · orange: path · green: phone"
+            write(legend, at: CGPoint(x: 8, y: bounds.height - small.lineHeight - 6), color: UIColor(white: 0.85, alpha: 1))
         }
         if lost {
             ctx.setStrokeColor(UIColor.systemRed.cgColor)

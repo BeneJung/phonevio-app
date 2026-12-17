@@ -27,7 +27,7 @@ struct AppearanceSettings: View {
     }
 
     var body: some View {
-        Toggle("Map points in the camera picture", isOn: $mapPoints)
+        Toggle("Show tracked points", isOn: $mapPoints)
         if lidarDepth && depthPossible {
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(format: "Depth over the camera picture: %.0f %%", 100 * overlay))
@@ -40,7 +40,7 @@ struct AppearanceSettings: View {
         }
     }
 
-    static let footer = "The points the camera follows are drawn into the picture: white at first, green once they have a place in the map. The depth slider is there when LiDAR depth is recorded."
+    static let footer = "White dots: points being followed. Green: points in the map (move sideways to add them). In the dark only points that move with the scene are shown. The depth slider appears when LiDAR depth is recorded."
 }
 
 /// The same controls as a page of their own, for the recording screen.
@@ -344,155 +344,43 @@ enum SettingTexts {
 /// one group per method (each with its own switches, so that each can be compared by itself),
 /// the recording's page, and the values to experiment with.
 struct SettingsView: View {
+    // Three groups only (17 Dec 2026): how the camera records, what the screen shows, and
+    // loop closing. Every other setting was taken off this page and keeps its value (its
+    // default unless it was changed before); the keys are still read in ResultSettings.
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(ResultSettings.autoOwnKey) private var autoOwn = true
-    @AppStorage(ResultSettings.autoOrbSlam3Key) private var autoOrbSlam3 = true
     @AppStorage(ResultSettings.loopClosingKey) private var loopClosing = true
     @AppStorage(ResultSettings.ownLoopClosingKey) private var ownLoopClosing = true
-    @AppStorage(ResultSettings.joinRatesKey) private var joinRates = true
-    @AppStorage(ResultSettings.measureReadoutKey) private var measureReadout = false
-    @AppStorage(ResultSettings.correctReadoutKey) private var correctReadout = false
-    @AppStorage(ResultSettings.orbSlam3EarlyIntrinsicsKey) private var orbEarlyIntrinsics = false
-    @AppStorage(ResultSettings.orbSlam3MountingCalibrationKey) private var orbMountingCalibration = false
-    @AppStorage(ResultSettings.ownMountingCalibrationKey) private var ownMountingCalibration = false
-    @AppStorage(ResultSettings.arkitReferenceKey) private var arkitReference = false
     @AppStorage(LidarDepthUserDefaultsKey) private var lidarDepth = false
     @AppStorage(CameraLockUserDefaultsKey) private var cameraLock = 0
-    @AppStorage(MaxExposureUserDefaultsKey) private var maxExposure = 0
-    @AppStorage(PageSettings.comparePathsKey) private var comparePaths = true
-    @AppStorage(PageSettings.videoFollowsKey) private var videoFollows = true
-    @AppStorage(PageSettings.pointsOnVideoKey) private var pointsOnVideo = true
-    @AppStorage(ResultSettings.ownScaledDecodeKey) private var ownScaledDecode = false
-    @AppStorage(ResultSettings.ownTrackerVImageKey) private var ownTrackerVImage = false
-    @AppStorage(ResultSettings.ownTrackerGPUKey) private var ownTrackerGPU = false
-    @AppStorage(ResultSettings.ownTrackerGPUCheckOnProcessorKey) private var ownTrackerGPUCheckOnProcessor = false
-    @AppStorage(CompressedDepthUserDefaultsKey) private var compressedDepth = false
-    @AppStorage(ResultSettings.ownDuringRecordingKey) private var ownDuringRecording = false
-    @AppStorage(ResultSettings.videoPiecesKey) private var videoPieces = false
-    @AppStorage(ResultSettings.duringCameraFramesKey) private var cameraFrames = false
-    @AppStorage(ResultSettings.orbSlam3DuringRecordingKey) private var orbDuringRecording = false
-    @AppStorage(CaptureSourceUserDefaultsKey) private var captureSource = CaptureSourceKind.arkit.rawValue
-    @State private var about: SettingAbout?
-
-    /// The source chosen; ARKit unless the camera only was chosen (as CaptureSourceKind.current).
-    private var source: CaptureSourceKind { CaptureSourceKind(rawValue: captureSource) ?? .arkit }
 
     var body: some View {
         NavigationStack {
             Form {
-                // Where the pictures come from (5 Dec 2026): ARKit, as every recording until then, or
-                // the camera alone. Read when the recording screen opens.
-                Section(header: Text("Camera"),
-                        footer: Text("With ARKit, recording works as before, with ARKit's path to compare with. \"\(CaptureSourceKind.direct.title)\" records the camera without ARKit, so the recording has no ARKit path and nothing ARKit-assisted applies to it. The camera settings are written into the recording (capture.json). The choice takes effect the next time the recording screen opens.")) {
-                    Picker("Recorded with", selection: Binding(get: { source }, set: { captureSource = $0.rawValue })) {
-                        ForEach(CaptureSourceKind.allCases, id: \.self) { kind in
-                            Text(kind.title).tag(kind)
-                        }
+                Section(header: Text("Recording"),
+                        footer: Text("Locked gives a more exact path. Use Automatic only between very near and far scenes. LiDAR depth is stored with the recording; path and map don't use it.")) {
+                    Picker("Focus while recording", selection: $cameraLock) {
+                        Text("Locked").tag(CameraLock.focus.rawValue)
+                        Text("Locked, exposure too").tag(CameraLock.focusAndExposure.rawValue)
+                        Text("Automatic").tag(CameraLock.off.rawValue)
+                    }
+                    if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+                        Toggle("Record LiDAR depth", isOn: $lidarDepth)
                     }
                 }
-                // What is recorded
-                if source == .direct {
-                    DirectCameraRows { about = $0 }
-                } else {
-                    Section(header: Text("Recording: camera"),
-                            footer: Text("Locked keeps the lens where autofocus left it at the start, so the camera's geometry stays the same. A limit on the exposure keeps pictures sharp in dim light and makes them noisier.")) {
-                        Picker("Focus while recording", selection: $cameraLock) {
-                            Text("Locked").tag(CameraLock.focus.rawValue)
-                            Text("Locked, exposure too").tag(CameraLock.focusAndExposure.rawValue)
-                            Text("Automatic").tag(CameraLock.off.rawValue)
-                        }
-                        Picker("Longest exposure", selection: $maxExposure) {
-                            Text("Automatic").tag(0)
-                            Text("1/60 s").tag(60)
-                            Text("1/120 s").tag(120)
-                            Text("1/250 s").tag(250)
-                        }
-                        if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
-                            Toggle("Record LiDAR depth", isOn: $lidarDepth)
-                            if lidarDepth {
-                                SettingToggle(about: SettingTexts.compressedDepth, isOn: $compressedDepth, indented: true) { about = $0 }
-                            }
-                        }
-                    }
-                }
-                Section(header: Text("Recording: screen"), footer: Text(AppearanceSettings.footer)) {
+                Section(header: Text("Screen"), footer: Text(AppearanceSettings.footer)) {
                     AppearanceSettings()
                 }
-                // The inputs of the methods that compute while recording (each method has its own switch).
-                Section(header: Text("Recording: computing during it"),
-                        footer: Text("What a method switched to \"Compute during the recording\" reads while recording. Without either, it computes after the recording.")) {
-                    SettingToggle(about: SettingTexts.videoPieces, isOn: $videoPieces) { about = $0 }
-                    SettingToggle(about: SettingTexts.cameraFrames, isOn: $cameraFrames) { about = $0 }
-                }
-                // What is computed from it: one group per method, each with its own switches.
-                // A switch that changes results is off unless measured to help, so that its
-                // effect can be seen; the "i" says what was measured.
-                Section(header: Text(ResultSettings.ownTitle),
-                        footer: Text("The rolling shutter: " + (ResultSettings.readout.map { String(format: "kept for this phone %.1f ms.", 1000 * $0) } ?? "nothing measured on this phone yet."))) {
-                    SettingToggle(about: SettingTexts.autoOwn, isOn: $autoOwn) { about = $0 }
-                    SettingToggle(about: SettingTexts.ownDuringRecording, isOn: $ownDuringRecording) { about = $0 }
-                    SettingToggle(about: SettingTexts.joinRates, isOn: $joinRates) { about = $0 }
-                    SettingToggle(about: SettingTexts.ownLoopClosing, isOn: $ownLoopClosing) { about = $0 }
-                    SettingToggle(about: SettingTexts.ownScaledDecode, isOn: $ownScaledDecode) { about = $0 }
-                    SettingToggle(about: SettingTexts.ownTrackerVImage, isOn: $ownTrackerVImage) { about = $0 }
-                    SettingToggle(about: SettingTexts.ownTrackerGPU, isOn: $ownTrackerGPU) { about = $0 }
-                    SettingToggle(about: SettingTexts.ownTrackerGPUCheckOnProcessor, isOn: $ownTrackerGPUCheckOnProcessor) { about = $0 }
-                    SettingToggle(about: SettingTexts.ownMountingCalibration, isOn: $ownMountingCalibration) { about = $0 }
-                    SettingToggle(about: SettingTexts.ownArkitReference, isOn: $arkitReference) { about = $0 }
-                    SettingToggle(about: SettingTexts.measureReadout, isOn: $measureReadout) { about = $0 }
-                    SettingToggle(about: SettingTexts.correctReadout, isOn: $correctReadout) { about = $0 }
-                }
-                if orbSlamAvailable {
-                    // ORB-SLAM3 is our plain 1:1 Swift port (OrbSlamSwift/, README.md there): no C++ is
-                    // left in the app, and the port runs as ORB-SLAM3 is, with no options of its own.
-                    Section(header: Text(ResultSettings.orbSlam3Title),
-                            footer: Text("ORB-SLAM3 as it is (commit 4452a3c), translated to Swift. It runs ORB-SLAM3's threads one after another in a fixed order, so it gives the same result every time, and it adds guards where the C++ would crash, hang or read undefined memory. Its few other differences from the C++ are listed in the port's README (OrbSlamSwift/README.md).")) {
-                        SettingToggle(about: SettingTexts.autoOrbSlam3, isOn: $autoOrbSlam3) { about = $0 }
-                        SettingToggle(about: SettingTexts.orbDuringRecording, isOn: $orbDuringRecording) { about = $0 }
-                        SettingToggle(about: SettingTexts.orbEarlyIntrinsics, isOn: $orbEarlyIntrinsics) { about = $0 }
-                        SettingToggle(about: SettingTexts.orbLoopClosing, isOn: $loopClosing) { about = $0 }
-                        SettingToggle(about: SettingTexts.orbMountingCalibration, isOn: $orbMountingCalibration) { about = $0 }
-                    }
-                }
-                Section(header: Text("Results: a recording's page"),
-                        footer: Text("The other engines' paths in the map, a mark on the path for the moment the video shows, and the map's points drawn on the video.")) {
-                    Toggle("Other paths in the map", isOn: $comparePaths)
-                    Toggle("Video follows the path", isOn: $videoFollows)
-                    Toggle("Map points on the video", isOn: $pointsOnVideo)
-                }
-                // What can be tried
-                Section(header: Text("Experiments"),
-                        footer: Text("The values inside \(MethodNames.own). They never change the standard result. To run one, open a recording and tap \"Try other settings\": the run is computed with what is changed here and shown beside the others. \"Cameras of this phone\" lists every camera, its formats and what ARKit offers, to share as JSON; it records nothing.")) {
-                    NavigationLink {
-                        AdvancedSettingsView()
-                    } label: {
-                        HStack {
-                            Text("Values of the pipeline")
-                            Spacer()
-                            let n = Tuning.changed.count
-                            Text(n == 0 ? "standard" : "\(n) changed").foregroundStyle(.secondary)
-                        }
-                    }
-                    NavigationLink("Cameras of this phone") {
-                        CameraProbeView()
+                Section(header: Text("Loop closing"),
+                        footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {
+                    Toggle(ResultSettings.ownTitle, isOn: $ownLoopClosing)
+                    if orbSlamAvailable {
+                        Toggle(ResultSettings.orbSlam3Title, isOn: $loopClosing)
                     }
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(item: $about) { item in
-                NavigationStack {
-                    ScrollView {
-                        Text(item.note).fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                    }
-                    .navigationTitle(item.title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { about = nil } } }
-                }
-                .presentationDetents([.medium, .large])
-            }
         }
     }
 }

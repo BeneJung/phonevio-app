@@ -50,9 +50,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     private let imuOperationQueue = OperationQueue()
     private var chosenFpsSetting: Int = 0
     private let guidance = LiveGuidance()
-    // Camera and IMU from before the recording, for the pass over the finished recording:
-    // the live odometry starts when this screen opens, and that pass must not have less.
-    private let preroll = PrerollRecorder()
     // Computing during the recording (settings): our own method and ORB-SLAM3 following it, read
     // at the record button (DuringRecording.swift, `DuringRecordingTracker`; OrbSlamPass.swift,
     // `DuringRecordingOrbSlam`), and the camera's pictures for them.
@@ -91,7 +88,10 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         self.dismissFunction = fn
     }
     override func viewWillAppear(_ animated: Bool) {
-        self.chosenFpsSetting = UserDefaults.standard.integer(forKey: FpsUserDefaultsKey)
+        // Always every frame since 17 Dec 2026: the button (from Stray Scanner) thinned the saved
+        // video to 15, 7.5, 2.5 or 0.5 fps, and the pass after the recording needs the camera's
+        // full rate (its tracker is tuned for about 30). A choice saved before is ignored.
+        self.chosenFpsSetting = 0
         updateFpsSetting()
     }
 
@@ -113,7 +113,8 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         fpsButton.layer.cornerRadius = 12.0
         // The system's own digits, all of one width, instead of a typewriter face.
         fpsButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
-        fpsButton.accessibilityHint = "Changes how many frames a second are recorded"
+        fpsButton.isUserInteractionEnabled = false   // shows the rate only
+        fpsButton.accessibilityHint = "Frames a second the camera records"
         timeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .medium)
         
         imuOperationQueue.qualityOfService = .userInitiated
@@ -424,7 +425,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         // it stops. Here and not when the screen begins to go: a swipe back can still be called off.
         finishLeftRecording()
         datasetEncoder = nil
-        preroll.discard()
         source?.stop()
         stopRawIMU()
         guidance.stopLog()
@@ -501,10 +501,9 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             camera.applyExposureCap()
             // The live guidance needs the gyro before the recording starts.
             startRawIMU()
-            // The odometry starts now, so that the map is there when the recording starts.
+            // The tracker starts now; the map and the odometry start with the recording, and
+            // nothing from before it is kept (17 Dec 2026, no preroll).
             guidance.startWarmup()
-            preroll.start(format: source.format, kind: source.kind, captureInfo: { [weak source] in source?.captureInfo() },
-                          fpsDivider: FpsDividers[chosenFpsSetting])
         }
     }
     
@@ -519,7 +518,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
                     return
                 }
                 self.guidance.add(accelerometer: data)
-                self.preroll.add(accelerometer: data)
                 self.datasetEncoder?.addRawAccelerometer(data: data)
             }
         } else {
@@ -536,7 +534,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
                     return
                 }
                 self.guidance.add(gyro: data)
-                self.preroll.add(gyro: data)
                 self.datasetEncoder?.addRawGyroscope(data: data)
             }
         } else {
@@ -598,10 +595,8 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
                                         videoPieces: pieces ? DuringRecordingTracker.pieceSeconds : nil,
                                         videoFragments: computing && !pieces ? 2 : nil)
         if let encoder = datasetEncoder {
-            // What is still needed from before goes into the recording's folder (preroll/).
-            let keepSince = preroll.handOver(to: encoder.directory, neededSince: guidance.neededSince)
-            startDuring(encoder, pieces: pieces, preroll: keepSince != nil)
-            guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime, keepSince: keepSince)
+            startDuring(encoder, pieces: pieces, preroll: false)
+            guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime, keepSince: nil)
             camera.droppedFrames = { [weak encoder] in encoder?.droppedFrames ?? 0 }
             camera.recordingStarted(in: encoder.directory)
             // The marks: the first line is the start itself, on the frames' clock.
@@ -895,7 +890,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         self.renderer!.render(frame: frame, source: source)
         guidance.add(frame: frame)
         defer { lastFrameTime = frame.timestamp }
-        if startedRecording == nil { preroll.add(frame: frame, neededSince: guidance.neededSince) }
         if startedRecording != nil {
             if let encoder = datasetEncoder {
                 if encoder.add(frame: frame) { cameraTap.offer(frame) }
@@ -926,11 +920,12 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         self.view.backgroundColor = UIColor(named: "BackgroundColor")
     }
     
-    /// With ARKit the rates offered (60 a second divided). The camera alone may run at another
-    /// rate (its format, 5 Dec 2026): its rate divided, with one decimal where not whole.
+    /// The rate the camera really delivers (its format's frames per second, ARKit's or the
+    /// camera alone's: not every iPhone gives ARKit 60), divided, with one decimal where not
+    /// whole. 60 divided until the source is known.
     private func updateFpsSetting() {
         var buttonLabel: String = "\(AvailableFpsSettings[chosenFpsSetting]) fps"
-        if let source = source, source.kind == .direct, source.format.framesPerSecond > 0 {
+        if let source = source, source.format.framesPerSecond > 0 {
             let fps = Double(source.format.framesPerSecond) / Double(FpsDividers[chosenFpsSetting])
             buttonLabel = fps == fps.rounded() ? "\(Int(fps)) fps" : String(format: "%.1f fps", fps)
         }
