@@ -25,6 +25,8 @@ final class MapView: UIView {
     var large = false { didSet { setNeedsDisplay() } }
     /// The colour of the path shown. On a recording's page each engine has its own.
     var pathColour = UIColor.systemOrange { didSet { setNeedsDisplay() } }
+    /// What the colours mean, along the bottom where there is room (the live map; Peter Lehmann, 17 Dec 2026).
+    var showsLegend = false { didSet { setNeedsDisplay() } }
     /// Other paths in the same world, drawn thinner under the one shown (other engines' results).
     var others: [(path: [SIMD3<Float>], colour: UIColor)] = [] { didSet { setNeedsDisplay() } }
     /// A place on the path that is marked: where the camera was at the moment the video shows.
@@ -291,6 +293,12 @@ final class MapView: UIView {
             ctx.strokePath()
             let label = length >= 1 ? String(format: "%g m", length) : String(format: "%g cm", length * 100)
             write(label, at: CGPoint(x: x1, y: y - small.lineHeight - 3), fromRight: true)
+        }
+        if showsLegend && bounds.width >= 250 {
+            let legend = s.colors.count == s.points.count && !s.points.isEmpty
+                ? "Points: camera colour · orange: path · green: phone"
+                : "Points: white (no colour yet) · orange: path · green: phone"
+            write(legend, at: CGPoint(x: 8, y: bounds.height - small.lineHeight - 6), color: UIColor(white: 0.85, alpha: 1))
         }
         if lost {
             ctx.setStrokeColor(UIColor.systemRed.cgColor)

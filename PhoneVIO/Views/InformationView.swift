@@ -27,7 +27,7 @@ struct AppearanceSettings: View {
     }
 
     var body: some View {
-        Toggle("Map points in the camera picture", isOn: $mapPoints)
+        Toggle("Show tracked points", isOn: $mapPoints)
         if lidarDepth && depthPossible {
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(format: "Depth over the camera picture: %.0f %%", 100 * overlay))
@@ -40,7 +40,7 @@ struct AppearanceSettings: View {
         }
     }
 
-    static let footer = "The points the camera follows are drawn into the picture: white at first, green once they have a place in the map. The depth slider is there when LiDAR depth is recorded."
+    static let footer = "White dots: points being followed. Green: points in the map (move sideways to add them). In dim light only points that move with the scene are shown. The depth slider appears when LiDAR depth is recorded."
 }
 
 /// The settings of a recording, as sections of a Form: where the pictures come from, the camera,
