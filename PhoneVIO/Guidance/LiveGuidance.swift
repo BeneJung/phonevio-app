@@ -24,8 +24,6 @@ import CoreVideo
 import simd
 import CoreMotion
 
-let GuidanceUserDefaultsKey: String = "LiveGuidance"
-
 /// How the phone is held. The camera delivers its picture upright in `landscape` (top of
 /// the phone to the left); in `landscapeFlipped` the stored video is upside down, which
 /// makes no difference to the odometry.
@@ -134,7 +132,6 @@ final class LiveGuidance: NSObject {
     // `stuckBelow`). Drawing only; the odometry gets every point (docs/OWN_VIO.md, "The size
     // in the dark": dropping them made the path worse). Tracking was patchy at 30-40.
     private let dimBelow: Float = 40
-    private let toggle = UIButton(type: .system)
     // While recording: how much of what the odometry needs for a reliable scale is in.
     private let progress = BannerLabel()
     private var recording = false          // main thread only
@@ -156,8 +153,6 @@ final class LiveGuidance: NSObject {
     private let dotGyroLock = NSLock()
     private var mapLarge = false
     private var mapConstraints: [NSLayoutConstraint] = []
-    /// The setting button, so the screen can place it with its other controls.
-    var settingButton: UIView { toggle }
     /// Called on the main thread when the phone is held differently.
     var onOrientation: ((HoldOrientation) -> Void)?
     private let holdLock = NSLock()
@@ -174,8 +169,8 @@ final class LiveGuidance: NSObject {
     private var slowFrames = 0             // main thread only
     private var tooSlow = false            // main thread only
     // Before a recording: whether the odometry has a map and finds the camera in it. A
-    // recording started then has a path from its first frame, and what the map was built
-    // from goes into it (PrerollRecorder). The record button waits for this. Main thread only.
+    // recording started then has a path from its first frame. The record button waits for this.
+    // Main thread only.
     private(set) var ready = false
     // Counted in pictures of the map, which the odometry gives every 0.2 s, not in frames:
     // most frames come without one, and counting those as "no map" (as the first version
@@ -206,19 +201,8 @@ final class LiveGuidance: NSObject {
     private var lossUntil: CFTimeInterval = 0
     private var lastCause: (code: String, at: CFTimeInterval)?
 
-    override init() {
-        super.init()
-        // Shown unless switched off.
-        UserDefaults.standard.register(defaults: [GuidanceUserDefaultsKey: true])
-    }
-
-    var enabled: Bool {
-        get { UserDefaults.standard.bool(forKey: GuidanceUserDefaultsKey) }
-        set { UserDefaults.standard.set(newValue, forKey: GuidanceUserDefaultsKey) }
-    }
-
-    /// Adds the banner at the top of `view` and the setting button above `anchor`.
-    func install(in view: UIView, above anchor: UIView) {
+    /// Adds the banner, the meter, the map and the tracked points over `view`.
+    func install(in view: UIView) {
         banner.translatesAutoresizingMaskIntoConstraints = false
         banner.isHidden = true
         banner.numberOfLines = 0
@@ -262,14 +246,6 @@ final class LiveGuidance: NSObject {
         progress.numberOfLines = 0
         overlay.addSubview(progress)
 
-        toggle.translatesAutoresizingMaskIntoConstraints = false
-        toggle.tintColor = .white
-        toggle.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        toggle.layer.cornerRadius = 12
-        toggle.layer.masksToBounds = true
-        toggle.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
-        toggle.addTarget(self, action: #selector(toggleTapped), for: .touchUpInside)
-        view.addSubview(toggle)
 
         NSLayoutConstraint.activate([
             meter.topAnchor.constraint(equalTo: overlay.topAnchor),
@@ -285,10 +261,7 @@ final class LiveGuidance: NSObject {
             progress.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -12),
             // Beside the small map in the other corner (150 wide), not over it.
             progress.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -186),
-            toggle.leadingAnchor.constraint(equalTo: anchor.leadingAnchor),
-            toggle.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -17),
         ])
-        updateToggle()
     }
 
     /// Places banner and meter over `rect` (the visible camera picture, in the coordinates
@@ -363,26 +336,6 @@ final class LiveGuidance: NSObject {
         if changed {
             DispatchQueue.main.async { self.onOrientation?(now) }
         }
-    }
-
-    @objc private func toggleTapped() {
-        enabled = !enabled
-        updateToggle()
-        if !enabled {
-            show(GuidanceState())
-            meter.isHidden = true
-            meterNote.isHidden = true
-            progress.isHidden = true
-            // The tracker goes on: the odometry builds its map on it, also before the recording.
-            if !recording { queue.async { self.monitor.reset() } }
-        }
-    }
-
-    private func updateToggle() {
-        // A lamp: lit while the hints are shown, struck through while not, faint where they cannot be given.
-        toggle.setImage(UIImage(systemName: enabled && !tooSlow ? "lightbulb.fill" : "lightbulb.slash"), for: .normal)
-        toggle.alpha = tooSlow ? 0.5 : 1
-        toggle.accessibilityLabel = tooSlow ? "Recording hints are not available" : enabled ? "Recording hints are on" : "Recording hints are off"
     }
 
     func add(gyro data: CMGyroData) {
@@ -484,25 +437,20 @@ final class LiveGuidance: NSObject {
                 self.dotsBase = drawPoints ? (t, seen, other) : nil
                 if drawPoints, let shown = self.lastShownFrame { self.moveDots(to: shown) } else { self.mapPoints.show(seen, tracked: other) }
                 self.slowFrames = took > self.slowLimit ? self.slowFrames + 1 : 0
-                if self.slowFrames >= 30 && !self.tooSlow {
-                    self.tooSlow = true
-                    self.updateToggle()
-                }
+                if self.slowFrames >= 30 { self.tooSlow = true }
                 let loss = self.noteLoss(shot, state)
-                if self.enabled {
-                    self.show(self.tooSlow ? GuidanceState() : (loss ?? state))
-                    // The reserve: what the odometry itself has to hold on to, the fewest
-                    // points that fitted a position since the last look. Before there is a
-                    // map, the tracker's count of points that could go into one.
-                    if let shot = shot { self.lastShot = shot }
-                    if let shot = self.lastShot, shot.hasMap, !self.tooSlow {
-                        let least = shot.located ? shot.fittingLeast : 0
-                        self.showMeter(least, least < 20 ? .error : least < 40 ? .warning : .ok, stats)
-                    } else {
-                        self.showMeter(self.tooSlow ? nil : stats.mappable, state.level, stats)
-                    }
-                    self.showProgress(self.tooSlow ? nil : collected, enough)
+                self.show(self.tooSlow ? GuidanceState() : (loss ?? state))
+                // The reserve: what the odometry itself has to hold on to, the fewest
+                // points that fitted a position since the last look. Before there is a
+                // map, the tracker's count of points that could go into one.
+                if let shot = shot { self.lastShot = shot }
+                if let shot = self.lastShot, shot.hasMap, !self.tooSlow {
+                    let least = shot.located ? shot.fittingLeast : 0
+                    self.showMeter(least, least < 20 ? .error : least < 40 ? .warning : .ok, stats)
+                } else {
+                    self.showMeter(self.tooSlow ? nil : stats.mappable, state.level, stats)
                 }
+                self.showProgress(self.tooSlow ? nil : collected, enough)
                 self.updateReady(mappable: stats.mappable)
             }
         }
@@ -708,11 +656,10 @@ final class LiveGuidance: NSObject {
     /// The oldest frame (camera time stamp) the odometry still builds on; see LiveOdometry.neededSince. Any thread.
     var neededSince: Double? { currentLive?.neededSince }
 
-    /// The recording starts after the frame with time stamp `frameTime`; what was kept from
-    /// before it starts at `keepSince` (PrerollRecorder). Writes guidance.csv in its folder:
+    /// The recording starts after the frame with time stamp `frameTime`. Writes guidance.csv in its folder:
     /// one line per frame looked at, so the rules can be compared with what the offline
     /// odometry did on the same recording.
-    func startLog(in directory: URL, recordingFrom frameTime: Double, keepSince: Double?) {
+    func startLog(in directory: URL, recordingFrom frameTime: Double) {
         let url = directory.appendingPathComponent("guidance.csv")
         let header = "timestamp, level, code, tracked, established, mappable, turn_rate, flow, brightness, seconds, orientation, collected_s, odometry_s, fitting, fitting_least, maps, exposure_s\n"
         FileManager.default.createFile(atPath: url.path, contents: Data(header.utf8), attributes: nil)
@@ -734,7 +681,7 @@ final class LiveGuidance: NSObject {
             if self.live == nil { self.live = fresh }
             let live = self.live
             self.liveLock.unlock()
-            live?.markRecordingStart(frameTime: frameTime, keepSince: keepSince)
+            live?.markRecordingStart(frameTime: frameTime)
         }
     }
 
@@ -780,7 +727,6 @@ final class LiveGuidance: NSObject {
                     "live_fits": fits.count, "final_fit_s": final.seconds,
                     // From the recording's start; negative: the scale was known before it.
                     "first_live_scale_s": live.fits.first { $0.scale.isFinite }.map { live.sinceRecordingStart($0.time) } ?? NSNull(),
-                    "preroll_s": final.preroll,
                     "log": res.odometry.log,
                 ]
                 if let up = res.up { info["up"] = [up.x, up.y, up.z] }
@@ -825,54 +771,6 @@ final class LiveGuidance: NSObject {
         let exposureCell = exposure.map { "\($0)" } ?? ""
         let line = "\(stats.timestamp), \(state.level.rawValue), \(state.code), \(stats.tracked), \(stats.established), \(stats.mappable), \(stats.turnRate), \(stats.flow), \(stats.brightness), \(took), \(held), \(collected), \(odometry), \(shot?.fitting ?? 0), \(shot?.fittingLeast ?? 0), \(shot?.maps ?? 0), \(exposureCell)\n"
         log.write(Data(line.utf8))
-    }
-}
-
-/// "Camera frames while recording" (settings): the camera's pictures that our own method's
-/// tracker following the recording will choose (`DuringRecordingTracker`), made into its working
-/// image on a queue of low priority, one at a time; the camera's buffer goes back at once. A
-/// picture that comes while the one before is still being made is left out (the tracker counts
-/// it as missing). The same for ORB-SLAM3 following the recording (`DuringRecordingOrbSlam`), on
-/// a queue of its own.
-final class CameraFrameTap {
-    var tracker: DuringRecordingTracker?    // main thread
-    var orbSlam: DuringRecordingOrbSlam?    // main thread
-    private let queue = DispatchQueue(label: "cameraFrames", qos: .utility)
-    private let orbQueue = DispatchQueue(label: "cameraFrames ORB-SLAM3", qos: .utility)
-    private let lock = NSLock()
-    private var busy = false, orbBusy = false
-
-    /// A frame the recorder saved (main thread).
-    func offer(_ frame: CameraFrame) {
-        if let orb = orbSlam, orb.wantsCameraFrame(time: frame.timestamp) {
-            lock.lock()
-            let inFlight = orbBusy
-            orbBusy = true
-            lock.unlock()
-            if !inFlight {
-                let buffer = frame.image, time = frame.timestamp
-                orbQueue.async {
-                    orb.add(camera: buffer, time: time)
-                    self.lock.lock()
-                    self.orbBusy = false
-                    self.lock.unlock()
-                }
-            }
-        }
-        guard let tracker = tracker, tracker.wantsCameraFrame(time: frame.timestamp) else { return }
-        lock.lock()
-        let inFlight = busy
-        busy = true
-        lock.unlock()
-        if inFlight { return }
-        let buffer = frame.image, time = frame.timestamp
-        let rows = tracker.cfg.tracker.workingHeight, linear = tracker.cfg.linear
-        queue.async {
-            if let picture = TrackFrame(camera: buffer, workingHeight: rows, linear: linear) { tracker.add(picture: picture, time: time) }
-            self.lock.lock()
-            self.busy = false
-            self.lock.unlock()
-        }
     }
 }
 

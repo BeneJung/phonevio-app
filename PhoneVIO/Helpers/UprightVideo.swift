@@ -5,7 +5,7 @@
 //  The stored video as the person saw the scene. rgb.mp4 holds the camera's picture as the
 //  sensor delivers it: upright when the phone is held in landscape with its top to the
 //  left, on its side in portrait. The file says nothing about how it was held, and it stays
-//  that way: the odometry on the phone, ORB-SLAM3 and the pipeline on the computer all read
+//  that way: the odometry on the phone and the pipeline on the computer both read
 //  the frames in the sensor's orientation, and a rotation flag in the file would be applied
 //  by OpenCV without being asked. So the picture is turned only where it is shown, by how
 //  the phone was held for most of the recording (guidance.csv, column orientation).
@@ -44,18 +44,11 @@ enum UprightVideo {
     }
 
     /// The video of a recording with the turn applied, and its size as shown. Nil while the
-    /// file is not there or not closed yet (right after a recording). A video left in pieces
-    /// (VideoEncoder.swift) is shown from its pieces.
+    /// file is not there or not closed yet (right after a recording).
     static func asset(of directory: URL) async -> (asset: AVAsset, size: CGSize)? {
         let url = directory.appendingPathComponent("rgb.mp4")
-        let source: AVAsset
-        if FileManager.default.fileExists(atPath: url.path) {
-            source = AVURLAsset(url: url)
-        } else if VideoEncoder.isLeftInPieces(directory), let pieces = VideoEncoder.piecesComposition(in: directory) {
-            source = pieces
-        } else {
-            return nil
-        }
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let source = AVURLAsset(url: url)
         guard let track = try? await source.loadTracks(withMediaType: .video).first,
               let size = try? await track.load(.naturalSize),
               let duration = try? await source.load(.duration),

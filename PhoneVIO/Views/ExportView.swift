@@ -20,7 +20,6 @@ struct ExportView: View {
     }
 
     let directory: URL
-    var startAdvanced = false
     let onClose: () -> Void
 
     @State private var content = Content.result
@@ -34,10 +33,10 @@ struct ExportView: View {
     @State private var working = false
     @State private var failure: String?
     @State private var archive: URL?
-    @State private var stored: (full: Bool, preview: Bool, orbSlam3: Bool) = (false, false, false)
+    @State private var stored: (full: Bool, preview: Bool) = (false, false)
     @State private var recordingBytes: Int64 = 0
 
-    private var hasResult: Bool { stored.full || stored.preview || stored.orbSlam3 }
+    private var hasResult: Bool { stored.full || stored.preview }
     private var includesResult: Bool { content != .recording && hasResult }
 
     var body: some View {
@@ -107,7 +106,7 @@ struct ExportView: View {
             return "Video, intrinsics, frame times, motion data (\(size)). No result yet."
         }
         switch content {
-        case .result: return stored.orbSlam3 ? "Path and point cloud from each engine. Small." : "Path and point cloud. Small."
+        case .result: return "Path and point cloud. Small."
         case .recording: return "Video, intrinsics, frame times, motion data (\(size))."
         case .both: return "Recording and result (\(size))."
         }
@@ -115,7 +114,6 @@ struct ExportView: View {
 
     private func look() {
         stored = hasStoredResult(directory)
-        if startAdvanced { advanced = true }
         if !hasResult { content = .recording }
         var total: Int64 = 0
         if let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.fileSizeKey]) {

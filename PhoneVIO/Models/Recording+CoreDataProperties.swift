@@ -39,13 +39,6 @@ extension Recording {
         return Optional.none
     }
 
-    func absoluteDepthPath() -> URL? {
-        if let path = self.depthFilePath {
-            return URL(fileURLWithPath: path, relativeTo: pathsRelativeTo())
-        }
-        return Optional.none
-    }
-
     private func pathsRelativeTo() -> URL {
         return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
     }

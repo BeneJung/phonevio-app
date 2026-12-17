@@ -2,50 +2,45 @@
 //  PhoneVIOTests.swift
 //  PhoneVIOTests
 //
-//  Created by Kenneth Blomqvist on 2/27/21.
-//  Copyright © 2021 Stray Robots. All rights reserved.
+//  Small checks of the app's own code that need no recording. The algorithm itself is checked
+//  on recordings by the Mac tools in scripts/ (final_check, live_check).
 //
 
 import XCTest
-import ImageIO
+import simd
 @testable import PhoneVIO
 
 class PhoneVIOTests: XCTestCase {
 
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-    }
-
-    // The depth maps are written as 16-bit grey PNG in millimetres (Helpers/DepthEncoder.swift); this
-    // replaces the test of the old .npy writer (NPYArrayWrapper), which the app no longer has.
-    func testDepthPNGRoundTrip() throws {
-        let width = 50, height = 25, rowLength = 52
-        var metres = [Float32](repeating: 0, count: rowLength * height)
-        for y in 0..<height { for x in 0..<width { metres[y * rowLength + x] = Float32(y * width + x) * 0.001 } }
-        metres[1] = -1; metres[2] = .nan; metres[3] = 70
-        let png = try XCTUnwrap(metres.withUnsafeBufferPointer { depthPNG(metres: $0.baseAddress!, width: width, height: height, rowLength: rowLength) })
-
-        let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
-        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
-        XCTAssertEqual(image.width, width)
-        XCTAssertEqual(image.height, height)
-        XCTAssertEqual(image.bitsPerComponent, 16)
-        let data = try XCTUnwrap(image.dataProvider?.data as Data?)
-        func value(_ x: Int, _ y: Int) -> UInt16 {
-            let o = y * image.bytesPerRow + x * 2
-            let big = image.bitmapInfo.contains(.byteOrder16Little) == false
-            return big ? UInt16(data[o]) << 8 | UInt16(data[o + 1]) : UInt16(data[o + 1]) << 8 | UInt16(data[o])
+    /// The similarity that lays our path on ARKit's (Horn / Umeyama) finds a known one again.
+    func testFitSimilarityRecoversKnownTransform() throws {
+        let rotation = simd_quatd(angle: 0.7, axis: simd_normalize(V3(1, 2, 3)))
+        let scale = 2.5, shift = V3(0.3, -1.2, 4.0)
+        let src = (0..<20).map { i -> V3 in
+            let a = Double(i)
+            return V3(sin(a), cos(1.3 * a), 0.1 * a)
         }
-        XCTAssertEqual(value(0, 0), 0)
-        XCTAssertEqual(value(1, 0), 0)          // negative
-        XCTAssertEqual(value(2, 0), 0)          // NaN
-        XCTAssertEqual(value(3, 0), 65535)      // 70 m, clamped
-        XCTAssertEqual(value(4, 0), 4)
-        XCTAssertEqual(value(width - 1, height - 1), UInt16(width * height - 1))
+        let dst = src.map { scale * rotation.act($0) + shift }
+        let fit = try XCTUnwrap(fitSimilarity(src, to: dst, withScale: true))
+        XCTAssertEqual(fit.scale, scale, accuracy: 1e-9)
+        for (s, d) in zip(src, dst) {
+            XCTAssertLessThan(simd_length(fit.apply(s) - d), 1e-9)
+        }
     }
 
+    /// The stored trajectory (time in ns, quaternion x y z w) comes out in TUM as seconds with
+    /// the same numbers, and in EuRoC with w first.
+    func testStoredTrajectoryToTumAndEuroc() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("trajectory_test.txt")
+        try "1500000000 1 2 3 0 0 0.6 0.8\n".write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let poses = readStoredTrajectory(url)
+        XCTAssertEqual(poses.count, 1)
+        XCTAssertEqual(tumText(poses), "1.500000000 1.0000000 2.0000000 3.0000000 0.0000000 0.0000000 0.6000000 0.8000000\n")
+        let euroc = eurocText(poses).split(separator: "\n")
+        XCTAssertEqual(euroc.count, 2)   // header and one pose
+        let row = euroc[1].split(separator: ",").map { Double($0)! }
+        XCTAssertEqual(row[0], 1_500_000_000)
+        XCTAssertEqual(Array(row[4...]), [0.8, 0, 0, 0.6])
+    }
 }

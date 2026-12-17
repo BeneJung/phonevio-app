@@ -9,19 +9,8 @@
 import Foundation
 import UIKit
 import SwiftUI
-import Metal
 import CoreData
 import CoreMotion
-
-let FpsDividers: [Int] = [1, 2, 4, 12, 60]
-let AvailableFpsSettings: [Int] = FpsDividers.map { Int(60 / $0) }
-let FpsUserDefaultsKey: String = "FPS"
-/// Whether the depth of the LiDAR scanner is recorded on phones that have one. Off unless
-/// switched on: neither odometry uses it, and a recording is the same on every iPhone.
-let LidarDepthUserDefaultsKey: String = "RecordLidarDepth"
-/// Depth as packed millimetres (depth/NNNNNN.d16z, DepthFile) instead of 16-bit PNG. Off unless
-/// switched on: the values are the same, the files larger and quicker to write.
-let CompressedDepthUserDefaultsKey: String = "RecordDepthCompressed"
 
 class MetalView : UIView {
     override class var layerClass: AnyClass {
@@ -34,13 +23,8 @@ class MetalView : UIView {
     }
 }
 
-class RecordSessionViewController : UIViewController, FrameSourceDelegate {
-    private var unsupported: Bool = false
-    private var hasDepth: Bool = false
-    // Where the camera's frames come from (FrameSource.swift): ARKit, as always, or the camera
-    // alone (5 Dec 2026), as chosen in the settings when the screen appears.
-    private var source: FrameSource?
-    private var failureShown = false
+class RecordSessionViewController : UIViewController {
+    private let source = ArkitCamera()
     private let motionManager = CMMotionManager()
     private var renderer: CameraRenderer?
     private var updateLabelTimer: Timer?
@@ -48,13 +32,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     private var dataContext: NSManagedObjectContext!
     private var datasetEncoder: DatasetEncoder?
     private let imuOperationQueue = OperationQueue()
-    private var chosenFpsSetting: Int = 0
     private let guidance = LiveGuidance()
-    // Computing during the recording (settings): our own method and ORB-SLAM3 following it, read
-    // at the record button (DuringRecording.swift, `DuringRecordingTracker`; OrbSlamPass.swift,
-    // `DuringRecordingOrbSlam`), and the camera's pictures for them.
-    private var during: [DuringWork] = []
-    private let cameraTap = CameraFrameTap()
     private var lastFrameTime: Double = 0   // time stamp of the last camera frame (main thread)
     private var hold: HoldOrientation = .portrait
     // The screen turns with the phone (4 Dec 2026; before, it stayed in portrait). A window
@@ -66,19 +44,10 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     private var wide: Bool?
     private var stripSpacer: UIView?
     private let camera = CameraControl()
-    private let viewButton = UIButton(type: .system)
-    // "Back at the mark": the person starts on a marked spot and taps this each time they
-    // stand on it again. Every tap is a moment at which the true position is known, the same
-    // as at the start, without ARKit or anything else to compare with. Written to marks.csv.
-    private let markButton = UIButton(type: .system)
-    private var marks: FileHandle?
-    private var markCount = 0
     // The recording's page, put over this screen when a recording stops (Views/SessionDetail.swift).
     private var resultModel: ResultModel?
     private var resultPage: UIViewController?
-    private var resultBackdrop: UIView?
     @IBOutlet private var rgbView: MetalView!
-    @IBOutlet private var depthView: MetalView!
     @IBOutlet private var recordButton: RecordButton!
     @IBOutlet private var timeLabel: UILabel!
     @IBOutlet weak var fpsButton: UIButton!
@@ -87,22 +56,11 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     func setDismissFunction(_ fn: Optional<() -> Void>) {
         self.dismissFunction = fn
     }
-    override func viewWillAppear(_ animated: Bool) {
-        // Always every frame since 17 Dec 2026: the button (from Stray Scanner) thinned the saved
-        // video to 15, 7.5, 2.5 or 0.5 fps, and the pass after the recording needs the camera's
-        // full rate (its tracker is tuned for about 30). A choice saved before is ignored.
-        self.chosenFpsSetting = 0
-        updateFpsSetting()
-    }
-
     override func viewDidLoad() {
         guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
         self.dataContext = appDelegate.persistentContainer.newBackgroundContext()
-        self.renderer = CameraRenderer(rgbLayer: rgbView.layer, depthLayer: depthView.layer)
+        self.renderer = CameraRenderer(layer: rgbView.layer)
 
-        depthView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(viewTapped)))
-        rgbView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(viewTapped)))
-        
         setViewProperties()
         takeOverLayout()
 
@@ -113,23 +71,21 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         fpsButton.layer.cornerRadius = 12.0
         // The system's own digits, all of one width, instead of a typewriter face.
         fpsButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
-        fpsButton.isUserInteractionEnabled = false   // shows the rate only
+        // Shows the camera's rate only: every frame is recorded (the button of Stray Scanner that
+        // thinned the video is gone since 17 Dec 2026; the pass after the recording needs them all).
+        fpsButton.isUserInteractionEnabled = false
         fpsButton.accessibilityHint = "Frames a second the camera records"
+        fpsButton.setTitle(source.framesPerSecond > 0 ? "\(source.framesPerSecond) fps" : "60 fps", for: .normal)
         timeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .medium)
         
         imuOperationQueue.qualityOfService = .userInitiated
         // One sample at a time: accelerometer and gyro handlers share the IMU file and the
         // pairing of samples, which are not safe to use from two threads at once.
         imuOperationQueue.maxConcurrentOperationCount = 1
-        guidance.install(in: self.view, above: fpsButton)
+        guidance.install(in: self.view)
         // The button waits until the odometry has a map: the recording then has a path from its first frame.
         recordButton.ready = false
         guidance.onReady = { [weak self] ready in self?.recordButton.ready = ready }
-        // The focus lock is in the settings, not here: on this screen it was switched off by
-        // a stray tap, and the lens then moved through a whole recording unnoticed.
-        installViewButton(above: guidance.settingButton)
-        arrangeHintButtons()
-        installMarkButton()
         // The time label hugs its text, so it can be turned in place.
         timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
         guidance.onOrientation = { [weak self] orientation in
@@ -138,41 +94,12 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         }
     }
 
-    /// Beside the record button, shown only while recording.
-    private func installMarkButton() {
-        markButton.translatesAutoresizingMaskIntoConstraints = false
-        markButton.setImage(UIImage(systemName: "flag.fill"), for: .normal)
-        markButton.tintColor = .white
-        markButton.setTitleColor(.white, for: .normal)
-        markButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
-        markButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        markButton.layer.cornerRadius = 12
-        markButton.layer.masksToBounds = true
-        markButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-        markButton.accessibilityLabel = "Back at the mark"
-        markButton.accessibilityHint = "Tap when you stand on the spot where the recording started"
-        markButton.isHidden = true
-        markButton.addTarget(self, action: #selector(markTapped), for: .touchUpInside)
-        view.addSubview(markButton)
-        let tall = [
-            markButton.centerYAnchor.constraint(equalTo: recordButton.centerYAnchor),
-            markButton.leadingAnchor.constraint(equalTo: recordButton.trailingAnchor, constant: 28),
-        ]
-        let wide = [
-            markButton.centerYAnchor.constraint(equalTo: recordButton.centerYAnchor),
-            markButton.trailingAnchor.constraint(equalTo: recordButton.leadingAnchor, constant: -16),
-        ]
-        tallLayout += tall
-        wideLayout += wide
-        if self.wide == true { NSLayoutConstraint.activate(wide) } else if self.wide == false { NSLayoutConstraint.activate(tall) }
-    }
-
     /// The xib places the picture and the controls for a portrait screen. Kept for a tall
     /// window, except the picture, which is placed by hand (`placePicture`); a column beside
     /// the picture is added for a wide one. Call before anything else is constrained to the
     /// controls: the constraints are sorted by the views they hold.
     private func takeOverLayout() {
-        let pictures: [UIView] = [depthView, rgbView]
+        let pictures: [UIView] = [rgbView]
         let strip: [UIView] = [fpsButton, timeLabel, recordButton]
         func holds(_ c: NSLayoutConstraint, _ views: [UIView]) -> Bool {
             views.contains { $0 === c.firstItem || $0 === c.secondItem }
@@ -218,26 +145,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         }
         tallLayout = tall
         wideLayout = wide
-    }
-
-    /// The hints switch (placed above the fps button by LiveGuidance) and the appearance button
-    /// above it: so below the picture; beside it, side by side at the foot of the column.
-    private func arrangeHintButtons() {
-        let toggle = guidance.settingButton
-        let placed = view.constraints.filter { c in
-            (c.firstItem === toggle || c.firstItem === viewButton) && c.secondItem != nil && c.firstAttribute != .width && c.firstAttribute != .height
-        }
-        NSLayoutConstraint.deactivate(placed)
-        let safe = view.safeAreaLayoutGuide
-        let wide = [
-            toggle.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -16),
-            toggle.trailingAnchor.constraint(equalTo: recordButton.centerXAnchor, constant: -4),
-            viewButton.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
-            viewButton.leadingAnchor.constraint(equalTo: recordButton.centerXAnchor, constant: 4),
-        ]
-        tallLayout += placed
-        wideLayout += wide
-        if self.wide == true { NSLayoutConstraint.activate(wide) } else if self.wide == false { NSLayoutConstraint.activate(placed) }
     }
 
     /// Switches between the two arrangements when the window's shape changes.
@@ -290,7 +197,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         if area.width <= 0 || area.height <= 0 { return }
         let orientation = screenOrientation
         // Where ARKit does not run (the simulator), its video format is 0 x 0.
-        var size = source?.format.size ?? .zero
+        var size = source.imageSize
         if !(size.width > 0 && size.height > 0) { size = CGSize(width: 1920, height: 1440) }
         let upright = orientation == .portrait || orientation == .portraitUpsideDown || orientation == .unknown
         let aspect = upright ? size.height / size.width : size.width / size.height   // width / height as shown
@@ -308,7 +215,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         guard frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite,
               frame.width > 0, frame.height > 0 else { return }
         let scale = traitCollection.displayScale
-        for picture in [depthView!, rgbView!] where picture.frame != frame || picture.layer.contentsScale != scale {
+        for picture in [rgbView!] where picture.frame != frame || picture.layer.contentsScale != scale {
             picture.frame = frame
             // The drawable has the screen's pixels (3 per point on an iPhone Pro), so the layer
             // must count them as such and scale its contents to its bounds. Left as they were
@@ -329,46 +236,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.view.setNeedsLayout() }
     }
 
-    @objc private func markTapped() {
-        guard let marks = marks else { return }
-        marks.write(Data("\(lastFrameTime)\n".utf8))
-        markCount += 1
-        markButton.setTitle(" \(markCount)", for: .normal)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        UIAccessibility.post(notification: .announcement, argument: "Mark \(markCount)")
-    }
-
-    /// Opens what can be changed about the look of this screen (the same controls as in the settings).
-    private func installViewButton(above anchor: UIView) {
-        viewButton.translatesAutoresizingMaskIntoConstraints = false
-        viewButton.setImage(UIImage(systemName: "slider.horizontal.3"), for: .normal)
-        viewButton.tintColor = .white
-        viewButton.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        viewButton.layer.cornerRadius = 12
-        viewButton.layer.masksToBounds = true
-        viewButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
-        viewButton.accessibilityLabel = "Appearance of this screen"
-        viewButton.addTarget(self, action: #selector(viewButtonTapped), for: .touchUpInside)
-        view.addSubview(viewButton)
-        NSLayoutConstraint.activate([
-            viewButton.leadingAnchor.constraint(equalTo: anchor.leadingAnchor),
-            viewButton.bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -8),
-        ])
-    }
-
-    @objc private func viewButtonTapped() {
-        var page: UIViewController?
-        // While recording with ORB-SLAM3 following it: its viewer is offered there (E13b).
-        let orb = startedRecording == nil ? nil : during.lazy.compactMap { $0 as? DuringRecordingOrbSlam }.first
-        let host = UIHostingController(rootView: AppearanceSheet(orbSlam: orb?.viewer, held: hold) { page?.dismiss(animated: true) })
-        page = host
-        if let sheet = host.sheetPresentationController {
-            sheet.detents = [.medium()]   // the camera picture stays visible above it
-            sheet.prefersGrabberVisible = true
-        }
-        present(host, animated: true)
-    }
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         placePicture()
@@ -383,17 +250,15 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         guard isViewLoaded else { return }
         let safe = view.bounds.inset(by: view.safeAreaInsets)
         // The part of the picture the person sees: within the safe area, not under the bars.
-        let picture = depthView.frame.intersection(safe)
+        let picture = rgbView.frame.intersection(safe)
         if picture.isEmpty { return }
-        let toggle = guidance.settingButton
-        let controls: [UIView] = [fpsButton, timeLabel, toggle, viewButton]
+        let controls: [UIView] = [fpsButton, timeLabel]
         let hold = screenHold
         let beside = wide ?? false
         let stripMiddle = (picture.maxY + safe.maxY) / 2
         let change = {
-            self.guidance.layout(over: picture, whole: self.depthView.frame, orientation: hold)
+            self.guidance.layout(over: picture, whole: self.rgbView.frame, orientation: hold)
             self.layoutResult(in: safe, orientation: hold)
-            self.markButton.transform = CGAffineTransform(rotationAngle: hold.angle)   // turned in place, beside the record button
             if hold == .portrait {
                 controls.forEach { $0.transform = .identity }
                 return
@@ -410,8 +275,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             }
             place(self.fpsButton, x: self.fpsButton.center.x)
             place(self.timeLabel, x: self.timeLabel.center.x)
-            place(toggle, x: self.fpsButton.center.x + self.fpsButton.bounds.height / 2 + 10 + toggle.bounds.height / 2)
-            place(self.viewButton, x: self.timeLabel.center.x - self.timeLabel.bounds.height / 2 - 10 - self.viewButton.bounds.height / 2)
         }
         if animated {
             UIView.animate(withDuration: 0.25, animations: change)
@@ -425,37 +288,23 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         // it stops. Here and not when the screen begins to go: a swipe back can still be called off.
         finishLeftRecording()
         datasetEncoder = nil
-        source?.stop()
+        source.stop()
         stopRawIMU()
         guidance.stopLog()
         camera.recordingStopped()
-        camera.removeExposureCap()
         resultModel?.cancel()
     }
 
     /// The screen was left while recording (the back button): the recording is closed as the
-    /// stop closes it (rows, IMU, the video finished or its pieces joined) and put in the list,
-    /// without its page and without computing; what followed it stops too, else it would wait for
-    /// a stop for good (ORB-SLAM3 with its memory, and no other could start). Its faults are said
-    /// over the list once the video is complete. Before 4 Dec 2026 (evening) the recording was
-    /// dropped unfinished: its folder stayed with a video that could not be read (one file), out
-    /// of the list, and from that afternoon on it came back at the next start as "Recording N
-    /// (recovered)" with that video.
+    /// stop closes it and put in the list, without its page and without computing.
     private func finishLeftRecording() {
         guard let started = startedRecording, let encoder = datasetEncoder else { return }
-        startedRecording = nil   // no frame goes to the encoder from here on (frameSource(_:didOutput:))
-        try? marks?.close()
-        marks = nil
+        startedRecording = nil   // no frame goes to the encoder from here on
         updateLabelTimer?.invalidate()
         updateLabelTimer = nil
         stopRawIMU()
         guidance.stopLog()
         camera.recordingStopped()
-        cameraTap.tracker = nil
-        cameraTap.orbSlam = nil
-        for work in during { work.cancel() }
-        DuringRecording.cancel(encoder.directory)
-        during = []
         encoder.wrapUp { DispatchQueue.main.async { RecordSessionViewController.sayFaults(of: encoder, over: nil) } }
         saveRecording(started, encoder)
     }
@@ -464,49 +313,22 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         startSession()
     }
 
-    /// Makes the source chosen in the settings (ARKit unless the camera alone was chosen) and
-    /// starts it. Until 5 Dec 2026 this ran ARKit's configuration on the screen's one session.
     private func startSession() {
-        source?.stop()
-        source?.delegate = nil
-        let source: FrameSource
-        var settings: DirectCameraSettings?
-        switch CaptureSourceKind.current {
-        case .arkit:
-            // Depth is optional: devices without LiDAR record RGB, odometry and IMU only.
-            source = ArkitFrameSource(depth: UserDefaults.standard.bool(forKey: LidarDepthUserDefaultsKey))
-        case .direct:
-            let chosen = DirectCameraSettings.current()
-            settings = chosen
-            source = DirectFrameSource(settings: chosen)
-        }
-        self.source = source
-        updateFpsSetting()
-        view.setNeedsLayout()   // the picture's shape may differ from the last source's
-        if !source.isAvailable {
-            print(source.kind == .arkit ? "AR is not supported." : "No camera for recording without ARKit.")
-            unsupported = true
+        view.setNeedsLayout()
+        guard source.isAvailable else {
+            print("AR is not supported.")
             recordButton.ready = true   // a tap then says why nothing can be recorded
-        } else {
-            hasDepth = source.format.depth
-            if !hasDepth {
-                renderer?.renderMode = RenderMode.rgb
-                rgbView.isHidden = false
-                depthView.isHidden = true
-            }
-            camera.device = source.captureDevice
-            camera.direct = settings
-            source.delegate = self
-            source.start()
-            camera.applyExposureCap()
-            // The live guidance needs the gyro before the recording starts.
-            startRawIMU()
-            // The tracker starts now; the map and the odometry start with the recording, and
-            // nothing from before it is kept (17 Dec 2026, no preroll).
-            guidance.startWarmup()
+            return
         }
+        camera.device = source.captureDevice
+        source.onFrame = { [weak self] frame in self?.add(frame) }
+        source.start()
+        // The live guidance needs the gyro before the recording starts.
+        startRawIMU()
+        // The tracker starts now; the map and the odometry start with the recording.
+        guidance.startWarmup()
     }
-    
+
     private func startRawIMU() {
         if self.motionManager.isAccelerometerAvailable {
             self.motionManager.accelerometerUpdateInterval = 1.0 / 1200.0 // Set update rate
@@ -553,8 +375,7 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
     }
     
     private func toggleRecording(_ recording: Bool) {
-        // A source that failed while recording (the camera alone): the recording can still be stopped.
-        if unsupported && startedRecording == nil {
+        if !source.isAvailable {
             showUnsupportedAlert()
             return
         }
@@ -573,104 +394,11 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         updateLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             self.updateTime()
         }
-        // The video in pieces (settings), only with room for 5 minutes of this video twice and a
-        // reserve (VideoEncoder.roomForPieces; 1.08 GB at 1920 x 1440, 60 a second): pieces and
-        // the joined video lie side by side for a moment at the stop. Before 4 Dec 2026 a fixed
-        // 1 GB, which a long recording could outgrow; now the encoder also stops making pieces
-        // when the disk runs short, and the join waits for room.
-        // The free space is asked only with the switch on (asking can take a moment).
-        let source = self.source!
-        let format = source.format
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let pieces = ResultSettings.videoPieces
-            && VideoEncoder.roomForPieces(in: documents, width: CGFloat(format.width), height: CGFloat(format.height),
-                                          fps: Double(format.framesPerSecond) / Double(FpsDividers[chosenFpsSetting]))
-        // A method computing during the recording runs in the app: if it brings the app down, the
-        // video must be readable all the same. In pieces it is up to the last piece closed (2 s);
-        // in one file it gets fragments every 2 s (the pictures coded as without; checked on a Mac,
-        // OWN_VIO.md). Without such a method, one file as always.
-        let computing = ResultSettings.ownDuringRecording || (ResultSettings.orbSlam3DuringRecording && orbSlamAvailable)
-        datasetEncoder = DatasetEncoder(format: format, kind: source.kind, captureInfo: { [weak source] in source?.captureInfo() },
-                                        fpsDivider: FpsDividers[chosenFpsSetting],
-                                        videoPieces: pieces ? DuringRecordingTracker.pieceSeconds : nil,
-                                        videoFragments: computing && !pieces ? 2 : nil)
-        if let encoder = datasetEncoder {
-            startDuring(encoder, pieces: pieces, preroll: false)
-            guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime, keepSince: nil)
-            camera.droppedFrames = { [weak encoder] in encoder?.droppedFrames ?? 0 }
-            camera.recordingStarted(in: encoder.directory)
-            // The marks: the first line is the start itself, on the frames' clock.
-            let url = encoder.directory.appendingPathComponent("marks.csv")
-            FileManager.default.createFile(atPath: url.path, contents: Data("timestamp\n\(lastFrameTime)\n".utf8), attributes: nil)
-            marks = try? FileHandle(forWritingTo: url)
-            marks?.seekToEndOfFile()
-            markCount = 0
-            markButton.setTitle(nil, for: .normal)
-            markButton.isHidden = false
-        }
-    }
-
-    /// Our own method and ORB-SLAM3 follow the recording ("Compute during the recording", each
-    /// in its group): our own method with the video in pieces and with the camera's pictures, as
-    /// switched on, ORB-SLAM3 with the pieces if on, else with the camera's pictures. The settings
-    /// are those of now, and the passes after the stop use the work only if they are still the same.
-    private func startDuring(_ encoder: DatasetEncoder, pieces: Bool, preroll: Bool) {
-        during = []
-        ForegroundGate.watch()   // on the main thread, before the GPU may be used
-        var inputs: [DuringInput] = []
-        if pieces { inputs.append(.pieces) }
-        if ResultSettings.duringCameraFrames { inputs.append(.cameraFrames) }
-        // Read on the workers' threads: counts the main thread and the encoder's queue raise.
-        let pressure = { [weak encoder] in
-            RecorderPressure(dropped: encoder?.droppedFrames ?? 0, writerWaited: encoder?.writerWaited ?? 0)
-        }
-        var closedTo: [(VideoPiece) -> Void] = [], joinedTo: [(VideoJoin) -> Void] = []
-        var ownWithPieces: DuringRecordingTracker?
-        if ResultSettings.ownDuringRecording {
-            let cfg = RecordingPassRunner.settingsConfig(RecordingPassRunner.ownVariants[0], first: true)
-            for input in inputs {
-                let tracker = DuringRecordingTracker(directory: encoder.directory, config: cfg, input: input,
-                                                     cameraRows: encoder.videoRows, expectsPreroll: preroll,
-                                                     halfRate: RecordingPassRunner.duringHalfRate)
-                tracker.pressure = pressure
-                if input == .pieces {
-                    closedTo.append { [weak tracker] in tracker?.pieceClosed($0) }
-                    joinedTo.append { [weak tracker] in tracker?.videoJoined($0) }
-                    ownWithPieces = tracker
-                } else {
-                    cameraTap.tracker = tracker
-                }
-                during.append(tracker)
-            }
-        }
-        if ResultSettings.orbSlam3DuringRecording && orbSlamAvailable, let input = inputs.first,
-           let vocabulary = Bundle.main.url(forResource: "ORBvoc", withExtension: "bin") {
-            let orb = DuringRecordingOrbSlam(directory: encoder.directory, input: input, vocabulary: vocabulary,
-                                             cameraSize: (encoder.videoColumns, encoder.videoRows), expectsPreroll: preroll,
-                                             keptDelay: ResultSettings.cameraDelay, loopClosing: ResultSettings.loopClosing,
-                                             earlyIntrinsics: ResultSettings.orbSlam3EarlyIntrinsics)
-            orb.pressure = pressure
-            orb.own = ownWithPieces
-            if input == .pieces {
-                closedTo.append { [weak orb] in orb?.pieceClosed($0) }
-                joinedTo.append { [weak orb] in orb?.videoJoined($0) }
-            } else {
-                cameraTap.orbSlam = orb
-            }
-            during.append(orb)
-        }
-        if !closedTo.isEmpty {
-            encoder.keepsVideoPieces = true
-            encoder.onPieceClosed = { piece in for to in closedTo { to(piece) } }
-            // Readers that ended before the join (one that gave up early) leave the joined pieces to it.
-            let directory = encoder.directory
-            encoder.onVideoJoined = { joined in
-                for to in joinedTo { to(joined) }
-                if !DuringRecording.readsPieces(directory) { VideoEncoder.removeJoinedPieces(in: directory) }
-            }
-        }
-        for work in during { DuringRecording.add(work) }
-        for work in during { work.start() }
+        let encoder = DatasetEncoder(imageSize: source.imageSize)
+        datasetEncoder = encoder
+        guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime)
+        camera.droppedFrames = { [weak encoder] in encoder?.droppedFrames ?? 0 }
+        camera.recordingStarted(in: encoder.directory)
     }
 
     private func stopRecording() {
@@ -679,9 +407,6 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
             return
         }
         startedRecording = nil
-        try? marks?.close()
-        marks = nil
-        markButton.isHidden = true
         updateLabelTimer?.invalidate()
         updateLabelTimer = nil
         // Stop IMU updates
@@ -694,41 +419,18 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         }
         guidance.stopLog()
         camera.recordingStopped()
-        cameraTap.tracker = nil
-        cameraTap.orbSlam = nil
-        // Its faults are said once the video is complete too (the last piece closed, the pieces
-        // joined), over whatever is shown then; the page does not wait for it.
-        if let encoder = datasetEncoder {
-            encoder.wrapUp { [weak self] in DispatchQueue.main.async { RecordSessionViewController.sayFaults(of: encoder, over: self) } }
-        }
-        // The rows, the IMU and guidance.csv are complete now; the video is still being closed
-        // (or its pieces joined). Before 4 Dec 2026 the page and its computations started before
-        // this, and could read guidance.csv and odometry.csv without their last rows.
-        // What the phone worked out itself is shown before the screen closes: the preview
-        // from the recording at once, then whatever is set to start by itself (the full
-        // result of our own odometry, ORB-SLAM3), one after the other.
-        var showsResult = false
-        if let encoder = datasetEncoder {
-            showsResult = true
-            // The page and the computations wait for the video.
-            let model = ResultModel(directory: encoder.directory, afterRecording: true)
-            resultModel = model
-            showResultPage(model, id: encoder.id)
-            source?.stop()
-            for engine in ResultEngine.available where ResultSettings.startsByItself(engine) { model.compute(engine) }
-            let pressure = RecorderPressure(dropped: encoder.droppedFrames, writerWaited: encoder.writerWaited,
-                                            skippedDepth: encoder.skippedDepthFrames)
-            for work in during { work.stop(pressure: pressure) }
-        }
-        during = []
-        if let encoder = datasetEncoder {
-            // Kept in the list whatever went wrong: the files are there (before 4 Dec 2026 a
-            // failed video left the folder out of the list), and the fault is said (`sayFaults`).
-            saveRecording(started, encoder)
-        } else {
-            print("No dataset encoder. Something is wrong.")
-        }
-        if !showsResult { self.dismissFunction?() }
+        source.stop()
+        guard let encoder = datasetEncoder else { return }
+        // Its faults are said once the video is complete, over whatever is shown then.
+        encoder.wrapUp { [weak self] in DispatchQueue.main.async { RecordSessionViewController.sayFaults(of: encoder, over: self) } }
+        // The rows, the IMU and guidance.csv are complete now; the video is still being closed,
+        // which the pass waits for. The preview from the recording is shown at once.
+        let model = ResultModel(directory: encoder.directory, afterRecording: true)
+        resultModel = model
+        showResultPage(model, id: encoder.id)
+        model.compute(.own)
+        // Kept in the list whatever went wrong: the files are there, and the fault is said.
+        saveRecording(started, encoder)
     }
 
     /// Puts the recording's page over this screen: the same page the list opens, with a
@@ -748,11 +450,10 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         let backdrop = UIView(frame: view.bounds)
         backdrop.backgroundColor = UIColor(named: "BackgroundColor")
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(backdrop)
+        view.addSubview(backdrop)   // hides the camera screen behind the page
         addChild(host)
         view.addSubview(host.view)
         host.didMove(toParent: self)
-        resultBackdrop = backdrop
         resultPage = host
         applyHold(animated: false)
     }
@@ -819,10 +520,8 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         recording.setValue(started, forKey: "createdAt")
         recording.setValue("Recording \(sessionCount)", forKey: "name")
         recording.setValue(datasetEncoder!.rgbFilePath.relativeString, forKey: "rgbFilePath")
-        recording.setValue(datasetEncoder!.depthFilePath.relativeString, forKey: "depthFilePath")
         do {
             try self.dataContext.save()
-            DatasetEncoder.markSaved(encoder.directory)
         } catch let error as NSError {
             print("Could not save recording. \(error), \(error.userInfo)")
         }
@@ -836,12 +535,8 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         switch encoder.status {
             case .allGood:
                 return
-            case .videoEncodingError, .directoryCreationError:
+            case .videoEncodingError:
                 message = "Something went wrong when encoding the video. The recording is kept with what was written; its video may not be readable."
-            case .videoLeftInPieces:
-                message = "The video's pieces could not be joined into one file (\(encoder.videoJoinFailure ?? "no reason given")). The recording keeps them as its video, which the app and the export read; they are joined when the recording is opened with room."
-            case .depthEncodingError:
-                message = "Some depth pictures could not be written. The recording is kept without them."
         }
         var over = screen?.viewIfLoaded?.window != nil ? screen : nil
         if over == nil {
@@ -864,78 +559,20 @@ class RecordSessionViewController : UIViewController, FrameSourceDelegate {
         self.timeLabel.text = String(format: "%02d:%02d:%02d", hours, minutes, roundSeconds)
     }
 
-    @objc func viewTapped() {
-        if !hasDepth { return }
-        switch renderer!.renderMode {
-            case .depth:
-                renderer!.renderMode = RenderMode.rgb
-                rgbView.isHidden = false
-                depthView.isHidden = true
-            case .rgb:
-                renderer!.renderMode = RenderMode.depth
-                depthView.isHidden = false
-                rgbView.isHidden = true
-        }
-    }
-    
-    @IBAction func fpsButtonTapped() {
-        chosenFpsSetting = (chosenFpsSetting + 1) % AvailableFpsSettings.count
-        updateFpsSetting()
-        UserDefaults.standard.set(chosenFpsSetting, forKey: FpsUserDefaultsKey)
-    }
-
-    /// Every camera frame, on the main thread, in the order taken (FrameSource.swift).
-    func frameSource(_ source: FrameSource, didOutput frame: CameraFrame) {
-        guard source === self.source else { return }   // one stopped while its last frames were on the way
-        self.renderer!.render(frame: frame, source: source)
+    /// Every camera frame, on the main thread, in the order taken.
+    private func add(_ frame: CameraFrame) {
+        renderer?.render(frame: frame, camera: source)
         guidance.add(frame: frame)
-        defer { lastFrameTime = frame.timestamp }
-        if startedRecording != nil {
-            if let encoder = datasetEncoder {
-                if encoder.add(frame: frame) { cameraTap.offer(frame) }
-            } else {
-                print("There is no video encoder. That can't be good.")
-            }
-        }
-    }
-
-    /// The source cannot deliver (the camera alone: no access, the session failed). Like a phone
-    /// without support: OK closes the screen, and a recording under way is kept as when the screen
-    /// is left (`finishLeftRecording`).
-    func frameSource(_ source: FrameSource, didFail message: String) {
-        guard source === self.source else { return }
-        print("Camera failed: \(message)")
-        unsupported = true
-        recordButton.ready = true
-        if failureShown { return }
-        failureShown = true
-        let alert = UIAlertController(title: "Camera", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
-            self.dismissFunction?()
-        }))
-        self.present(alert, animated: true)
+        if startedRecording != nil { datasetEncoder?.add(frame: frame) }
+        lastFrameTime = frame.timestamp
     }
 
     private func setViewProperties() {
         self.view.backgroundColor = UIColor(named: "BackgroundColor")
     }
     
-    /// The rate the camera really delivers (its format's frames per second, ARKit's or the
-    /// camera alone's: not every iPhone gives ARKit 60), divided, with one decimal where not
-    /// whole. 60 divided until the source is known.
-    private func updateFpsSetting() {
-        var buttonLabel: String = "\(AvailableFpsSettings[chosenFpsSetting]) fps"
-        if let source = source, source.format.framesPerSecond > 0 {
-            let fps = Double(source.format.framesPerSecond) / Double(FpsDividers[chosenFpsSetting])
-            buttonLabel = fps == fps.rounded() ? "\(Int(fps)) fps" : String(format: "%.1f fps", fps)
-        }
-        fpsButton.setTitle(buttonLabel, for: UIControl.State.normal)
-    }
-    
     private func showUnsupportedAlert() {
-        let message = source?.kind == .direct
-            ? "No rear camera could be set up for recording without ARKit."
-            : "This device doesn't seem to have the required level of ARKit support."
+        let message = "This device doesn't seem to have the required level of ARKit support."
         let alert = UIAlertController(title: "Unsupported device", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
             self.dismissFunction?()
