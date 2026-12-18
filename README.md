@@ -23,8 +23,7 @@ open PhoneVIO.xcodeproj        # scheme PhoneVIO; choose your team and bundle id
 Or from the command line, on an iPhone connected to the Mac:
 
 ```bash
-scripts/install_on_iphone.sh                      # full app, with ORB-SLAM3
-scripts/install_on_iphone_without_orbslam3.sh     # as in the App Store, without ORB-SLAM3
+scripts/install_on_iphone.sh                      # by cable, or over Wi-Fi once paired in Xcode
 ```
 
 The app is pure Swift (no CocoaPods, no C++).

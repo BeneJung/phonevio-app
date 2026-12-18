@@ -597,6 +597,7 @@ class RecordSessionViewController : UIViewController {
         recording.setValue(datasetEncoder!.rgbFilePath.relativeString, forKey: "rgbFilePath")
         do {
             try self.dataContext.save()
+            DatasetEncoder.markSaved(encoder.directory)
         } catch let error as NSError {
             print("Could not save recording. \(error), \(error.userInfo)")
         }

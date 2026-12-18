@@ -352,7 +352,9 @@ func exportStretch(_ directory: URL, trim given: RecordingTrim, results: URL, cu
         written.append("rgb.mp4")
     } else {
         throw NSError(domain: "PhoneVIO", code: 2, userInfo: [NSLocalizedDescriptionKey:
-            "This recording has no video, so its trimmed stretch cannot be exported. Export the original instead."])
+            fm.fileExists(atPath: directory.appendingPathComponent("rgb.parts").path)
+                ? "The video of this recording is still in pieces, so its trimmed stretch cannot be exported. Export the original instead."
+                : "This recording has no video, so its trimmed stretch cannot be exported. Export the original instead."])
     }
     // The frame numbers kept (`frame` of odometry.csv): the names of the depth files.
     var kept = Set<Int>()
@@ -372,7 +374,7 @@ func exportStretch(_ directory: URL, trim given: RecordingTrim, results: URL, cu
     for name in try fm.contentsOfDirectory(atPath: directory.path).sorted() {
         let source = directory.appendingPathComponent(name), goal = target.appendingPathComponent(name)
         switch name {
-        case "rgb.mp4", "phone_vio", RecordingTrim.fileName:
+        case "rgb.mp4", "rgb.joining.mp4", "rgb.parts", "phone_vio", RecordingTrim.fileName:
             continue
         case "preroll":
             // What was kept from before the record button (older recordings) lies before the stretch if its start is cut.

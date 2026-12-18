@@ -69,6 +69,7 @@ final class DatasetEncoder {
             datasetDirectory = directory
         } else {
             datasetDirectory = DatasetEncoder.createDirectory(id: &theId)
+            DatasetEncoder.markOpen(datasetDirectory, id: theId)
         }
         id = theId
         frameInterval = max(1, fpsDivider)
@@ -206,6 +207,56 @@ final class DatasetEncoder {
                 print("Could not write camera matrix. \(error.localizedDescription)")
             }
         }
+    }
+
+    // MARK: - A recording the app did not come to save
+
+    /// recording.open in a recording's folder from its start until it is in the list
+    /// (`markSaved`). If the app ends before (a crash, in a method computing during the
+    /// recording say), the folder would be in no list: `recoverOpen` puts it there, at the list's
+    /// next appearance. Before 4 Dec 2026 such a recording was lost from the app.
+    static let openMark = "recording.open"
+    private static var openNow = Set<String>()   // main thread: folders being recorded in this run
+
+    private static func markOpen(_ directory: URL, id: UUID) {
+        let info: [String: Any] = ["id": id.uuidString, "started": Date().timeIntervalSince1970]
+        if let data = try? JSONSerialization.data(withJSONObject: info) {
+            try? data.write(to: directory.appendingPathComponent(openMark))
+        }
+        DispatchQueue.main.async { openNow.insert(directory.standardizedFileURL.path) }
+    }
+
+    static func markSaved(_ directory: URL) {
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent(openMark))
+        openNow.remove(directory.standardizedFileURL.path)
+    }
+
+    /// Folders with recording.open that no recording of this run writes and the list does not
+    /// hold (`known`: the ids in the list): id, start and length (from odometry.csv), for the list.
+    /// Their mark becomes recording.recovered, which stays as the sign.
+    static func recoverOpen(known: Set<UUID>) -> [(directory: URL, id: UUID, started: Date, duration: Double)] {
+        let fm = FileManager.default
+        guard let documents = fm.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let folders = try? fm.contentsOfDirectory(at: documents, includingPropertiesForKeys: nil) else { return [] }
+        var out: [(directory: URL, id: UUID, started: Date, duration: Double)] = []
+        for folder in folders where !openNow.contains(folder.standardizedFileURL.path) {
+            let mark = folder.appendingPathComponent(openMark)
+            guard let data = try? Data(contentsOf: mark),
+                  let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let id = (info["id"] as? String).flatMap(UUID.init(uuidString:)) else { continue }
+            let done = folder.appendingPathComponent("recording.recovered")
+            try? fm.removeItem(at: done)
+            try? fm.moveItem(at: mark, to: done)
+            if known.contains(id) { continue }
+            let started = Date(timeIntervalSince1970: (info["started"] as? NSNumber)?.doubleValue ?? 0)
+            var duration = 0.0
+            if let text = try? String(contentsOf: folder.appendingPathComponent("odometry.csv"), encoding: .utf8) {
+                let times = text.split(separator: "\n").dropFirst().compactMap { Double($0.prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) }
+                if let a = times.first, let b = times.last { duration = b - a }
+            }
+            out.append((folder, id, started, duration))
+        }
+        return out
     }
 
     static private func createDirectory(id: inout UUID) -> URL {
