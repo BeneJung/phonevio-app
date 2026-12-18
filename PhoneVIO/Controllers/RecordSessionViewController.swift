@@ -292,7 +292,10 @@ class RecordSessionViewController : UIViewController {
         guard isViewLoaded else { return }
         let safe = view.bounds.inset(by: view.safeAreaInsets)
         // The part of the picture the person sees: within the safe area, not under the bars.
-        let picture = rgbView.frame.intersection(safe)
+        // Sideways the bar has only its back button, left of the picture: the picture is seen
+        // from the top edge, and the meter and message sit there (18 Dec 2026).
+        let seen = (wide ?? false) ? CGRect(x: safe.minX, y: view.bounds.minY, width: safe.width, height: view.bounds.height) : safe
+        let picture = rgbView.frame.intersection(seen)
         if picture.isEmpty { return }
         let controls: [UIView] = [settingsButton, timeLabel]
         let hold = screenHold
