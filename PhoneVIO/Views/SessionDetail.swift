@@ -402,6 +402,7 @@ struct RecordingPage: View {
     @State private var showingExport = false
     @State private var confirmingDelete = false
     @State private var showingTrim = false
+    @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
     /// `onDelete` removes the recording. `onDone` is set where the page stands by itself
     /// (after a recording): it then has its own row of buttons instead of the navigation bar's.
@@ -447,6 +448,11 @@ struct RecordingPage: View {
                     ResultTiles(summary: summary)
                 }
                 computing
+                if engine == .own && model.loaded {
+                    // The settings' loop-closing switch, also here (18 Dec 2026): a change computes the result again.
+                    Toggle("Loop closing", isOn: Binding(get: { loopClosing }, set: { loopClosing = $0; model.compute(.own) }))
+                        .disabled(state.progress != nil)
+                }
                 if let summary = state.summary {
                     PageHeading("Details")
                     ResultDetails(sections: summary.sections).id(engine)
