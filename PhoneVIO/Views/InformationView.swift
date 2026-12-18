@@ -7,19 +7,14 @@
 
 import SwiftUI
 
-/// The two settings: whether the tracked points are drawn on the camera picture, and loop
-/// closing. Everything else is fixed at what measured best (focus held while recording, every
+/// The one setting: loop closing. (Whether the tracked points are drawn is the switch over the
+/// camera picture on the recording page.) Everything else is fixed at what measured best (focus held while recording, every
 /// picture, ...; docs/OWN_VIO.md). Pushed from the start page and from the recording page.
 struct SettingsPage: View {
-    @AppStorage(MapPointsUserDefaultsKey) private var mapPoints = true
     @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
     var body: some View {
         Form {
-            Section(header: Text("Recording: screen"),
-                    footer: Text("White dots: points being followed. Green: points in the map (move sideways to add them). In dim light only points that move with the scene are shown.")) {
-                Toggle("Show tracked points", isOn: $mapPoints)
-            }
             Section(header: Text(MethodNames.own),
                     footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {
                 Toggle("Loop closing", isOn: $loopClosing)
