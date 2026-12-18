@@ -71,6 +71,9 @@ final class ResultModel: ObservableObject, ResultDisplay {
         loading = true
         let directory = self.directory
         DispatchQueue.global(qos: .userInitiated).async {
+            // A video whose pieces were not joined (the app ended first, or the disk was full) is
+            // joined now; pieces left after a join are deleted (VideoEncoder.swift).
+            VideoEncoder.recoverPieces(in: directory, inUse: DuringRecording.holds(directory))
             var found: [(ResultEngine, MapSummary)] = []
             // A recording whose full result was never computed still has the preview from its recording.
             if let own = storedSummary(directory) ?? storedSummary(directory, prefix: "live_") { found.append((.own, own)) }
@@ -124,6 +127,7 @@ final class ResultModel: ObservableObject, ResultDisplay {
     func cancel() {
         coordinator?.cancel()
         coordinator = nil
+        if afterRecording { DuringRecording.cancel(directory) }   // a tracker the pass did not take stops
         for engine in Array(states.keys) {
             states[engine]?.progress = nil
             states[engine]?.stage = nil

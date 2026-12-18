@@ -19,7 +19,9 @@ final class DatasetEncoder {
         case allGood
         case videoEncodingError
     }
-    private let rgbEncoder: VideoEncoder
+    /// The video's writer; in pieces (`pieceSeconds`) its pieces are said to the tracker following
+    /// the recording (DuringRecording.swift).
+    let rgbEncoder: VideoEncoder
     private let datasetDirectory: URL
     private let odometryEncoder: OdometryEncoder
     private let imuEncoder: IMUEncoder
@@ -58,8 +60,9 @@ final class DatasetEncoder {
     /// it smaller (the width follows the image's shape; the intrinsics in odometry.csv stay the
     /// camera's). `directory`: where to write; by default a new folder in the app's documents.
     /// `fpsDivider`: only every n-th frame is kept. The last three are for the pieces kept
-    /// from before the recording (PrerollRecorder).
-    init(imageSize: CGSize, directory: URL? = nil, videoRows: Int? = nil, fpsDivider: Int = 1) {
+    /// from before the recording (PrerollRecorder). `pieceSeconds`: the video in pieces of that
+    /// length (VideoEncoder.swift), for computing during the recording.
+    init(imageSize: CGSize, directory: URL? = nil, videoRows: Int? = nil, fpsDivider: Int = 1, pieceSeconds: Double? = nil) {
         var theId = UUID()
         if let directory = directory {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
@@ -75,7 +78,7 @@ final class DatasetEncoder {
             height = CGFloat(rows)
         }
         rgbFilePath = datasetDirectory.appendingPathComponent("rgb.mp4")
-        rgbEncoder = VideoEncoder(file: rgbFilePath, width: width, height: height)
+        rgbEncoder = VideoEncoder(file: rgbFilePath, width: width, height: height, pieceSeconds: pieceSeconds)
         cameraMatrixPath = datasetDirectory.appendingPathComponent("camera_matrix.csv", isDirectory: false)
         odometryPath = datasetDirectory.appendingPathComponent("odometry.csv", isDirectory: false)
         odometryEncoder = OdometryEncoder(url: odometryPath)
@@ -113,7 +116,7 @@ final class DatasetEncoder {
             autoreleasepool {
                 // The row only for a picture the video took: pictures and rows are paired by
                 // their order everywhere (the pass after the recording, Python).
-                if self.rgbEncoder.add(image: frame.image, frameNumber: totalFrames) {
+                if self.rgbEncoder.add(image: frame.image, frameNumber: totalFrames, time: frame.timestamp) {
                     self.odometryEncoder.add(frame: frame, currentFrame: frameNumber)
                     self.lastIntrinsics = frame.intrinsics
                 } else {

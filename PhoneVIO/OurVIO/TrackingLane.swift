@@ -45,11 +45,12 @@ extension TrackFrame {
 }
 
 /// The tracking of a recording: what the loop over its frames keeps, as the rest of the pass
-/// (`finishRecordingPass`) reads it.
+/// (`finishRecordingPass`) reads it. While recording, a lane grows with the recording
+/// (the app's DuringRecordingTracker): its IMU and rows come in as they are written.
 public final class TrackingLane {
     public let cfg: RecordingPassConfig
-    public let kept: [(t: Double, a: V3, w: V3)]   // the IMU, device axes, Core Motion's units
-    public let imuT: [Double]
+    public private(set) var kept: [(t: Double, a: V3, w: V3)]   // the IMU, device axes, Core Motion's units
+    public private(set) var imuT: [Double]
     public let tracker: LiveTracker
     public let spacing: Double
     // The median K of the recording, for frames without their own.
@@ -63,7 +64,8 @@ public final class TrackingLane {
     public private(set) var toVideo = 1.0
     public private(set) var partRecording = false
     public private(set) var firstRecorded = 0     // the recording's first frame among those used
-    private var lastChosen = -Double.infinity
+    public private(set) var lastChosen = -Double.infinity
+    public private(set) var medianFrames = 0      // frames that took the recording's median K (no own row)
     private var nextGyro = 0
     private var lastPlace = -Double.infinity
 
@@ -100,6 +102,29 @@ public final class TrackingLane {
         frameT = paired.frameT; frames = paired.frames
         toVideo = part.recording || cameraRows <= 0 || partRows <= 0 ? 1.0 : partRows / cameraRows
         partRecording = part.recording
+    }
+
+    /// The recording begins while it is still being written (the app's DuringRecordingTracker),
+    /// as `begin` begins it for a video whose first picture can be read; its rows grow with `grow`.
+    public func beginGrowing(_ table: [String: [Double]]) {
+        firstRecorded = t.count
+        firstFrameLost = false
+        grow(table)
+        toVideo = 1.0
+        partRecording = true
+    }
+    public func grow(_ table: [String: [Double]]) {
+        frameT = table["timestamp"] ?? []; frames = table
+    }
+
+    /// More IMU samples at the end (while recording), or all of them once the recording is complete.
+    public func extendImu(_ more: ArraySlice<(t: Double, a: V3, w: V3)>) {
+        kept += more
+        imuT += more.map { $0.t }
+    }
+    public func replaceImu(_ all: [(t: Double, a: V3, w: V3)]) {
+        kept = all
+        imuT = all.map { $0.t }
     }
 
     /// Whether this lane takes picture `index` of the part (by its time, and with IMU samples on both sides).
@@ -140,6 +165,8 @@ public final class TrackingLane {
            index < a.count, index < b.count, index < c.count, index < d.count,
            a[index].isFinite, b[index].isFinite, c[index].isFinite, d[index].isFinite, a[index] > 0 {
             kfx = a[index]; kfy = b[index]; kcx = c[index]; kcy = d[index]
+        } else {
+            medianFrames += 1
         }
         if toVideo != 1 {   // a piece from before the recording: its video is smaller than the camera image
             kfx *= toVideo; kfy *= toVideo

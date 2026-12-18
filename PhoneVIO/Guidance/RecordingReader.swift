@@ -60,6 +60,36 @@ func numberTable(_ names: [String], _ columns: [[Double]]) -> [String: [Double]]
     return out
 }
 
+/// A table (odometry.csv, imu.csv, guidance.csv) read as it grows while recording: each
+/// `refresh` parses the complete lines added since, with the same parser as `readNumberTable`.
+final class GrowingTable {
+    let url: URL
+    private var offset: UInt64 = 0
+    private var rest = Data()              // bytes after the last complete line
+    private(set) var names: [String] = []
+    private(set) var columns: [[Double]] = []
+    var rows: Int { columns.first?.count ?? 0 }
+    var table: [String: [Double]] { numberTable(names, columns) }
+    func column(_ name: String) -> [Double]? { names.firstIndex(of: name).map { columns[$0] } }
+
+    init(_ url: URL) { self.url = url }
+
+    /// Reads what was added; `done`: the file is closed, so a last line without its end counts too.
+    func refresh(done: Bool = false) {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? handle.close() }
+        handle.seek(toFileOffset: offset)
+        let added = handle.readDataToEndOfFile()
+        offset += UInt64(added.count)
+        rest.append(added)
+        let end = done ? rest.count : (rest.lastIndex(of: 0x0A).map { $0 + 1 } ?? rest.startIndex)
+        guard end > rest.startIndex else { return }
+        let text = String(decoding: rest[rest.startIndex..<end], as: UTF8.self)
+        rest = Data(rest[end...])
+        readNumberLines(text, names: &names, columns: &columns)
+    }
+}
+
 /// True if AVAssetReader does not return the first frame of this video: recordings made
 /// before 2 Dec 2026 (and Stray Scanner's) gave it the time -1/60 s, before the start of the
 /// video, and the file's edit list begins 1/60 s into the track. At 60 frames per second the
@@ -91,9 +121,11 @@ func mergedImu(_ tables: [[String: [Double]]]) -> [(t: Double, a: V3, w: V3)] {
 /// Our VIO's pass over the recording in `directory`. `progress` gets the share done (0 to 1)
 /// and returns false to stop. `stage`, if given, gets a line on a long step while it runs (the
 /// whole fit's rounds) and nil when it is over.
-func runRecordingPass(directory: URL, config cfg: RecordingPassConfig = RecordingPassConfig(),
+/// `prepared`: the tracking done while recording (DuringRecording.swift), the pass's own to the
+/// bit; with it the video is not read again.
+func runRecordingPass(directory: URL, config cfg: RecordingPassConfig = RecordingPassConfig(), prepared: TrackingLane? = nil,
                       progress: ((Double) -> Bool)? = nil, stage: ((String?) -> Void)? = nil) throws -> RecordingPassResult {
-    let lane = try trackRecording(directory: directory, config: cfg, progress: progress)
+    let lane = try prepared ?? trackRecording(directory: directory, config: cfg, progress: progress)
     return try finishRecordingPass(lane: lane, config: cfg, progress: progress, stage: stage)
 }
 
@@ -125,7 +157,9 @@ func prerollParts(of directory: URL, before firstFrame: Double, wait: Double) ->
 /// at every picture and at every second one, and the dim stretches come from the second run.
 /// `cfg.frameRate` is set here. `progress` and `stage` as for `runRecordingPass`; with two runs
 /// the first reports up to 0.5 and the second from there. Returns the result and what was done.
-func runRecordingPassByTheLight(directory: URL, config: RecordingPassConfig,
+/// `prepared`: lanes tracked while recording (DuringRecording.swift); a run takes the one made
+/// with its own config (`sameTracking`) and reads the video only if there is none.
+func runRecordingPassByTheLight(directory: URL, config: RecordingPassConfig, prepared: [TrackingLane] = [],
                                 progress: ((Double) -> Bool)? = nil, stage: ((String?) -> Void)? = nil) throws -> (out: RecordingPassResult, note: String) {
     let table = readNumberTable(directory.appendingPathComponent("guidance.csv"))
     let share = RateJoin.dimShare(table)
@@ -133,7 +167,7 @@ func runRecordingPassByTheLight(directory: URL, config: RecordingPassConfig,
     var cfg = config
     cfg.frameRate = (share ?? 0) > 0.2 ? 15 : 30
     let second = !dim.isEmpty && (share ?? 0) <= 0.2
-    let out = try runRecordingPass(directory: directory, config: cfg,
+    let out = try runRecordingPass(directory: directory, config: cfg, prepared: prepared.first { sameTracking($0.cfg, cfg) },
                                    progress: progress.map { report in { report(second ? 0.5 * $0 : $0) } }, stage: stage)
     guard second else {
         return (out, share.map { String(format: "%.0f %% of the recording dim: %@", 100 * $0, $0 > 0.2 ? "every second picture" : "every picture") }
@@ -142,10 +176,18 @@ func runRecordingPassByTheLight(directory: URL, config: RecordingPassConfig,
     var half = cfg
     half.frameRate = 15
     half.waitForVideo = 0
-    let h = try runRecordingPass(directory: directory, config: half,
+    let h = try runRecordingPass(directory: directory, config: half, prepared: prepared.first { sameTracking($0.cfg, half) },
                                  progress: progress.map { report in { report(0.5 + 0.5 * $0) } }, stage: stage)
     guard let joined = RateJoin.join(out, half: h, dim: dim) else { return (out, "dim stretches, none could be joined: every picture") }
     return (joined.out, String(format: "every picture, %.1f s of dim stretches from every second picture (%d cuts)", joined.seconds, joined.joins))
+}
+
+/// Whether a lane tracked with config `a` is what a pass with config `b` tracks: the same
+/// config, but for how long the pass waits for the video.
+func sameTracking(_ a: RecordingPassConfig, _ b: RecordingPassConfig) -> Bool {
+    var x = a, y = b
+    x.waitForVideo = 0; y.waitForVideo = 0
+    return String(reflecting: x) == String(reflecting: y)
 }
 
 /// The tracking part of a pass: every picture the lane chooses, tracked; first those of the
@@ -163,8 +205,9 @@ func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: (
     // The video of the recording; waited for while it is still being closed (right after a recording).
     let url = directory.appendingPathComponent("rgb.mp4")
     var asset = AVURLAsset(url: url)
+    // A video in pieces is waited for as long as they are joined (a long recording can take longer).
     let patience = Date().addingTimeInterval(cfg.waitForVideo)
-    while asset.tracks(withMediaType: .video).isEmpty && Date() < patience {
+    while asset.tracks(withMediaType: .video).isEmpty && (Date() < patience || (cfg.waitForVideo > 0 && VideoEncoder.piecesBeingWritten(directory))) {
         Thread.sleep(forTimeInterval: 0.25)
         asset = AVURLAsset(url: url)
     }
@@ -187,7 +230,7 @@ func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: (
         guard let track = partAsset.tracks(withMediaType: .video).first else { continue }
         lane.begin(part, videoRows: Double(abs(track.naturalSize.height)), firstFrameLost: firstVideoFrameLost(track),
                    cameraRows: cameraRows)
-        let read = try trackPart(asset: partAsset, track: track, lane: lane, recording: part.recording) { index in
+        let read = try trackPart(asset: partAsset, track: track, lanes: [lane], recording: part.recording) { index in
             guard let report = progress else { return true }
             return report(0.9 * Double(framesBefore + index) / max(totalFrames, 1))
         }
@@ -197,13 +240,14 @@ func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: (
     return lane
 }
 
-/// The pictures of one part (a piece from before the recording, or the recording) for `lane`,
-/// which `begin`s it first. Returns false if a piece from before the recording cannot be read
-/// (it is left out); a recording that cannot be read throws. `report` gets the picture's index
-/// every 30 and returns false to stop.
-private func trackPart(asset: AVAsset, track: AVAssetTrack, lane: TrackingLane, recording: Bool,
-                       report: (Int) -> Bool) throws -> Bool {
-    let cfg = lane.cfg
+/// The pictures of one part (a piece from before the recording, the recording, or a piece of
+/// its video while recording) for `lanes`, which `begin` it first; picture k of the part is
+/// picture `firstIndex` + k of their rows. The lanes that take a picture share its working
+/// image when they make it alike. Returns false if a piece from before the recording cannot be
+/// read (it is left out); a recording that cannot be read throws. `report` gets the picture's
+/// index in the part every 30 and returns false to stop.
+func trackPart(asset: AVAsset, track: AVAssetTrack, lanes: [TrackingLane], recording: Bool, firstIndex: Int = 0,
+               report: ((Int) -> Bool)? = nil) throws -> Bool {
     let reader: AVAssetReader
     do { reader = try AVAssetReader(asset: asset) } catch {
         if recording { throw RecordingPassError.video("\(error)") }
@@ -217,24 +261,36 @@ private func trackPart(asset: AVAsset, track: AVAssetTrack, lane: TrackingLane, 
         if recording { throw RecordingPassError.video("\(String(describing: reader.error))") }
         return false
     }
-    var index = 0
+    var index = firstIndex
     while let sample = output.copyNextSampleBuffer() {
         defer { index += 1 }
-        if index >= lane.frameT.count { break }
-        if lane.chooses(index), let buffer = CMSampleBufferGetImageBuffer(sample) {
+        let open = lanes.filter { index < $0.frameT.count }
+        if open.isEmpty { break }
+        let taking = open.filter { $0.chooses(index) }
+        if !taking.isEmpty, let buffer = CMSampleBufferGetImageBuffer(sample) {
             CVPixelBufferLockBaseAddress(buffer, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-            var picture: TrackFrame?
+            var pictures: [Int: TrackFrame] = [:]   // by the factor the working image is made with
             if let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) {
                 let luma = UnsafePointer(base.assumingMemoryBound(to: UInt8.self))
                 let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
-                let image = GrayImage(luma: luma, width: width, height: height, bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(buffer, 0),
-                                      factor: max(1, height / cfg.tracker.workingHeight), linear: false)
-                picture = TrackFrame(width: width, height: height, image: image, colour: TrackFrame.colourLookup(buffer, luma: luma))
+                let colour = TrackFrame.colourLookup(buffer, luma: luma)
+                for lane in taking {
+                    let factor = max(1, height / lane.cfg.tracker.workingHeight)
+                    if pictures[factor] != nil { continue }
+                    let image = GrayImage(luma: luma, width: width, height: height, bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(buffer, 0),
+                                          factor: factor, linear: false)
+                    pictures[factor] = TrackFrame(width: width, height: height, image: image, colour: colour)
+                }
             }
-            Markers.interval("tracker frame") { lane.take(index, picture: picture) }
+            let height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+            func track(_ lane: TrackingLane) {
+                let picture = pictures[max(1, height / lane.cfg.tracker.workingHeight)]
+                Markers.interval("tracker frame") { lane.take(index, picture: picture) }
+            }
+            if taking.count == 1 { track(taking[0]) } else { DispatchQueue.concurrentPerform(iterations: taking.count) { track(taking[$0]) } }
         }
-        if index % 30 == 0, !report(index) {
+        if let report = report, (index - firstIndex) % 30 == 0, !report(index - firstIndex) {
             reader.cancelReading()
             throw RecordingPassError.stopped
         }

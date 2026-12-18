@@ -31,7 +31,9 @@ class RecordSessionViewController : UIViewController {
     private var startedRecording: Date?
     private var dataContext: NSManagedObjectContext!
     private var datasetEncoder: DatasetEncoder?
-    private let preroll = PrerollRecorder()   // what came before the record button, for the pass
+    private let preroll = PrerollRecorder()
+    // Our VIO following the recording being made (DuringRecording.swift).
+    private var during: DuringRecordingTracker?   // what came before the record button, for the pass
     private let imuOperationQueue = OperationQueue()
     private let guidance = LiveGuidance()
     private var lastFrameTime: Double = 0   // time stamp of the last camera frame (main thread)
@@ -302,6 +304,9 @@ class RecordSessionViewController : UIViewController {
     private func finishLeftRecording() {
         guard let started = startedRecording, let encoder = datasetEncoder else { return }
         startedRecording = nil   // no frame goes to the encoder from here on
+        during?.stop()
+        DuringRecording.cancel(encoder.directory)   // nothing is computed for a recording left this way
+        during = nil
         updateLabelTimer?.invalidate()
         updateLabelTimer = nil
         stopRawIMU()
@@ -401,10 +406,28 @@ class RecordSessionViewController : UIViewController {
         updateLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             self.updateTime()
         }
-        let encoder = DatasetEncoder(imageSize: source.imageSize)
+        // The video in pieces, if the disk has room for them twice (the join copies them): Our VIO
+        // tracks the recording while it is made (DuringRecording.swift), so that the result after
+        // the stop needs only what takes the whole recording.
+        let size = source.imageSize
+        let pieces = VideoEncoder.roomForPieces(in: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
+                                                width: size.width, height: size.height, fps: 60)
+        let encoder = DatasetEncoder(imageSize: size, pieceSeconds: pieces ? DuringRecordingTracker.pieceSeconds : nil)
         datasetEncoder = encoder
         // What is still needed from before goes into the recording's folder (preroll/).
         let keepSince = preroll.handOver(to: encoder.directory, neededSince: guidance.neededSince)
+        if pieces {
+            let tracker = DuringRecordingTracker(directory: encoder.directory, config: RecordingPassRunner.config(for: encoder.directory),
+                                                 cameraRows: Int(encoder.rgbEncoder.height), expectsPreroll: keepSince != nil)
+            let video = encoder.rgbEncoder
+            tracker.writerWaited = { [weak video] in video?.writerWaited ?? 0 }
+            video.keepsPieces = true
+            video.onPieceClosed = { [weak tracker] in tracker?.pieceClosed($0) }
+            video.onJoined = { [weak tracker] in tracker?.videoJoined($0) }
+            during = tracker
+            DuringRecording.add(tracker)
+            tracker.start()
+        }
         guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime, keepSince: keepSince)
         camera.droppedFrames = { [weak encoder] in encoder?.droppedFrames ?? 0 }
         camera.recordingStarted(in: encoder.directory)
@@ -430,8 +453,13 @@ class RecordSessionViewController : UIViewController {
         camera.recordingStopped()
         source.stop()
         guard let encoder = datasetEncoder else { return }
+        // The rows and the IMU are complete once the encoder's queue is through (`wrapUp` waits
+        // for it): only then is the tracker told, so that it reads them as complete.
+        let tracker = during
+        during = nil
         // Its faults are said once the video is complete, over whatever is shown then.
         encoder.wrapUp { [weak self] in DispatchQueue.main.async { RecordSessionViewController.sayFaults(of: encoder, over: self) } }
+        tracker?.stop()
         // The rows, the IMU and guidance.csv are complete now; the video is still being closed,
         // which the pass waits for. The preview from the recording is shown at once.
         let model = ResultModel(directory: encoder.directory, afterRecording: true)

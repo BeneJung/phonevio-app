@@ -44,6 +44,8 @@
 		A572B6A9EE4DEE5283DB4891 /* ArkitFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39298A072F6622E93D0AC020 /* ArkitFiles.swift */; };
 		8CCA36C7E52D378A86A56869 /* ArkitFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39298A072F6622E93D0AC020 /* ArkitFiles.swift */; };
 		7739B5B9A70E93A395531802 /* RecordingReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A5E2D9611D59E5866CCEED /* RecordingReader.swift */; };
+		5F0A11E1C0DE4A0B9E000012 /* DuringRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000011 /* DuringRecording.swift */; };
+		5F0A11E1C0DE4A0B9E000013 /* DuringRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000011 /* DuringRecording.swift */; };
 		01F8B492B7348BBB4268957B /* RecordingReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A5E2D9611D59E5866CCEED /* RecordingReader.swift */; };
 		2158ECF6464E47063DA6601E /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD483906BF675968BAE30A /* MapView.swift */; };
 		229C5F737967FB87BD9C9148 /* LiveGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */; };
@@ -136,6 +138,7 @@
 		7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		39298A072F6622E93D0AC020 /* ArkitFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArkitFiles.swift; sourceTree = "<group>"; };
 		51A5E2D9611D59E5866CCEED /* RecordingReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordingReader.swift; sourceTree = "<group>"; };
+		5F0A11E1C0DE4A0B9E000011 /* DuringRecording.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuringRecording.swift; sourceTree = "<group>"; };
 		15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExportView.swift; sourceTree = "<group>"; };
 		3BECA059413561F85688AE35 /* TrimEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrimEditor.swift; sourceTree = "<group>"; };
 		38045D572561A7370004F23C /* SessionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRow.swift; sourceTree = "<group>"; };
@@ -387,6 +390,7 @@
 				CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */,
 				4ADD483906BF675968BAE30A /* MapView.swift */,
 				51A5E2D9611D59E5866CCEED /* RecordingReader.swift */,
+				5F0A11E1C0DE4A0B9E000011 /* DuringRecording.swift */,
 			);
 			path = Guidance;
 			sourceTree = "<group>";
@@ -598,6 +602,7 @@
 				B235B8DC8145CD2B4743C6C5 /* ExportView.swift in Sources */,
 				9DF1784DB71D86E9779F50BD /* TrimEditor.swift in Sources */,
 				01F8B492B7348BBB4268957B /* RecordingReader.swift in Sources */,
+				5F0A11E1C0DE4A0B9E000012 /* DuringRecording.swift in Sources */,
 				8CCA36C7E52D378A86A56869 /* ArkitFiles.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -653,6 +658,7 @@
 				EE2361180CACFCDBA97A98EA /* ExportView.swift in Sources */,
 				E9631281F8EDB62B1C0AA013 /* TrimEditor.swift in Sources */,
 				7739B5B9A70E93A395531802 /* RecordingReader.swift in Sources */,
+				5F0A11E1C0DE4A0B9E000013 /* DuringRecording.swift in Sources */,
 				A572B6A9EE4DEE5283DB4891 /* ArkitFiles.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

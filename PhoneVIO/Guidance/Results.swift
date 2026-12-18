@@ -425,7 +425,26 @@ final class RecordingPassRunner {
             config.waitForVideo = waitForVideo
             var summary: MapSummary?, failure: String?
             do {
-                let (out, rates) = try runRecordingPassByTheLight(directory: directory, config: config, progress: { share in
+                // Tracked while recording (DuringRecording.swift): what is left after the stop is
+                // finished there, and the lane stands for the pass's tracking. Not for a trimmed
+                // recording: what was tracked while recording is of the whole recording.
+                var prepared: [TrackingLane] = []
+                var during: [String: Any]?
+                if RecordingTrim.of(directory) == nil, let tracker = DuringRecording.take(directory) {
+                    let got = tracker.finish { share in
+                        DispatchQueue.main.async { if !self.isStopped { progress(0.45 * share) } }
+                        return !self.isStopped
+                    }
+                    if self.isStopped { throw RecordingPassError.stopped }
+                    during = got.info
+                    prepared = tracker.lanes(got.lane)
+                    if let lane = got.lane, !sameTracking(lane.cfg, config) {
+                        prepared = []
+                        during?["used"] = false
+                        during?["not_used_because"] = "a setting changed after the record button"
+                    }
+                }
+                let (out, rates) = try runRecordingPassByTheLight(directory: directory, config: config, prepared: prepared, progress: { share in
                     // Sent under the lock, so the values reach the screen in the order they rose.
                     self.lock.lock()
                     if share - self.lastShare >= 0.01 {
@@ -437,7 +456,7 @@ final class RecordingPassRunner {
                     return going
                 }, stage: { text in DispatchQueue.main.async { if !self.isStopped { stage(text) } } })
                 summary = RecordingPassRunner.save(out, config: config, directory: directory, seconds: Date().timeIntervalSince(started),
-                                                   rates: rates)
+                                                   rates: rates, during: during)
             } catch {
                 failure = "\(error)"
             }
@@ -465,7 +484,7 @@ final class RecordingPassRunner {
     /// Writes the result into phone_vio (trajectory.txt and trajectory_plain.txt on the IMU
     /// clock, map.ply, summary.json) and gives it as the page shows it.
     static func save(_ out: RecordingPassResult, config: RecordingPassConfig, directory: URL, seconds: Double,
-                     rates: String = "") -> MapSummary {
+                     rates: String = "", during: [String: Any]? = nil) -> MapSummary {
         let res = out.result
         let n = res.t.count
         let length = pathLength(res)
@@ -512,6 +531,7 @@ final class RecordingPassRunner {
                 "rates": rates, "preroll_s": out.preroll,
             ]
             if let up = res.up { info["up"] = [up.x, up.y, up.z] }
+            if let d = during { info["during_recording"] = d }
             if let gap = s.startToEnd { info["start_to_end_m"] = gap }
             if let gap = s.plainEnd { info["start_to_end_plain_m"] = gap }
             if let c = arkit { info["arkit"] = c.json }
