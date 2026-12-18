@@ -79,6 +79,7 @@ class RecordSessionViewController : UIViewController {
         settingsButton.tintColor = TextTone.primary.uiColor
         settingsButton.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium), forImageIn: .normal)
         settingsButton.accessibilityLabel = "Recording settings"
+        settingsButton.isHidden = true   // no settings on this page (18 Dec 2026): loop closing is on the result's page
         // As large as the two switches (GlassToggleButton's 50 x 40), not as high as the time.
         if let high = view.constraints.first(where: { $0.firstItem === settingsButton && $0.firstAttribute == .height }) {
             high.isActive = false
@@ -93,9 +94,9 @@ class RecordSessionViewController : UIViewController {
         // pairing of samples, which are not safe to use from two threads at once.
         imuOperationQueue.maxConcurrentOperationCount = 1
         guidance.install(in: self.view, above: settingsButton)
-        // The button waits until the odometry has a map: the recording then has a path from its first frame.
-        recordButton.ready = false
-        guidance.onReady = { [weak self] ready in self?.recordButton.ready = ready }
+        // The button records at every tap (18 Dec 2026; until then it waited for the map, which
+        // left the person guessing when it would). A recording started before the map has its
+        // path from where the map begins.
         installViewButton()
         // The time label hugs its text, so it can be turned in place.
         timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
@@ -662,7 +663,7 @@ class RecordSessionViewController : UIViewController {
     /// An amber edge round the picture while recording.
     private func showRecordingFrame(_ on: Bool) {
         rgbView.layer.borderWidth = on ? 3 : 0
-        settingsButton.isHidden = on   // no settings while recording
+        settingsButton.isHidden = true   // no settings on this page (18 Dec 2026): loop closing is on the result's page
     }
     
     private func showUnsupportedAlert() {

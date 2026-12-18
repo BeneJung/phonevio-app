@@ -595,7 +595,7 @@ final class LiveGuidance: NSObject {
         } else if ready {
             setStatus(("Ready to record", .ok), for: 3)
         } else {
-            setStatus(("Move sideways slowly to start the map.\nOr hold the record button to record anyway.", .info))
+            setStatus(("Move sideways slowly to start the map.", .info))
         }
     }
 

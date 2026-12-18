@@ -402,6 +402,7 @@ struct RecordingPage: View {
     @State private var showingExport = false
     @State private var confirmingDelete = false
     @State private var showingTrim = false
+    @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
     /// `onDelete` removes the recording. `onDone` is set where the page stands by itself
     /// (after a recording): it then has its own row of buttons instead of the navigation bar's.
@@ -430,7 +431,6 @@ struct RecordingPage: View {
                     HStack(spacing: 4) {
                         titleButton(.pageTitle)
                         Spacer()
-                        trimButton
                         exportButton
                         deleteButton
                         Button("Done", action: onDone).buttonStyle(.borderedProminent).padding(.leading, 6)
@@ -448,7 +448,6 @@ struct RecordingPage: View {
                     ResultTiles(summary: summary)
                 }
                 computing
-                trimming
                 if let summary = state.summary {
                     PageHeading("Details")
                     ResultDetails(sections: summary.sections).id(engine)
@@ -470,21 +469,14 @@ struct RecordingPage: View {
             if onDone == nil {
                 ToolbarItem(placement: .principal) { titleButton(.heading) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    trimButton
                     exportButton
                     deleteButton
                 }
             }
         }
         .sheet(isPresented: $showingExport) {
-            ExportView(directory: model.directory, onEditTrim: model.afterRecording ? nil : {
-                // One sheet at a time: the editor opens once the export page has gone.
-                showingExport = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showingTrim = true }
-            }) { showingExport = false }
-        }
-        .sheet(isPresented: $showingTrim) {
-            NavigationStack { TrimEditor(model: model, onDone: { showingTrim = false }) }
+            // No trimming in this version of the app (18 Dec 2026): no way to the trim editor.
+            ExportView(directory: model.directory) { showingExport = false }
         }
         .confirmationDialog("Delete this recording?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: delete)
@@ -563,6 +555,11 @@ struct RecordingPage: View {
             HStack(alignment: .center, spacing: 10) {
                 Text(model.status(engine)).textStyle(.detail, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if !busy && engine == .own && model.loaded {
+                    // Loop closing (in the settings until 18 Dec 2026): a change computes the result again with it.
+                    Toggle("Loop closing", isOn: Binding(get: { loopClosing }, set: { loopClosing = $0; model.compute(.own) }))
+                        .toggleStyle(.button).controlSize(.small)
+                }
                 if busy {
                     Button("Stop") { model.cancel() }.buttonStyle(.bordered).controlSize(.small)
                 } else if model.loaded && !(engine == .arkit && state.summary != nil) {

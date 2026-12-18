@@ -7,18 +7,14 @@
 
 import SwiftUI
 
-/// The one setting: loop closing. (Whether the tracked points are drawn is the switch over the
-/// camera picture on the recording page.) Everything else is fixed at what measured best (focus held while recording, every
-/// picture, ...; docs/OWN_VIO.md). Pushed from the start page and from the recording page.
+/// No settings left (18 Dec 2026): loop closing is a switch on the recording's page, the tracked
+/// points one over the camera picture. Only About & Licenses. Everything else is fixed at what
+/// measured best (focus held while recording, every picture, ...; docs/OWN_VIO.md). Pushed from
+/// the start page.
 struct SettingsPage: View {
-    @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
     var body: some View {
         Form {
-            Section(header: Text(MethodNames.own),
-                    footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {
-                Toggle("Loop closing", isOn: $loopClosing)
-            }
             Section {
                 NavigationLink("About & Licenses") {
                     InformationView(inSheet: false)
