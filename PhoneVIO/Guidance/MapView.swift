@@ -312,7 +312,7 @@ final class MapView: UIView {
             write(label, at: CGPoint(x: x1, y: y - small.lineHeight - 3), fromRight: true)
         }
         // What the colours mean, where there is room for it.
-        if bounds.width >= 250 {
+        if showsLegend && bounds.width >= 250 {
             let legend = s.colors.count == s.points.count && !s.points.isEmpty
                 ? "Points: colour from the camera · orange: path · green: phone"
                 : "Points: white (no colour yet) · orange: path · green: phone"

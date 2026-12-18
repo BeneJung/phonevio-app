@@ -47,14 +47,19 @@ class RecordSessionViewController : UIViewController {
     private var wide: Bool?
     private var stripSpacer: UIView?
     private let camera = CameraControl()
+    private let viewButton = GlassToggleButton(type: .system)
     // The recording's page, put over this screen when a recording stops (Views/SessionDetail.swift).
     private var resultModel: ResultModel?
     private var resultPage: UIViewController?
     @IBOutlet private var rgbView: MetalView!
     @IBOutlet private var recordButton: RecordButton!
     @IBOutlet private var timeLabel: UILabel!
-    @IBOutlet weak var fpsButton: UIButton!
+    /// The gear: pushes the settings page (in place of the fps button,
+    /// 11 Dec 2026: every frame is recorded, at the camera's full rate).
+    @IBOutlet weak var settingsButton: UIButton!
     var dismissFunction: Optional<() -> Void> = Optional.none
+    /// Pushes the settings page over this one (NewSessionView); leaving this page pauses the camera.
+    var openSettings: (() -> Void)?
     
     func setDismissFunction(_ fn: Optional<() -> Void>) {
         self.dismissFunction = fn
@@ -70,25 +75,28 @@ class RecordSessionViewController : UIViewController {
         recordButton.setCallback { (recording: Bool) in
             self.toggleRecording(recording)
         }
-        fpsButton.layer.masksToBounds = true
-        fpsButton.layer.cornerRadius = 12.0
-        // The system's own digits, all of one width, instead of a typewriter face.
-        fpsButton.titleLabel?.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .medium)
-        // Shows the camera's rate only: every frame is recorded (the button of Stray Scanner that
-        // thinned the video is gone since 17 Dec 2026; the pass after the recording needs them all).
-        fpsButton.isUserInteractionEnabled = false
-        fpsButton.accessibilityHint = "Frames a second the camera records"
-        fpsButton.setTitle(source.framesPerSecond > 0 ? "\(source.framesPerSecond) fps" : "60 fps", for: .normal)
-        timeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .medium)
+        settingsButton.useGlass(cornerRadius: 12)
+        settingsButton.tintColor = TextTone.primary.uiColor
+        settingsButton.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium), forImageIn: .normal)
+        settingsButton.accessibilityLabel = "Recording settings"
+        // As large as the two switches (GlassToggleButton's 50 x 40), not as high as the time.
+        if let high = view.constraints.first(where: { $0.firstItem === settingsButton && $0.firstAttribute == .height }) {
+            high.isActive = false
+        }
+        settingsButton.contentEdgeInsets = .zero
+        NSLayoutConstraint.activate([settingsButton.widthAnchor.constraint(equalToConstant: 50),
+                                     settingsButton.heightAnchor.constraint(equalToConstant: 40)])
+        timeLabel.font = TextStyle.timer.uiFont
         
         imuOperationQueue.qualityOfService = .userInitiated
         // One sample at a time: accelerometer and gyro handlers share the IMU file and the
         // pairing of samples, which are not safe to use from two threads at once.
         imuOperationQueue.maxConcurrentOperationCount = 1
-        guidance.install(in: self.view)
+        guidance.install(in: self.view, above: settingsButton)
         // The button waits until the odometry has a map: the recording then has a path from its first frame.
         recordButton.ready = false
         guidance.onReady = { [weak self] ready in self?.recordButton.ready = ready }
+        installViewButton()
         // The time label hugs its text, so it can be turned in place.
         timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
         guidance.onOrientation = { [weak self] orientation in
@@ -103,7 +111,7 @@ class RecordSessionViewController : UIViewController {
     /// controls: the constraints are sorted by the views they hold.
     private func takeOverLayout() {
         let pictures: [UIView] = [rgbView]
-        let strip: [UIView] = [fpsButton, timeLabel, recordButton]
+        let strip: [UIView] = [settingsButton, timeLabel, recordButton]
         func holds(_ c: NSLayoutConstraint, _ views: [UIView]) -> Bool {
             views.contains { $0 === c.firstItem || $0 === c.secondItem }
         }
@@ -118,12 +126,12 @@ class RecordSessionViewController : UIViewController {
         for c in view.constraints {
             if holds(c, pictures) {
                 c.isActive = false
-                // fps and time sat 5 below the picture, which ended at the spacer's top.
+                // The gear and time sat 5 below the picture, which ended at the spacer's top.
                 if let item = c.firstItem as? UIView, strip.contains(item), c.firstAttribute == .top, let spacer = spacer {
                     tall.append(item.topAnchor.constraint(equalTo: spacer.topAnchor, constant: c.constant))
                 }
-            } else if holds(c, strip) && !(holds(c, [fpsButton]) && holds(c, [timeLabel])) {
-                tall.append(c)   // where the strip lies (the fps button's height follows the label's always)
+            } else if holds(c, strip) && !(holds(c, [settingsButton]) && holds(c, [timeLabel])) {
+                tall.append(c)   // where the strip lies (the gear's height follows the label's always)
             }
         }
         NSLayoutConstraint.deactivate(tall)
@@ -133,8 +141,8 @@ class RecordSessionViewController : UIViewController {
             recordButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
             timeLabel.topAnchor.constraint(equalTo: safe.topAnchor, constant: 16),
             timeLabel.centerXAnchor.constraint(equalTo: recordButton.centerXAnchor),
-            fpsButton.topAnchor.constraint(equalTo: timeLabel.bottomAnchor, constant: 10),
-            fpsButton.centerXAnchor.constraint(equalTo: recordButton.centerXAnchor),
+            settingsButton.topAnchor.constraint(equalTo: timeLabel.bottomAnchor, constant: 10),
+            settingsButton.centerXAnchor.constraint(equalTo: recordButton.centerXAnchor),
         ]
         if let spacer = spacer {
             // Not used beside the picture; given a place so that nothing is left undecided.
@@ -239,6 +247,34 @@ class RecordSessionViewController : UIViewController {
         coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.view.setNeedsLayout() }
     }
 
+    /// The switch for the map points over the picture, beside the hints switch.
+    private func installViewButton() {
+        viewButton.setUp()
+        // A tap switches the map points in the picture on or off.
+        viewButton.addTarget(self, action: #selector(pointsButtonTapped), for: .touchUpInside)
+        showPointsButton()
+        guidance.addAboveToggle(viewButton)   // over the picture, turned with it
+    }
+
+    @objc private func pointsButtonTapped() {
+        UserDefaults.standard.set(!showsMapPoints, forKey: MapPointsUserDefaultsKey)
+        showPointsButton()
+    }
+
+    private func showPointsButton() {
+        let on = showsMapPoints
+        viewButton.show(on: on, symbol: "aqi.medium")
+        viewButton.accessibilityLabel = on ? "Map points are shown" : "Map points are hidden"
+        viewButton.accessibilityHint = "Tap to switch."
+    }
+
+    /// The settings page, pushed over this one: the camera pauses while it is open and starts
+    /// again with what was changed. Not there while recording (leaving the page would end it).
+    @IBAction func settingsButtonTapped() {
+        guard startedRecording == nil else { return }
+        openSettings?()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         placePicture()
@@ -255,7 +291,7 @@ class RecordSessionViewController : UIViewController {
         // The part of the picture the person sees: within the safe area, not under the bars.
         let picture = rgbView.frame.intersection(safe)
         if picture.isEmpty { return }
-        let controls: [UIView] = [fpsButton, timeLabel]
+        let controls: [UIView] = [settingsButton, timeLabel]
         let hold = screenHold
         let beside = wide ?? false
         let stripMiddle = (picture.maxY + safe.maxY) / 2
@@ -276,7 +312,7 @@ class RecordSessionViewController : UIViewController {
                 v.transform = CGAffineTransform(translationX: x - v.center.x, y: stripMiddle - v.center.y)
                     .rotated(by: hold.angle)
             }
-            place(self.fpsButton, x: self.fpsButton.center.x)
+            place(self.settingsButton, x: self.settingsButton.center.x)
             place(self.timeLabel, x: self.timeLabel.center.x)
         }
         if animated {
@@ -402,6 +438,7 @@ class RecordSessionViewController : UIViewController {
 
     private func startRecording() {
         self.startedRecording = Date()
+        showRecordingFrame(true)
         updateTime()
         updateLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             self.updateTime()
@@ -438,6 +475,7 @@ class RecordSessionViewController : UIViewController {
             print("Hasn't started recording. Something is wrong.")
             return
         }
+        showRecordingFrame(false)
         startedRecording = nil
         updateLabelTimer?.invalidate()
         updateLabelTimer = nil
@@ -606,7 +644,18 @@ class RecordSessionViewController : UIViewController {
     }
 
     private func setViewProperties() {
+        // Light or dark as the system (11 Dec 2026; dark only before). Around the picture the
+        // app's colours; on the picture white, which reads on any camera image.
         self.view.backgroundColor = UIColor.appBackground
+        timeLabel.textColor = TextTone.primary.uiColor
+        rgbView.layer.borderColor = UIColor.appAccentFill.cgColor
+        rgbView.backgroundColor = .black   // the camera's place before its first picture, as in a camera
+    }
+
+    /// An amber edge round the picture while recording.
+    private func showRecordingFrame(_ on: Bool) {
+        rgbView.layer.borderWidth = on ? 3 : 0
+        settingsButton.isHidden = on   // no settings while recording
     }
     
     private func showUnsupportedAlert() {
