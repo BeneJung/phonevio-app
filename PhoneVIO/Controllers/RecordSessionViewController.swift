@@ -48,6 +48,9 @@ class RecordSessionViewController : UIViewController {
     private var stripSpacer: UIView?
     private let camera = CameraControl()
     private let viewButton = GlassToggleButton(type: .system)
+    // Sideways the page has no title bar (NewSessionView), so the picture gets the whole height;
+    // this button takes the bar's back button's place, in the upper left corner.
+    private let backButton = GlassButton(type: .system)
     // The recording's page, put over this screen when a recording stops (Views/SessionDetail.swift).
     private var resultModel: ResultModel?
     private var resultPage: UIViewController?
@@ -97,6 +100,7 @@ class RecordSessionViewController : UIViewController {
         recordButton.ready = false
         guidance.onReady = { [weak self] ready in self?.recordButton.ready = ready }
         installViewButton()
+        installBackButton()
         // The time label hugs its text, so it can be turned in place.
         timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
         guidance.onOrientation = { [weak self] orientation in
@@ -164,6 +168,7 @@ class RecordSessionViewController : UIViewController {
         let isWide = view.bounds.width > view.bounds.height
         if isWide == wide { return }
         wide = isWide
+        backButton.isHidden = !isWide
         NSLayoutConstraint.deactivate(isWide ? tallLayout : wideLayout)
         NSLayoutConstraint.activate(isWide ? wideLayout : tallLayout)
     }
@@ -200,7 +205,10 @@ class RecordSessionViewController : UIViewController {
         let isWide = wide ?? false
         let area: CGRect
         if isWide {
-            area = CGRect(x: safe.minX, y: safe.minY, width: max(recordButton.frame.minX - 24 - safe.minX, 0), height: safe.height)
+            // Sideways the title bar is hidden: the picture takes the whole height, top to bottom
+            // edge (18 Dec 2026), between the back button's column and the controls.
+            let left = safe.minX + 74
+            area = CGRect(x: left, y: view.bounds.minY, width: max(recordButton.frame.minX - 24 - left, 0), height: view.bounds.height)
         } else {
             let bottom = stripSpacer?.frame.minY ?? safe.maxY
             area = CGRect(x: safe.minX, y: safe.minY, width: safe.width, height: max(bottom - safe.minY, 0))
@@ -246,6 +254,27 @@ class RecordSessionViewController : UIViewController {
         super.viewWillTransition(to: size, with: coordinator)
         coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.view.setNeedsLayout() }
     }
+
+    /// The back button of a sideways page (no title bar there): as large as the gear.
+    private func installBackButton() {
+        backButton.translatesAutoresizingMaskIntoConstraints = false
+        backButton.setImage(UIImage(systemName: "chevron.left"), for: .normal)
+        backButton.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold), forImageIn: .normal)
+        backButton.tintColor = TextTone.primary.uiColor
+        backButton.useGlass(cornerRadius: 12)
+        backButton.accessibilityLabel = "Back"
+        backButton.isHidden = true
+        backButton.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
+        view.addSubview(backButton)
+        NSLayoutConstraint.activate([
+            backButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            backButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            backButton.widthAnchor.constraint(equalToConstant: 50),
+            backButton.heightAnchor.constraint(equalToConstant: 40),
+        ])
+    }
+
+    @objc private func backTapped() { dismissFunction?() }
 
     /// The switch for the map points over the picture, beside the hints switch.
     private func installViewButton() {

@@ -29,6 +29,9 @@ struct RecordingCamera: UIViewControllerRepresentable {
 
 struct NewSessionView: View {
     @State private var showingSettings = false
+    // Sideways (iPhone: compact height) without the title bar: the camera picture gets the whole
+    // height, and the page's own back button stands in the corner (RecordSessionViewController).
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     var body: some View {
         // The settings page pushed over it pauses the camera (the page disappears) and starts
@@ -37,6 +40,7 @@ struct NewSessionView: View {
             .ignoresSafeArea()
             .navigationTitle("Recording")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(verticalSize == .compact ? .hidden : .visible, for: .navigationBar)
             .navigationDestination(isPresented: $showingSettings) { SettingsPage() }
     }
 }
