@@ -152,6 +152,11 @@ public final class LiveOdometry {
 
     // Before the recording. Times on the odometry's clock; nil: from the first frame.
     private var recordFrom: Double?      // the recording's first frame
+    private var keepFrom: Double?        // the oldest frame the final fit takes
+    // The map points seen in a frame of the recording: only those are shown while recording
+    // (the map built before the record button stays hidden until the camera sees it again).
+    private var seenInRecording: Set<Int> = []
+    private var seenUpTo = 0
     private var needed: Double?          // (lock) neededSince, on the frames' clock
     private var kept: Double?            // (lock) keptSince, on the frames' clock
     public private(set) var droppedFrames = 0   // given up before the recording
@@ -226,10 +231,13 @@ public final class LiveOdometry {
     }
 
     /// The recording starts after the frame with time stamp `frameTime` (the camera's
-    /// clock). Call on the thread that adds the frames.
-    public func markRecordingStart(frameTime: Double) {
+    /// clock); frames from before `keepSince` are left out of the final fit. Call on the
+    /// thread that adds the frames.
+    public func markRecordingStart(frameTime: Double, keepSince: Double?) {
         guard odometry != nil else { return }   // nothing before: the recording is all there is
-        recordFrom = frameTime + cfg.cameraDelay + shift - t0 + 1e-4   // after that frame, which was before the recording
+        let toOdometry = cfg.cameraDelay + shift - t0
+        recordFrom = frameTime + toOdometry + 1e-4   // after that frame, which was before the recording
+        keepFrom = keepSince.map { min($0 + toOdometry, frameTime + toOdometry) }
     }
 
     /// Seconds from the recording's start to `time` on the odometry's clock (negative: before it).
@@ -314,7 +322,8 @@ public final class LiveOdometry {
         if odo.n > 0 {
             let toCamera = { (k: Int) in odo.input.t[k] - self.cfg.cameraDelay - self.shiftAt[k] + self.t0 }
             let since = toCamera(odo.neededFrom)
-            let first = toCamera(0)
+            let a = min(frameIndex(atOrAfter: keepFrom), odo.n - 1)
+            let first = toCamera(a)
             lock.lock()
             needed = since
             kept = first
@@ -564,7 +573,15 @@ public final class LiveOdometry {
         shot.forward = SIMD3<Float>(odo.R[n - 1].act(V3(0, 0, 1)))
         let up = upNow ?? (simd_length(forceSum) > 0 ? simd_normalize(forceSum) : V3(0, -1, 0))
         shot.up = SIMD3<Float>(up)
-        shot.points = metricPoints(odo.map, odometry: odo.p, metric: pm, scale: sc).map { SIMD3<Float>($0) }
+        // While recording only the points seen in its frames; before it all (the screen hides them).
+        var shown = odo.map
+        if recordFrom != nil {
+            let r = frameIndex(atOrAfter: recordFrom)
+            for k in max(seenUpTo, r)..<n { seenInRecording.formUnion(odo.input.ids[k]) }
+            seenUpTo = max(seenUpTo, n)
+            shown = odo.mapPoints(odo.mapIDs.filter { seenInRecording.contains($0) })
+        }
+        shot.points = metricPoints(shown, odometry: odo.p, metric: pm, scale: sc).map { SIMD3<Float>($0) }
         return shot
     }
 
@@ -576,25 +593,35 @@ public final class LiveOdometry {
         public var clockOffset: Double   // add to the result's times for the IMU clock
         public var pathLength: Double
         public var seconds: Double       // time the final fit took
+        public var preroll: Double       // s before the recording that went into the fit
     }
 
-    /// The whole recording in metres; the result starts with the recording. Call on the
-    /// thread that added the frames.
+    /// The whole recording in metres. The fit takes the frames from `keepSince` on (see
+    /// `markRecordingStart`), the result starts with the recording. Call on the thread
+    /// that added the frames.
     public func finish() -> Final? {
         process(all: true)
         guard let odo = odometry, odo.n >= 3 else { return nil }
-        let r = frameIndex(atOrAfter: recordFrom)
+        let a = min(frameIndex(atOrAfter: keepFrom), odo.n - 1)
+        let r = max(a, frameIndex(atOrAfter: recordFrom))
         guard odo.n - r >= 3 else { return nil }
         let tic = Date()
         var whole = odo.result()
         whole.t = times(0, odo.n)
-        let fitted = metres(whole.frames(from: 0), imuT: imuT, gyro: gyro, accel: accel, align: cfg.align)
+        let part = whole.frames(from: a)
+        // The IMU from half a second before the first frame fitted.
+        var i0 = 0
+        if a > 0 { while i0 < imuT.count && imuT[i0] < part.t[0] - 0.5 { i0 += 1 } }
+        let fitted = metres(part, imuT: Array(imuT[i0...]), gyro: Array(gyro[i0...]), accel: Array(accel[i0...]),
+                            align: cfg.align)
         let seconds = Date().timeIntervalSince(tic)
         let sc = filledScale(fitted.scale, count: fitted.t.count, fallback: 1)
-        let map = odo.map.map { (X: $0.X, born: $0.born) }
+        // The points placed in the part fitted; older ones belong to maps the part does not hold.
+        let map = odo.map.filter { $0.born >= a }.map { (X: $0.X, born: $0.born - a) }
         let points = metricPoints(map, odometry: fitted.odometry.p, metric: fitted.p, scale: sc)
-        let res = fitted.frames(from: r)
-        return Final(result: res, points: points, clockOffset: t0, pathLength: pathLength(res), seconds: seconds)
+        let res = fitted.frames(from: r - a)
+        return Final(result: res, points: points, clockOffset: t0, pathLength: pathLength(res), seconds: seconds,
+                     preroll: part.t[r - a] - part.t[0])
     }
 
     /// The last picture of the map in the frame of the final result.

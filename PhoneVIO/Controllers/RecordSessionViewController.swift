@@ -327,7 +327,7 @@ class RecordSessionViewController : UIViewController {
         source.start()
         // The live guidance needs the gyro before the recording starts.
         startRawIMU()
-        // The tracker starts now; the map and the odometry start with the recording.
+        // The tracker and the odometry start now, so that the map is there when the recording starts.
         guidance.startWarmup()
         // What the camera and the IMU see before the record button is kept for the pass after
         // the recording (at most 30 frames a second, at a smaller size).
@@ -404,8 +404,8 @@ class RecordSessionViewController : UIViewController {
         let encoder = DatasetEncoder(imageSize: source.imageSize)
         datasetEncoder = encoder
         // What is still needed from before goes into the recording's folder (preroll/).
-        preroll.handOver(to: encoder.directory, neededSince: guidance.neededSince)
-        guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime)
+        let keepSince = preroll.handOver(to: encoder.directory, neededSince: guidance.neededSince)
+        guidance.startLog(in: encoder.directory, recordingFrom: lastFrameTime, keepSince: keepSince)
         camera.droppedFrames = { [weak encoder] in encoder?.droppedFrames ?? 0 }
         camera.recordingStarted(in: encoder.directory)
     }

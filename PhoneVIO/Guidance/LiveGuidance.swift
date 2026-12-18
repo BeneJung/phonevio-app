@@ -629,10 +629,12 @@ final class LiveGuidance: NSObject {
         return new
     }
 
-    /// Prepares the screen when it opens: the tracker runs (for the points on the picture, the
-    /// meter and "ready"), but the map and the odometry start only with the recording
-    /// (17 Dec 2026: nothing from before it is kept). Main thread.
+    /// Prepares the screen when it opens: the tracker and the odometry run from now on, so that
+    /// the map and the scale are there when the recording starts, and what the map was built
+    /// from goes into it (PrerollRecorder). The map is shown only with the recording, and then
+    /// only the points seen during it (`LiveOdometry.snapshot`). Main thread.
     func startWarmup() {
+        let new = makeLive()
         map.reset()
         map.isHidden = true
         ready = false
@@ -648,7 +650,7 @@ final class LiveGuidance: NSObject {
             self.tracker.reset()
             self.monitor.reset()
             self.liveLock.lock()
-            self.live = nil
+            self.live = new
             self.liveLock.unlock()
         }
     }
@@ -656,10 +658,11 @@ final class LiveGuidance: NSObject {
     /// The oldest frame (camera time stamp) the odometry still builds on; see LiveOdometry.neededSince. Any thread.
     var neededSince: Double? { currentLive?.neededSince }
 
-    /// The recording starts after the frame with time stamp `frameTime`. Writes guidance.csv in its folder:
+    /// The recording starts after the frame with time stamp `frameTime`; what was kept from
+    /// before it starts at `keepSince` (PrerollRecorder). Writes guidance.csv in its folder:
     /// one line per frame looked at, so the rules can be compared with what the offline
     /// odometry did on the same recording.
-    func startLog(in directory: URL, recordingFrom frameTime: Double) {
+    func startLog(in directory: URL, recordingFrom frameTime: Double, keepSince: Double?) {
         let url = directory.appendingPathComponent("guidance.csv")
         let header = "timestamp, level, code, tracked, established, mappable, turn_rate, flow, brightness, seconds, orientation, collected_s, odometry_s, fitting, fitting_least, maps, exposure_s\n"
         FileManager.default.createFile(atPath: url.path, contents: Data(header.utf8), attributes: nil)
@@ -670,18 +673,18 @@ final class LiveGuidance: NSObject {
         recording = true
         losses = 0
         progress.isHidden = true   // "Ready to record" has done its part; the scale's progress follows if hints are on
-        // The map and the odometry start with the recording (no warm-up before it); the
-        // tracker goes on, so the points it already follows are used from the first frame.
+        // The odometry goes on from before the recording; the map is shown from now on, with
+        // only the points the recording sees (its path starts here).
         let fresh = makeLive()
         map.reset()
         map.isHidden = false
         queue.async {
             self.monitor.reset()   // the seconds for the scale count from the recording's start
             self.liveLock.lock()
-            if self.live == nil { self.live = fresh }
+            if self.live == nil { self.live = fresh }   // no warm-up (should not happen): the recording alone
             let live = self.live
             self.liveLock.unlock()
-            live?.markRecordingStart(frameTime: frameTime)
+            live?.markRecordingStart(frameTime: frameTime, keepSince: keepSince)
         }
     }
 

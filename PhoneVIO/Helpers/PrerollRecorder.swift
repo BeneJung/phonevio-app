@@ -24,11 +24,6 @@ import CoreMotion
 final class PrerollRecorder {
     let pieceSeconds = 5.0
     let longest = 60.0            // s; older pieces always flow out
-    // s kept while the live odometry has no map before the recording: the live map starts with
-    // the recording in this app (LiveGuidance.startLog), so before it there is nothing that says
-    // which frames a map would build on. 10 s: two pieces and the one being written, about what
-    // recordings made with a live map before the record button kept (8.7 s, ae44866562).
-    let withoutMap = 10.0
     let margin = 2.0              // s kept before the frame the odometry still needs: for the full pass's tracker to start
     // The video is stored smaller: the camera image made smaller by a whole factor to about
     // `workingRows` rows. The pass works at 240 rows (since 1 Dec 2026); a full-size second
@@ -161,7 +156,7 @@ final class PrerollRecorder {
     /// Pieces that end before what is still needed flow out (all but the one being written).
     private func dropUnneeded(now: Double, neededSince: Double?) {
         var cut = now - longest
-        if let needed = neededSince { cut = max(cut, needed - margin) } else { cut = max(cut, now - withoutMap) }
+        if let needed = neededSince { cut = max(cut, needed - margin) }
         while pieces.count > 1 && pieces[0].last < cut {
             let piece = pieces.removeFirst()
             files.async {
