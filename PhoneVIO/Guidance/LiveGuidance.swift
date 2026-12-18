@@ -624,7 +624,8 @@ final class LiveGuidance: NSObject {
 
     /// The screen's one message, by priority: what went wrong now (a lost map, then the rules'
     /// error, then their warning: `alert`), else the state (ready to record, the scale: `status`).
-    /// Wording: `rulesTexts`. Without hints only the state before a recording is shown.
+    /// Wording: `rulesTexts`. Without hints nothing is shown (18 Dec 2026; until then the state
+    /// before a recording was).
     private func showMessage() {
         var text: String?
         var kind = BannerLabel.Kind.info
@@ -632,7 +633,7 @@ final class LiveGuidance: NSObject {
             text = alert.code == "map_lost" ? alert.message : (LiveGuidance.rulesTexts[alert.code] ?? alert.message)
             kind = alert.level == .error ? .error : .warning
         } else if let status = status,
-                  enabled || !recording,
+                  enabled,
                   statusForSeconds.map({ CACurrentMediaTime() - statusSince < $0 }) ?? true {
             text = status.text
             kind = status.kind
