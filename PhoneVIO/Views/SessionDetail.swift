@@ -402,7 +402,6 @@ struct RecordingPage: View {
     @State private var showingExport = false
     @State private var confirmingDelete = false
     @State private var showingTrim = false
-    @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
     /// `onDelete` removes the recording. `onDone` is set where the page stands by itself
     /// (after a recording): it then has its own row of buttons instead of the navigation bar's.
@@ -555,11 +554,6 @@ struct RecordingPage: View {
             HStack(alignment: .center, spacing: 10) {
                 Text(model.status(engine)).textStyle(.detail, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if !busy && engine == .own && model.loaded {
-                    // Loop closing (in the settings until 18 Dec 2026): a change computes the result again with it.
-                    Toggle("Loop closing", isOn: Binding(get: { loopClosing }, set: { loopClosing = $0; model.compute(.own) }))
-                        .toggleStyle(.button).controlSize(.small)
-                }
                 if busy {
                     Button("Stop") { model.cancel() }.buttonStyle(.bordered).controlSize(.small)
                 } else if model.loaded && !(engine == .arkit && state.summary != nil) {
