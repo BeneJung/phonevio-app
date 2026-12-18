@@ -593,7 +593,17 @@ final class LiveGuidance: NSObject {
                      : "OK · moving sideways helps")
     }
 
+    /// The note is the screen's lowest message: shown only while no other message is (18 Dec
+    /// 2026; until then it stood above the message, two at once, often saying the same).
+    private var noteText: String?
+
     private func setMeterNote(_ text: String?) {
+        noteText = text
+        showNote()
+    }
+
+    private func showNote() {
+        let text = message.isHidden ? noteText : nil
         meterNote.isHidden = text == nil
         if meterNote.text != text { meterNote.text = text }
         messageBelowNote?.isActive = text != nil
@@ -664,6 +674,7 @@ final class LiveGuidance: NSObject {
         guard let shown = text else {
             message.isHidden = true
             message.text = nil
+            showNote()
             return
         }
         message.kind = kind
@@ -674,6 +685,7 @@ final class LiveGuidance: NSObject {
             }
         }
         message.isHidden = false
+        showNote()
     }
 
     /// The messages of the rules (GuidanceMonitor's codes) in the screen's words: what is wrong,
