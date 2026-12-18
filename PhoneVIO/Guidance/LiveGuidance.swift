@@ -126,10 +126,6 @@ final class LiveGuidance: NSObject {
     // It lets the person see the reserve shrink before any message is due.
     private let meter = UIProgressView(progressViewStyle: .bar)
     private let meterFull: Float = 120  // mappable points shown as a full bar (twice the warning level)
-    // A short word under the bar while it is green but not full: all is well, and what adds
-    // reserve (Peter Lehmann, 17 Dec 2026). The screen's message moves down below it meanwhile.
-    private let meterNote = BannerLabel()
-    private var messageBelowNote: NSLayoutConstraint?
     // Below this mean image value (0-255) only points that have been seen to move with the
     // scene are drawn: in a dark picture many sit on the sensor's own pattern (LiveTracker,
     // `stuckBelow`). Drawing only; the odometry gets every point (docs/OWN_VIO.md, "The size
@@ -245,11 +241,6 @@ final class LiveGuidance: NSObject {
         meter.isUserInteractionEnabled = false
         overlay.addSubview(meter)
 
-        meterNote.translatesAutoresizingMaskIntoConstraints = false
-        meterNote.setUp()
-        meterNote.font = TextStyle.detail.uiFont
-        meterNote.isAccessibilityElement = false   // the meter's value says the same
-        overlay.addSubview(meterNote)
 
         map.translatesAutoresizingMaskIntoConstraints = false
         map.isHidden = true
@@ -270,8 +261,6 @@ final class LiveGuidance: NSObject {
             meter.heightAnchor.constraint(equalToConstant: 6),
             message.topAnchor.constraint(greaterThanOrEqualTo: overlay.topAnchor, constant: 18),
             { let c = message.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18); c.priority = .defaultHigh; return c }(),
-            meterNote.topAnchor.constraint(equalTo: meter.bottomAnchor, constant: 6),
-            meterNote.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             message.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             message.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -32),
             // In the lower right corner of the picture as the person holds the phone (11 Dec 2026;
@@ -279,7 +268,6 @@ final class LiveGuidance: NSObject {
             toggle.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -10),
             toggle.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
         ])
-        messageBelowNote = message.topAnchor.constraint(greaterThanOrEqualTo: meterNote.bottomAnchor, constant: 6)
         updateToggle()
     }
 
@@ -367,7 +355,6 @@ final class LiveGuidance: NSObject {
             if recording { setStatus(nil) }
             showMessage()
             meter.isHidden = true
-            setMeterNote(nil)
             // The tracker goes on: the odometry builds its map on it, also before the recording.
             if !recording { queue.async { self.monitor.reset() } }
         }
@@ -576,7 +563,6 @@ final class LiveGuidance: NSObject {
     private func showMeter(_ mappable: Int?, _ level: GuidanceLevel, _ stats: LiveTrackerStats) {
         guard let mappable = mappable else {
             meter.isHidden = true
-            setMeterNote(nil)
             return
         }
         meter.isHidden = false
@@ -586,28 +572,8 @@ final class LiveGuidance: NSObject {
         case .warning: meter.progressTintColor = .systemYellow
         case .error: meter.progressTintColor = .systemRed
         }
-        // Yellow and red have the message; a full bar needs no word.
-        guard level == .ok && Float(mappable) < meterFull else { setMeterNote(nil); return }
-        setMeterNote(stats.brightness < dimBelow ? "OK · more light helps"
-                     : stats.tracked < 2 * monitor.config.fewTracked ? "OK · more detail in view helps"
-                     : "OK · moving sideways helps")
     }
 
-    /// The note is the screen's lowest message: shown only while no other message is (18 Dec
-    /// 2026; until then it stood above the message, two at once, often saying the same).
-    private var noteText: String?
-
-    private func setMeterNote(_ text: String?) {
-        noteText = text
-        showNote()
-    }
-
-    private func showNote() {
-        let text = message.isHidden ? noteText : nil
-        meterNote.isHidden = text == nil
-        if meterNote.text != text { meterNote.text = text }
-        messageBelowNote?.isActive = text != nil
-    }
 
     /// Before a recording, hints on or off: says whether the recording can start.
     private func updateReady(_ shot: LiveMapSnapshot?) {
@@ -674,7 +640,6 @@ final class LiveGuidance: NSObject {
         guard let shown = text else {
             message.isHidden = true
             message.text = nil
-            showNote()
             return
         }
         message.kind = kind
@@ -685,7 +650,6 @@ final class LiveGuidance: NSObject {
             }
         }
         message.isHidden = false
-        showNote()
     }
 
     /// The messages of the rules (GuidanceMonitor's codes) in the screen's words: what is wrong,
