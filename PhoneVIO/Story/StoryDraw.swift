@@ -305,11 +305,11 @@ enum StoryMath {
 
     private static func maths(_ m: String, size: CGFloat) -> AttributedString {
         var out = AttributedString()
-        func add(_ ch: Character, bold: Bool, level: Int) {
+        func add(_ ch: Character, bold: Bool, level: Int, upright: Bool = false) {
             var a = AttributedString(String(ch))
             let z = level == 0 ? size : 0.7 * size
             var font = Font.system(size: z, weight: bold ? .bold : .regular, design: .serif)
-            if ch.isLetter && !bold { font = font.italic() }
+            if ch.isLetter && !bold && !upright { font = font.italic() }
             a.font = font
             if level != 0 { a.baselineOffset = level > 0 ? 0.36 * size : -0.16 * size }
             out += a
@@ -325,7 +325,9 @@ enum StoryMath {
                 i += 1
                 if chars[i] == "{" {
                     i += 1
-                    while i < chars.count, chars[i] != "}" { add(chars[i], bold: false, level: level); i += 1 }
+                    // A word as an index (t_{frame}) is a name, not a product of letters: upright.
+                    let word = (chars[i...].firstIndex(of: "}") ?? chars.count) - i > 1
+                    while i < chars.count, chars[i] != "}" { add(chars[i], bold: false, level: level, upright: word); i += 1 }
                     i += 1
                 } else {
                     add(chars[i], bold: false, level: level); i += 1

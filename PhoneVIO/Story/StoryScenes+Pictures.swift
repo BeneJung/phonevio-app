@@ -487,7 +487,7 @@ extension StoryStage {
             if readout > 0 {
                 pen.tag("delay \(storyNumber(1000 * StoryWorld.delay)) ms", at: CGPoint(x: plot.minX + 4, y: plot.minY + 6), anchor: .topLeading,
                         size: 13, opacity: readout, edge: StoryColour.gyro)
-                pen.tag("t_imu = t_frame + delay", at: CGPoint(x: plot.maxX - 4, y: plot.minY + 6), anchor: .topTrailing, size: 12, opacity: readout)
+                pen.tag("$t_{imu} = t_{frame} + $delay", at: CGPoint(x: plot.maxX - 4, y: plot.minY + 6), anchor: .topTrailing, size: 12, opacity: readout)
             }
             let biasTag = StoryDraw.envelope(tau, 6.9, 7.9)
             if biasTag > 0 {
