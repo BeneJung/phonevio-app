@@ -72,9 +72,11 @@ public struct LocalMapConfig {
     public var relocSeconds = 5.0
     public var relocHoldSeconds = 0.0
     public var relocCandidates = 3
-    public var relocMinMatches = 15
+    public var relocMinMatches = 10
     public var relocMaxTurnDeg = 60.0
     public var relocCorners = 1000
+    public var relocKeyframeCorners = true // a keyframe's words from its own corners
+    public var relocRecent = 2           // the lost map's last keyframes are always candidates too
     public var relocMatchCorners = false // the frame's corners matched to the keyframes' points, instead of the guided search
 
     public init() {}
@@ -242,7 +244,15 @@ public final class LocalMapSearch {
             }
             if let db = self.places {
                 let kept = described.enumerated().compactMap { i, d in d.map { (ids[i], $0.desc) } }
-                db.add(PlaceDatabase.Entry(frame: k, segment: seg, vector: db.vocabulary.vector(kept.map { $0.1 }),
+                // The words: of the keyframe's own corners (as a frame being relocalised has
+                // them), or of its tracks (`relocKeyframeCorners` off).
+                var words = kept.map { $0.1 }
+                if self.cfg.relocKeyframeCorners {
+                    var fc = KeyframeFeatureConfig()
+                    fc.levels = self.cfg.levels; fc.scaleFactor = self.cfg.scaleFactor; fc.corners = self.cfg.relocCorners
+                    words = extractKeyframeFeatures(pic.image, points: [], config: fc).corners.map { $0.desc }
+                }
+                db.add(PlaceDatabase.Entry(frame: k, segment: seg, vector: db.vocabulary.vector(words),
                                            ids: kept.map { $0.0 }, desc: kept.map { $0.1 }, R: orientation))
             }
             self.lock.unlock()
@@ -479,10 +489,12 @@ public final class LocalMapSearch {
         }
         lock.unlock()
         var best: (ids: [Int], rays: [V3]) = ([], [])
-        if !candidates.isEmpty { relocWithCandidates += 1 }
+        var chosen = candidates.map { $0.entry }
+        for e in db.entries.indices.reversed().prefix(cfg.relocRecent) where db.entries[e].segment == seg && !chosen.contains(e) { chosen.append(e) }
+        if !chosen.isEmpty { relocWithCandidates += 1 }
         // Each candidate: the map searched as seen from where that keyframe was, with the gyro's
         // rotation, in the wide window (`recoverWindowPx`; the odometry is recovering).
-        var places = candidates.map { odo.p[db.entries[$0.entry].frame] }
+        var places = chosen.map { odo.p[db.entries[$0].frame] }
         if cfg.relocMatchCorners { places = [] }
         for c in places {
             searchCentre = c

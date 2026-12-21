@@ -551,6 +551,10 @@ public final class Odometry {
             }
             let found = input.ids[k].count > before && (search != nil ? localiseWithSearch(k, thr) : localise(k, thr))
             isRecovering = false
+            if relocTried <= 40 && !hits.ids.isEmpty {
+                log.append(String(format: "frame %d: relocalisation with %d matches, %d sightings with a point in all, %@", k, hits.ids.count,
+                                  input.ids[k].filter { X[$0] != nil }.count, found ? "located" : "not located"))
+            }
             if found {
                 posed[k] = true; segment[k] = seg
                 relocated += 1
