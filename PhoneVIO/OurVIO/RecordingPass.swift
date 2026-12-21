@@ -77,7 +77,7 @@ public struct RecordingPassConfig {
     public var leverArmLimit = 0.25       // m
     /// One fit over the whole recording after the odometry (WholeFit.swift; docs/OWN_VIO.md, "One
     /// fit over the whole recording"): the path and the map are replaced by the fitted ones.
-    /// With loop closing, a place seen again goes into a second fit as a tie between the frames.
+    /// With loop closing, a place seen again goes into a second fit (`WholeFitConfig.loopWeight`).
     public var wholeFit = true
     public var wholeFitEvery = 3          // the fit uses every n-th frame of the pass
     public var wholeFitConfig = WholeFitConfig()
@@ -304,9 +304,9 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
         if let f = fitted { points = f.X }
         if let f = fitted, cfg.loopClosing {
             // Places seen again are looked for on the fitted path, with the fit's own points
-            // (already in metres, so no size per frame), and go into a second, shorter fit as
-            // ties between the two frames. Looked for on the path from before the fit, a
-            // wrong size there makes the tie wrong: in dim light that cost 3 to 6 cm.
+            // (already in metres, so no size per frame), and go into a second, shorter fit.
+            // Looked for on the path from before the fit, a wrong size there makes the loop
+            // wrong: in dim light that cost 3 to 6 cm.
             let point = Dictionary(zip(f.ids.map { Int($0) }, f.X), uniquingKeysWith: { a, _ in a })
             let found = Markers.interval("loop closing") {
                 closeLoops(records: places, t: whole.t, R: whole.R, p: whole.p, valid: whole.valid,
