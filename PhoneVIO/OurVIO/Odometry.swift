@@ -77,6 +77,10 @@ public struct OdometryConfig {
     // 2026): median 3.1 %, 90th percentile 10.4 %, 72 % of them in a kept triangle, against 3.3,
     // 11.1 and 75 % with the result page's 0.3 / 1.6 / 8.
     public var meshKnobs = MeshKnobs(longestEdge: 0.4, depthJump: 1.4, narrowestDeg: 4)
+    // At each keyframe, a mapped point seen there whose depth misses the plane of its neighbours in
+    // the mesh (MeshDepth.rings) by more than this share is dropped, as `prune` drops a point that
+    // misses a keyframe. 0: off.
+    public var meshPrune = 0.0
     // The fit to the accelerometer (InertialAlign.swift), wherever this odometry's result is put
     // in metres: live, and after a pass.
     public var align = InertialAlignConfig()
@@ -315,7 +319,7 @@ public final class Odometry {
     public private(set) var lowAngleFrames = 0   // frames in which points were placed from `lowAngleDeg`
     // Points placed from the mesh and not yet triangulated (`meshSeed`), and counts of them.
     private var provisional = Set<Int>()
-    public private(set) var meshSeeded = 0, meshConfirmed = 0, meshDropped = 0
+    public private(set) var meshSeeded = 0, meshConfirmed = 0, meshDropped = 0, meshPruned = 0
     private var extent = (lo: SIMD2<Double>(repeating: .infinity), hi: SIMD2<Double>(repeating: -.infinity))
 
     /// Frames arrive one at a time (`addGyro`, then `add`).
@@ -617,6 +621,35 @@ public final class Odometry {
     private func addKeyframe(_ k: Int) {
         kfs.append(k)
         if kfs.count >= 3 { prune(Array(kfs.suffix(cfg.window))) }
+        if cfg.meshPrune > 0 { pruneByMesh(k) }
+    }
+
+    /// Drops the points seen in keyframe k that lie far off the surface of their neighbours
+    /// (`meshPrune`).
+    private func pruneByMesh(_ k: Int) {
+        guard extentSide(k) > 0 else { return }
+        let back = R[k].inverse
+        var at: [SIMD2<Double>] = [], cam: [V3] = [], who: [Int] = []
+        for (j, i) in input.ids[k].enumerated() {
+            guard let x = X[i], !provisional.contains(i) else { continue }
+            let r = input.rays[k][j], c = back.act(x - p[k])
+            guard r.z > 0, c.z > 1e-9 else { continue }
+            at.append(SIMD2(r.x / r.z, r.y / r.z)); cam.append(c); who.append(i)
+        }
+        for (m, ring) in MeshDepth.rings(at, camera: cam, side: extentSide(k), knobs: cfg.meshKnobs).enumerated() {
+            guard let r = ring, abs(r.predicted - cam[m].z) / cam[m].z > cfg.meshPrune else { continue }
+            X[who[m]] = nil
+            meshPruned += 1
+        }
+    }
+
+    /// The picture's shorter side in focal lengths, from the spread of the rays seen so far (frame k included).
+    private func extentSide(_ k: Int) -> Double {
+        for r in input.rays[k] where r.z > 0 {
+            let q = SIMD2(r.x / r.z, r.y / r.z)
+            extent.lo = simd_min(extent.lo, q); extent.hi = simd_max(extent.hi, q)
+        }
+        return min(extent.hi.x - extent.lo.x, extent.hi.y - extent.lo.y)
     }
 
     /// Drops the points seen by at least two keyframes of the window `kf` that miss one of

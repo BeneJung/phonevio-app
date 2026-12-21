@@ -78,6 +78,7 @@ for a in args.dropFirst(3) {
     case "meshLongest": cfg.odometry.meshKnobs.longestEdge = v
     case "meshJump": cfg.odometry.meshKnobs.depthJump = v
     case "meshNarrowest": cfg.odometry.meshKnobs.narrowestDeg = v
+    case "meshPrune": cfg.odometry.meshPrune = v
     default: print("unknown setting \(kv[0])"); exit(1)
     }
 }
