@@ -66,6 +66,8 @@ public struct RecordingPassConfig {
     // 17.0 to 3.9 cm from ground truth (OWN_VIO "Our own method against real ground truth").
     public var loopClosing = true
     public var loop = LoopConfig()
+    // Binary features at keyframes (KeyframeFeatures.swift; docs/LOCAL_MAP.md). Off: nothing reads them yet.
+    public var features = KeyframeFeatureConfig()
     /// The lever arm (docs/OWN_VIO.md, "The lever arm"): the accelerometer does not sit at the
     /// camera centre, so when the phone turns it feels accelerations the camera does not. Left
     /// out, the scale comes out wrong (TUM-VI room1 4.4 % short). `leverArm`: where the
@@ -164,6 +166,7 @@ public struct RecordingPassResult {
     // Share of the recording's frames too dark to see by: there the tracked points sit on the
     // sensor's own pattern and the path comes out too short (docs/OWN_VIO.md, "Fixing the three").
     public var darkShare = 0.0
+    public var features: KeyframeFeatureMap?   // with `RecordingPassConfig.features` on (lane frame numbers)
 }
 
 /// A piece of what was kept from before the recording (the app's PrerollRecorder), or the recording itself.
@@ -255,6 +258,7 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     if odometry.heldFrames > 0 { odometryResult.log.append("position held in \(odometry.heldFrames) frames") }
     let pointIDs = odometry.mapIDs
     let placed = odometry.mapPoints(pointIDs)
+    let featureMap = lane.features.map { keyframeFeatureMap($0, odometry: odometryResult) }
 
     // Scale, gravity and the lever arm from the accelerometer.
     var alignConfig = cfg.align
@@ -274,6 +278,7 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
             whole.odometry.log.append(String(format: "lever arm estimated: %.1f cm, not used (over %.0f cm)", 100 * simd_length(r), 100 * cfg.leverArmLimit))
         }
     }
+    whole.odometry.log += featureMap?.log ?? []
     var points = metricPoints(placed, odometry: whole.odometry.p, metric: whole.p,
                               scale: filledScale(whole.scale, count: whole.t.count, fallback: 1))
     var loops: [LoopClosure] = []
@@ -360,5 +365,5 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
                                delay: delay, delayEstimate: estimate, trackSeconds: lane.trackSeconds,
                                odometrySeconds: Date().timeIntervalSince(tic2), rows: rows, loops: loops, plain: plain,
                                preroll: firstRecorded > 0 ? t[firstRecorded] - t[0] : 0,
-                               darkShare: Double(lane.dark) / Double(max(lane.recorded, 1)))
+                               darkShare: Double(lane.dark) / Double(max(lane.recorded, 1)), features: featureMap)
 }

@@ -280,7 +280,9 @@ func trackPart(asset: AVAsset, track: AVAssetTrack, lanes: [TrackingLane], recor
                     if pictures[factor] != nil { continue }
                     let image = GrayImage(luma: luma, width: width, height: height, bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(buffer, 0),
                                           factor: factor, linear: false)
-                    pictures[factor] = TrackFrame(width: width, height: height, image: image, colour: colour)
+                    let bytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+                    pictures[factor] = TrackFrame(width: width, height: height, image: image, colour: colour,
+                                                  detail: { GrayImage(luma: luma, width: width, height: height, bytesPerRow: bytesPerRow, factor: $0) })
                 }
             }
             let height = CVPixelBufferGetHeightOfPlane(buffer, 0)

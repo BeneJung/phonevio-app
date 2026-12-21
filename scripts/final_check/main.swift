@@ -32,6 +32,7 @@ for a in args.dropFirst(3) {
     case "loopWeight": cfg.wholeFitConfig.loopWeight = v
     case "windowDeg": cfg.loop.windowDeg = v
     case "wholeFit": cfg.wholeFit = v > 0
+    case "features": cfg.features.on = v > 0                // keyframe features (KeyframeFeatures.swift)
     case "recoverBelow": cfg.tracker.recoverBelow = Float(v)
     case "lowAngleBelow": cfg.odometry.lowAngleBelow = Int(v)
     case "holdDeg": cfg.odometry.holdDeg = v

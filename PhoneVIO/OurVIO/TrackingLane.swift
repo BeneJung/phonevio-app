@@ -19,9 +19,12 @@ public struct TrackFrame {
     public var height: Int
     public var image: GrayImage
     public var colour: (_ x: Int, _ y: Int) -> SIMD3<UInt8>?
+    // The frame averaged in blocks of the given size, for the keyframe features (nil: not there).
+    public var detail: ((_ factor: Int) -> GrayImage)?
 
-    public init(width: Int, height: Int, image: GrayImage, colour: @escaping (_ x: Int, _ y: Int) -> SIMD3<UInt8>?) {
-        self.width = width; self.height = height; self.image = image; self.colour = colour
+    public init(width: Int, height: Int, image: GrayImage, colour: @escaping (_ x: Int, _ y: Int) -> SIMD3<UInt8>?,
+                detail: ((_ factor: Int) -> GrayImage)? = nil) {
+        self.width = width; self.height = height; self.image = image; self.colour = colour; self.detail = detail
     }
 }
 
@@ -73,6 +76,7 @@ public final class TrackingLane {
     public var focal = 0.0, rows = 0
     public var colour: [Int: SIMD3<UInt8>] = [:]  // per track, from the frame it was first seen in
     public var places: [PlaceRecord] = []         // for loop closing
+    public let features: KeyframeDescriber?        // keyframe features (`RecordingPassConfig.features`)
     public var recorded = 0, dark = 0             // frames of the recording, and those too dark to see by
     public var trackSeconds = 0.0
 
@@ -90,6 +94,7 @@ public final class TrackingLane {
         spacing = 0.8 / cfg.frameRate
         tracker = LiveTracker(config: { var c = cfg.tracker; c.cameraDelay = cfg.assumedDelay; c.mounting = cfg.mounting; return c }())
         tracker.markers = Markers.pass
+        features = cfg.features.on ? KeyframeDescriber(config: cfg.features) : nil
         self.fx = fx; self.fy = fy; self.cx = cx; self.cy = cy
     }
 
@@ -201,6 +206,9 @@ public final class TrackingLane {
                                       cornerRays: hasCorner.map { simd_normalize(cfg.undistorted((corners[$0].x - wcx) / wfx, (corners[$0].y - wcy) / wfy)) },
                                       cornerDesc: hasCorner.map { cornerDesc[$0]! }))
         }
+        features?.take(frame: t.count, height: height, working: image, factor: factor, image: picture.detail,
+                       ids: tracks.map { Int32(truncatingIfNeeded: $0.id) }, points: tracks.map { ($0.x, $0.y) }, rays: frameRays,
+                       ray: { x, y in simd_normalize(self.cfg.undistorted((x - wcx) / wfx, (y - wcy) / wfy)) })
         t.append(frameT[index])
         ids.append(tracks.indices.filter { handed[$0] }.map { Int32(truncatingIfNeeded: tracks[$0].id) })
         rays.append(frameRays.indices.filter { handed[$0] }.map { frameRays[$0] })
