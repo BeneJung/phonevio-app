@@ -70,6 +70,9 @@ public struct LiveTrackerConfig {
     // fewer than `tileBelow` x `maxPoints` points are followed.
     public var tileMinimum: Int = 0
     public var tileBelow: Float = 0
+    // Lucas-Kanade over `levels` pyramid levels (2 x 2 averages of the gain-normalised picture),
+    // coarsest first, each from the gyro's prediction carried down; 1: one level, as before.
+    public var levels: Int = 1
     // Settings that follow the picture: a larger Lucas-Kanade window (`wideWindow`) in a dark picture
     // (mean below `darkBelow`, 0-255) or when the points' motion after the gyro spread by more than
     // `wideAfter` px in the frame before; a gate for outliers that widens with that spread (3 robust
@@ -212,6 +215,18 @@ public struct GrayImage {
         return out
     }
 
+    /// Half the size: the mean of every 2 x 2 block (a level of the pyramid, `levels`).
+    public func halved() -> GrayImage {
+        var out = GrayImage(width: width / 2, height: height / 2)
+        for y in 0..<out.height {
+            for x in 0..<out.width {
+                let i = 2 * y * width + 2 * x
+                out.data[y * out.width + x] = 0.25 * (data[i] + data[i + 1] + data[i + width] + data[i + width + 1])
+            }
+        }
+        return out
+    }
+
     public var mean: Float {
         var sum: Float = 0
         for v in data { sum += v }
@@ -243,7 +258,7 @@ public final class LiveTracker {
     public private(set) var config: LiveTrackerConfig
     private var points: [Point] = []
     private var nextID = 0
-    private var previous: GrayImage?   // the picture before, gain normalised
+    private var previous: [GrayImage]?   // the picture before, gain normalised, and its pyramid (`levels`)
     private var previousTime: Double = 0
     // Camera orientation from the gyro alone, relative to the first frame. It drifts, but
     // only differences over the second or so a point lives are used.
@@ -350,6 +365,10 @@ public final class LiveTracker {
         stats.timestamp = timestamp
         stats.brightness = image.mean
         let current = markers.withIntervalSignpost("tracker gain") { image.gainNormalised(radius: cfg.gainRadius) }
+        var pyramid = [current]
+        while pyramid.count < cfg.levels, pyramid.last!.width >= 2 * (cfg.window + 6), pyramid.last!.height >= 2 * (cfg.window + 6) {
+            pyramid.append(pyramid.last!.halved())
+        }
         let w = Float(image.width), h = Float(image.height), b = Float(cfg.border)
         func inside(_ x: Float, _ y: Float) -> Bool { x >= b && x < w - b && y >= b && y < h - b }
         /// Where the gyro puts a point of the picture before (nil: behind the camera).
@@ -379,7 +398,7 @@ public final class LiveTracker {
                 var followed: [Followed]?
                 if parallel && points.count > 1 {
                     followed = LiveTracker.followBoth(starts.map { SIMD4<Float>($0.point.x, $0.point.y, $0.start.x, $0.start.y) },
-                                                      from: before, to: current, cfg: cfg, inside: inside,
+                                                      from: before, to: pyramid, cfg: cfg, inside: inside,
                                                       alongside: scores == nil ? { scores = LiveTracker.cornerScores(of: image, cfg: cfg) } : nil)
                 }
                 var out: [(Point, SIMD2<Float>, SIMD2<Float>)] = []
@@ -387,10 +406,10 @@ public final class LiveTracker {
                 for (k, s) in starts.enumerated() {
                     let from = SIMD2<Float>(s.point.x, s.point.y)
                     guard let q = followed != nil ? followed![k].forward
-                                                  : LiveTracker.lucasKanade(before, current, from, s.start, cfg),
+                                                  : LiveTracker.follow(before, pyramid, from, s.start, cfg),
                           inside(q.x, q.y),
                           let back = followed != nil ? followed![k].back
-                                                     : LiveTracker.lucasKanade(current, before, q, from, cfg),
+                                                     : LiveTracker.follow(pyramid, before, q, from, cfg),
                           simd_distance(back, from) < cfg.forwardBackward else { continue }
                     out.append((s.point, q, s.pred))
                 }
@@ -490,13 +509,13 @@ public final class LiveTracker {
                             }
                             j += 1
                         }
-                        ahead = Dictionary(uniqueKeysWithValues: zip(index, LiveTracker.followBoth(jobs, from: current, to: before, cfg: cfg, inside: inside)))
+                        ahead = Dictionary(uniqueKeysWithValues: zip(index, LiveTracker.followBoth(jobs, from: pyramid, to: before, cfg: cfg, inside: inside)))
                         aheadUntil = j
                     }
                     let pre = parallel ? ahead[k] : nil
-                    guard let q = pre != nil ? pre?.forward : LiveTracker.lucasKanade(current, before, c, start, cfg),
+                    guard let q = pre != nil ? pre?.forward : LiveTracker.follow(pyramid, before, c, start, cfg),
                           inside(q.x, q.y),
-                          let back = pre != nil ? pre?.back : LiveTracker.lucasKanade(before, current, q, c, cfg),
+                          let back = pre != nil ? pre?.back : LiveTracker.follow(before, pyramid, q, c, cfg),
                           simd_distance(back, c) < cfg.forwardBackward else { continue }
                 }
                 let ray = attitude * simd_normalize(SIMD3<Float>((c.x - cx) / fx, (c.y - cy) / fy, 1))
@@ -511,7 +530,7 @@ public final class LiveTracker {
             if points.count < cfg.maxPoints / 2 { quality = max(q * 0.5, cfg.qualityLeast) }
             else if points.count >= cfg.maxPoints * 4 / 5 { quality = min(q * 1.5, config.quality) }
         }
-        previous = current
+        previous = pyramid
         previousTime = timestamp
         return stats
     }
@@ -527,7 +546,7 @@ public final class LiveTracker {
     /// `lucasKanade` there and back for each job (point, start), as the loops of `process` do it one
     /// after another (`parallel`): several at a time on the cores, the results in order. `alongside`
     /// runs at the same time.
-    private static func followBoth(_ jobs: [SIMD4<Float>], from a: GrayImage, to b: GrayImage, cfg: LiveTrackerConfig,
+    private static func followBoth(_ jobs: [SIMD4<Float>], from a: [GrayImage], to b: [GrayImage], cfg: LiveTrackerConfig,
                                    inside: (Float, Float) -> Bool, alongside: (() -> Void)? = nil) -> [Followed] {
         var out = [Followed](repeating: Followed(forward: nil, back: nil), count: jobs.count)
         let chunks = min(jobs.count, 2 * ProcessInfo.processInfo.activeProcessorCount)
@@ -536,9 +555,9 @@ public final class LiveTracker {
                 if c == chunks { alongside?(); return }
                 for k in Swift.stride(from: c, to: jobs.count, by: chunks) {
                     let point = SIMD2<Float>(jobs[k].x, jobs[k].y), start = SIMD2<Float>(jobs[k].z, jobs[k].w)
-                    guard let q = lucasKanade(a, b, point, start, cfg) else { continue }
+                    guard let q = follow(a, b, point, start, cfg) else { continue }
                     o[k].forward = q
-                    if inside(q.x, q.y) { o[k].back = lucasKanade(b, a, q, point, cfg) }
+                    if inside(q.x, q.y) { o[k].back = follow(b, a, q, point, cfg) }
                 }
             }
         }
@@ -553,6 +572,22 @@ public final class LiveTracker {
         let top = p[i] + ax * (p[i + 1] - p[i])
         let bottom = p[i + width] + ax * (p[i + width + 1] - p[i + width])
         return top + ay * (bottom - top)
+    }
+
+    /// `lucasKanade` over the pyramids `a` and `b` (`levels`): from the coarsest level down, each
+    /// level starting from the motion found on the one above (from `start` at the top); a level
+    /// that finds nothing passes its start on. One level: `lucasKanade` itself.
+    private static func follow(_ a: [GrayImage], _ b: [GrayImage], _ p: SIMD2<Float>, _ start: SIMD2<Float>,
+                               _ cfg: LiveTrackerConfig) -> SIMD2<Float>? {
+        let top = min(a.count, b.count) - 1
+        if top <= 0 { return lucasKanade(a[0], b[0], p, start, cfg) }
+        var motion = start - p
+        for l in Swift.stride(from: top, to: 0, by: -1) {
+            let s = Float(1 << l)
+            let pl = (p + 0.5) / s - 0.5   // centre of the 2 x 2 averages
+            if let q = lucasKanade(a[l], b[l], pl, pl + motion / s, cfg) { motion = (q - pl) * s }
+        }
+        return lucasKanade(a[0], b[0], p, p + motion, cfg)
     }
 
     /// The gradients are taken from the first image, so the 2x2 system is built once.
