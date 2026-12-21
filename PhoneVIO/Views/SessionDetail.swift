@@ -114,9 +114,6 @@ final class ResultModel: ObservableObject, ResultDisplay {
         load()
     }
 
-    /// Turns to an engine's page. Nothing is computed by looking: a page with nothing to
-    /// show has its "Compute now" button.
-
     func compute(_ engine: ResultEngine) {
         if coordinator == nil { coordinator = ResultCoordinator(view: self, directory: directory, waitForVideo: afterRecording ? 20 : 0) }
         coordinator?.compute(engine)
