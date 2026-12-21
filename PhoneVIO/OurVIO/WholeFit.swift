@@ -41,12 +41,13 @@ public struct WholeFitConfig {
     // the 200 000 observations claim more than they know, since their errors are not
     // independent, and at 0.02 a tie moved nothing (77140aa721: 9.1 cm with and without).
     public var loopSigma = 0.002
-    // A place seen again goes in as its matched points, seen once more on the second visit like in
-    // any other frame, instead of as a tie of 2 mm on the position. The tie took the loop's
-    // position for exact and dropped its rotation, but where the points are few or far the two
-    // are uncertain together (TUM-VI room2-6: 32 of 658 loops more than 10 cm off, all at the
-    // right place).
-    public var loopPoints = true
+    // A place seen again goes in as its matched points, seen once more on the second visit and
+    // counted this many times more exact than in other frames; 0: as a tie of `loopSigma` on the
+    // position. The tie took the loop's position for exact and dropped its rotation, but where
+    // the points are few or far the two are uncertain together (TUM-VI room2-6: 32 of 658 loops
+    // more than 10 cm off, all at the right place). At 1 the points left 12 cm of 2 m of drift
+    // open (d4bbff333b), at 5 3 cm, like the tie; the rooms hardly differ between 1 and 5.
+    public var loopWeight = 5.0
     public var log: ((String) -> Void)?
     // Called before each round with the round (from 0) and the number of rounds; false stops the
     // fit, which then gives no result (`WholeFitResult.stopped`). For the pass's progress line
@@ -715,7 +716,7 @@ public func wholeFit(_ input: WholeFitInput, config cfg: WholeFitConfig = WholeF
                 pr.oInvSigma.append(1 / cfg.pixelSigma)
             }
             for o in input.again[obsTrack] ?? [] where o.frame > pr.oFrame.last! {   // not where the track itself still runs
-                pr.oFrame.append(o.frame); pr.oX.append(o.x); pr.oY.append(o.y); pr.oInvSigma.append(1 / cfg.pixelSigma)
+                pr.oFrame.append(o.frame); pr.oX.append(o.x); pr.oY.append(o.y); pr.oInvSigma.append(cfg.loopWeight / cfg.pixelSigma)
             }
             pr.start.append(pr.oFrame.count)
         }
@@ -826,7 +827,7 @@ public func refineWithWholeFit(_ whole: inout VioResult, ids: [[Int32]], rays: [
         let ja = min((l.a + step / 2) / step, chosen.count - 1), jb = min((l.b + step / 2) / step, chosen.count - 1)
         guard ja < jb else { continue }
         loopTies += 1
-        if config.loopPoints {
+        if config.loopWeight > 0 {
             let k = chosen[jb]
             for s in l.seen {
                 let c = whole.R[k].inverse.act(p[l.b] + whole.R[l.b].act(s.place) - p[k])
@@ -860,7 +861,7 @@ public func refineWithWholeFit(_ whole: inout VioResult, ids: [[Int32]], rays: [
     }
     whole.up = V3(0, 0, 1)
     whole.odometry.log += lines
-    if loopTies > 0 { whole.odometry.log.append("whole fit: \(loopTies) places seen again went in as \(config.loopPoints ? "their points" : "ties")") }
+    if loopTies > 0 { whole.odometry.log.append("whole fit: \(loopTies) places seen again went in as \(config.loopWeight > 0 ? "their points" : "ties")") }
     whole.odometry.log.append(String(format: "whole fit: %d frames of %d, %d points, %d observations, %.1f s; bias accel %.3f %.3f %.3f m/s^2, gyro %.4f %.4f %.4f rad/s",
                                      chosen.count, n, fit.points, fit.observations, fit.seconds,
                                      fit.accelBias.x, fit.accelBias.y, fit.accelBias.z, fit.gyroBias.x, fit.gyroBias.y, fit.gyroBias.z))

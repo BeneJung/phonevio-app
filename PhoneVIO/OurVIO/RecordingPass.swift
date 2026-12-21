@@ -77,7 +77,7 @@ public struct RecordingPassConfig {
     public var leverArmLimit = 0.25       // m
     /// One fit over the whole recording after the odometry (WholeFit.swift; docs/OWN_VIO.md, "One
     /// fit over the whole recording"): the path and the map are replaced by the fitted ones.
-    /// With loop closing, a place seen again goes into a second fit (`WholeFitConfig.loopPoints`).
+    /// With loop closing, a place seen again goes into a second fit (`WholeFitConfig.loopWeight`).
     public var wholeFit = true
     public var wholeFitEvery = 3          // the fit uses every n-th frame of the pass
     public var wholeFitConfig = WholeFitConfig()
