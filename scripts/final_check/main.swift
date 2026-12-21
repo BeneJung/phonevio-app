@@ -37,6 +37,11 @@ for a in args.dropFirst(3) {
     case "meshLongest": cfg.odometry.meshKnobs.longestEdge = v
     case "meshJump": cfg.odometry.meshKnobs.depthJump = v
     case "meshNarrowest": cfg.odometry.meshKnobs.narrowestDeg = v
+    case "wfMeshOutlier": cfg.wholeFitConfig.meshOutlier = v   // the mesh in the whole fit (OurVIO/WholeFit.swift)
+    case "wfMeshFlat": cfg.wholeFitConfig.meshFlat = v
+    case "wfMeshFlatTol": cfg.wholeFitConfig.meshFlatTol = v
+    case "wfMeshLow": cfg.wholeFitConfig.meshLowParallax = v
+    case "wfMeshEvery": cfg.wholeFitConfig.meshEvery = Int(v)
     case "preroll": cfg.usePreroll = v > 0                 // what was kept from before the recording (preroll/)
     case "join": byTheLight = v > 0                      // the rate by the light, as the app runs the pass
     case "k1": cfg.distortionK1 = Float(v)
