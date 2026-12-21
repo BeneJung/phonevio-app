@@ -13,10 +13,10 @@
 //
 //  Deliberately no vibration: it would be measured by the accelerometer being recorded.
 //
-//  The screen itself stays in portrait, as in the system camera: the camera picture is then
-//  right for any way of holding the phone. Only texts and buttons are turned to face the
-//  person. How the phone is held comes from the accelerometer, which also works with the
-//  rotation lock on.
+//  The system turns the screen with the phone, as in any app (21 Dec 2026; until then texts
+//  and buttons were also turned by hand after gravity). How the phone is held is still taken
+//  from the accelerometer, which also works with the rotation lock on, but only to be written
+//  into the recording (guidance.csv, column orientation), never to turn what is shown.
 //
 
 import UIKit
@@ -33,15 +33,6 @@ enum HoldOrientation: String {
     case portrait
     case landscape
     case landscapeFlipped = "landscape_flipped"
-
-    /// Turn that makes content on the portrait screen face the person.
-    var angle: CGFloat {
-        switch self {
-        case .portrait: return 0
-        case .landscape: return .pi / 2
-        case .landscapeFlipped: return -.pi / 2
-        }
-    }
 }
 
 /// Whether the tracked points are drawn into the camera picture (green once in the map).
@@ -250,8 +241,6 @@ final class LiveGuidance: NSObject {
     /// On the main thread with each picture the tracker worked on, just before its dots are drawn
     /// (for `previewInStep`).
     var onTrackedFrame: ((CameraFrame) -> Void)?
-    /// Called on the main thread when the phone is held differently.
-    var onOrientation: ((HoldOrientation) -> Void)?
     private let holdLock = NSLock()
     private var hold: HoldOrientation = .portrait  // under holdLock
     private var gravityX: Double = 0               // smoothed, under holdLock
@@ -331,7 +320,7 @@ final class LiveGuidance: NSObject {
 
         toggle.setUp()
         toggle.addTarget(self, action: #selector(toggleTapped), for: .touchUpInside)
-        overlay.addSubview(toggle)   // with the picture: turned with it, as the map
+        overlay.addSubview(toggle)   // over the picture, as the map
 
         NSLayoutConstraint.activate([
             meter.topAnchor.constraint(equalTo: overlay.topAnchor),
@@ -350,17 +339,15 @@ final class LiveGuidance: NSObject {
         updateToggle()
     }
 
-    /// Places message, meter, map and switches over `rect` (the visible camera picture, in the coordinates
-    /// of the view given to `install`), with their top where the person sees the top.
-    func layout(over rect: CGRect, whole: CGRect, orientation: HoldOrientation, screen: UIInterfaceOrientation = .portrait) {
+    /// Places message, meter, map and switches over `rect` (the visible camera picture, in the
+    /// coordinates of the view given to `install`), and the tracked points over `whole` (the
+    /// whole picture), turned as the system has turned the screen (`screen`). Nothing is turned
+    /// by hand: the system's turn of the screen already makes them face the person.
+    func layout(over rect: CGRect, whole: CGRect, screen: UIInterfaceOrientation) {
         mapPoints.frame = whole   // the whole camera picture, also where it reaches past the screen
         mapPoints.screenOrientation = screen
-        let turned = orientation != .portrait
         overlay.transform = .identity
-        overlay.bounds = CGRect(x: 0, y: 0, width: turned ? rect.height : rect.width,
-                                height: turned ? rect.width : rect.height)
-        overlay.center = CGPoint(x: rect.midX, y: rect.midY)
-        overlay.transform = CGAffineTransform(rotationAngle: orientation.angle)
+        overlay.frame = rect
         overlay.layoutIfNeeded()
     }
 
@@ -419,12 +406,8 @@ final class LiveGuidance: NSObject {
                 now = .portrait
             }
         }
-        let changed = now != hold
         hold = now
         holdLock.unlock()
-        if changed {
-            DispatchQueue.main.async { self.onOrientation?(now) }
-        }
     }
 
     @objc private func toggleTapped() {

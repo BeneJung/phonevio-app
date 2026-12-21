@@ -42,6 +42,23 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
 
+    /// The system turned the screen (also half a turn, which leaves the window's size as it was,
+    /// so that no layout pass need follow): said to the pages that draw the camera picture.
+    func windowScene(_ windowScene: UIWindowScene, didUpdate previousCoordinateSpace: UICoordinateSpace,
+                     interfaceOrientation previousInterfaceOrientation: UIInterfaceOrientation,
+                     traitCollection previousTraitCollection: UITraitCollection) {
+        if windowScene.currentInterfaceOrientation != previousInterfaceOrientation {
+            NotificationCenter.default.post(name: .interfaceOrientationChanged, object: windowScene)
+        }
+    }
+
+    @available(iOS 26.0, *)
+    func windowScene(_ windowScene: UIWindowScene, didUpdateEffectiveGeometry previousEffectiveGeometry: UIWindowScene.Geometry) {
+        if windowScene.effectiveGeometry.interfaceOrientation != previousEffectiveGeometry.interfaceOrientation {
+            NotificationCenter.default.post(name: .interfaceOrientationChanged, object: windowScene)
+        }
+    }
+
     func sceneDidEnterBackground(_ scene: UIScene) {
         (UIApplication.shared.delegate as? AppDelegate)?.saveContext()
     }
@@ -49,3 +66,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 }
 
+
+extension Notification.Name {
+    /// The system turned a window scene's screen (SceneDelegate).
+    static let interfaceOrientationChanged = Notification.Name("PhoneVIOInterfaceOrientationChanged")
+}
+
+extension UIWindowScene {
+    /// How the system has turned this scene's screen. The one place the app asks: the camera
+    /// picture and what is drawn on it follow it; all layout follows the window's size instead.
+    var currentInterfaceOrientation: UIInterfaceOrientation {
+        if #available(iOS 26.0, *) { return effectiveGeometry.interfaceOrientation }
+        return interfaceOrientation
+    }
+}

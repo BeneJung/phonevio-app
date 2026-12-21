@@ -50,7 +50,7 @@ struct ExportView: View {
     private var includesResult: Bool { content != .recording && hasResult }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 if trim != nil || onEditTrim != nil {
                     Section(header: Text("Version"), footer: Text(versionFooter)) {
@@ -112,7 +112,6 @@ struct ExportView: View {
             .navigationBarTitle("Export", displayMode: .inline)
             .navigationBarItems(trailing: Button("Done", action: onClose))
         }
-        .navigationViewStyle(StackNavigationViewStyle())
         .onAppear(perform: look)
         .onChange(of: original) { _, _ in lookAtResults() }
         .sheet(isPresented: Binding(get: { archive != nil }, set: { if !$0 { cleanUp() } })) {

@@ -38,8 +38,8 @@ class RecordSessionViewController : UIViewController {
     private let imuOperationQueue = OperationQueue()
     private let guidance = LiveGuidance()
     private var lastFrameTime: Double = 0   // time stamp of the last camera frame (main thread)
-    private var hold: HoldOrientation = .portrait
-    // The screen turns with the phone (4 Dec 2026; before, it stayed in portrait). A window
+    // The screen turns with the phone as the system turns it, nothing is turned by hand (21 Dec
+    // 2026; from 4 Dec texts were also turned after gravity with the rotation lock on). A window
     // taller than wide has the controls below the picture, as laid out in the xib; a wider one
     // has them in a column beside it. Each arrangement is a set of constraints, switched by
     // the window's shape (not by orientation: on iPad and iPhone Duo the two differ).
@@ -49,9 +49,9 @@ class RecordSessionViewController : UIViewController {
     private var stripSpacer: UIView?
     private let camera = CameraControl()
     private let viewButton = GlassToggleButton(type: .system)
-    // The recording's page, put over this screen when a recording stops (Views/SessionDetail.swift).
-    private var resultModel: ResultModel?
-    private var resultPage: UIViewController?
+    /// Called when a recording stops: NewSessionView shows the recording's page in place of
+    /// this screen (Views/SessionDetail.swift), as an ordinary page that the system turns.
+    var onFinished: ((FinishedRecording) -> Void)?
     @IBOutlet private var rgbView: MetalView!
     @IBOutlet private var recordButton: RecordButton!
     @IBOutlet private var timeLabel: UILabel!
@@ -104,12 +104,15 @@ class RecordSessionViewController : UIViewController {
             self.renderer?.render(frame: frame, camera: self.source, withTransaction: true)
             self.lastStepPicture = CACurrentMediaTime()
         }
-        // The time label hugs its text, so it can be turned in place.
+        // The time label hugs its text.
         timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
-        guidance.onOrientation = { [weak self] orientation in
-            self?.hold = orientation
-            self?.applyHold(animated: true)
-        }
+        // Every turn of the screen, also half a turn, which leaves the window's size as it was
+        // (SceneDelegate): the picture and the points are turned again.
+        NotificationCenter.default.addObserver(self, selector: #selector(screenTurned), name: .interfaceOrientationChanged, object: nil)
+    }
+
+    @objc private func screenTurned() {
+        view.setNeedsLayout()
     }
 
     /// The xib places the picture and the controls for a portrait screen. Kept for a tall
@@ -175,26 +178,10 @@ class RecordSessionViewController : UIViewController {
         NSLayoutConstraint.activate(isWide ? wideLayout : tallLayout)
     }
 
-    /// How the system has turned the screen. Needed to turn the camera picture (not for the
-    /// layout, which follows the window's shape).
+    /// How the system has turned the screen: the one source for turning the camera picture and
+    /// the points drawn on it (the layout follows the window's shape instead).
     private var screenOrientation: UIInterfaceOrientation {
-        guard let scene = view.window?.windowScene else { return .portrait }
-        if #available(iOS 26.0, *) {
-            return scene.effectiveGeometry.interfaceOrientation
-        }
-        return scene.interfaceOrientation
-    }
-
-    /// What is left to turn for the texts to face the person. When the system has turned the
-    /// screen, it knows how the phone is held, and nothing is left. Only a screen that stayed in
-    /// portrait (rotation lock on, or a screen that does not turn) is turned by gravity, as the
-    /// portrait-only screen was before 4 Dec 2026. (Comparing the two instead turned the texts
-    /// sideways whenever gravity had not decided, e.g. lying flat, or in the simulator.)
-    private var screenHold: HoldOrientation {
-        switch screenOrientation {
-            case .portrait, .unknown: return hold
-            default: return .portrait
-        }
+        view.window?.windowScene?.currentInterfaceOrientation ?? .portrait
     }
 
     /// Places the camera picture in the room the controls leave (`area`), in the picture's
@@ -251,7 +238,7 @@ class RecordSessionViewController : UIViewController {
         renderer?.show(orientation: orientation, viewport: frame.size)
     }
 
-    /// Half a turn leaves the window's size as it was, and no layout pass may follow.
+    /// The new shape is laid out once the turn is done.
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.view.setNeedsLayout() }
@@ -290,14 +277,11 @@ class RecordSessionViewController : UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         placePicture()
-        applyHold(animated: false)
+        layoutOverlay()
     }
 
-    /// The screen turns with the phone, so texts and buttons normally face the person as they
-    /// are. Where the screen did not turn (rotation lock), they are turned to face the person,
-    /// and below the picture moved into the strip beside it, as the portrait-only screen did
-    /// before 4 Dec 2026.
-    private func applyHold(animated: Bool) {
+    /// Lays message, meter, map and switches over the part of the picture the person sees.
+    private func layoutOverlay() {
         guard isViewLoaded else { return }
         let safe = view.bounds.inset(by: view.safeAreaInsets)
         // The part of the picture the person sees: within the safe area, not under the bars.
@@ -306,35 +290,7 @@ class RecordSessionViewController : UIViewController {
         let seen = (wide ?? false) ? CGRect(x: safe.minX, y: view.bounds.minY, width: safe.width, height: view.bounds.height) : safe
         let picture = rgbView.frame.intersection(seen)
         if picture.isEmpty { return }
-        let controls: [UIView] = [settingsButton, timeLabel]
-        let hold = screenHold
-        let beside = wide ?? false
-        let stripMiddle = (picture.maxY + safe.maxY) / 2
-        let change = {
-            self.guidance.layout(over: picture, whole: self.rgbView.frame, orientation: hold, screen: self.screenOrientation)
-            self.layoutResult(in: safe, orientation: hold)
-            if hold == .portrait {
-                controls.forEach { $0.transform = .identity }
-                return
-            }
-            if beside {
-                // In the column beside the picture: turned in place.
-                controls.forEach { $0.transform = CGAffineTransform(rotationAngle: hold.angle) }
-                return
-            }
-            // Turned first, then moved (the shift is in screen coordinates).
-            func place(_ v: UIView, x: CGFloat) {
-                v.transform = CGAffineTransform(translationX: x - v.center.x, y: stripMiddle - v.center.y)
-                    .rotated(by: hold.angle)
-            }
-            place(self.settingsButton, x: self.settingsButton.center.x)
-            place(self.timeLabel, x: self.timeLabel.center.x)
-        }
-        if animated {
-            UIView.animate(withDuration: 0.25, animations: change)
-        } else {
-            change()
-        }
+        guidance.layout(over: picture, whole: rgbView.frame, screen: screenOrientation)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -347,7 +303,6 @@ class RecordSessionViewController : UIViewController {
         stopRawIMU()
         guidance.stopLog()
         camera.recordingStopped()
-        resultModel?.cancel()
     }
 
     /// The screen was left while recording (the back button): the recording is closed as the
@@ -496,10 +451,12 @@ class RecordSessionViewController : UIViewController {
         updateLabelTimer = nil
         // Stop IMU updates
         stopRawIMU()
-        // The live odometry's own map, before its log ends (its preview is shown on the page below).
+        // The live odometry's own map, before its log ends (its preview is shown on the page below,
+        // made further down: the answer comes later, on the main thread).
+        var shownModel: ResultModel?
         if let encoder = datasetEncoder {
-            guidance.finishMap(in: encoder.directory) { [weak self] summary in
-                if let summary = summary { self?.resultModel?.show(summary, engine: .own) }
+            guidance.finishMap(in: encoder.directory) { summary in
+                if let summary = summary { shownModel?.show(summary, engine: .own) }
             }
         }
         guidance.stopLog()
@@ -516,47 +473,21 @@ class RecordSessionViewController : UIViewController {
         // The rows, the IMU and guidance.csv are complete now; the video is still being closed,
         // which the pass waits for. The preview from the recording is shown at once.
         let model = ResultModel(directory: encoder.directory, afterRecording: true)
-        resultModel = model
+        shownModel = model
         showResultPage(model, id: encoder.id)
         model.compute(.own)
         // Kept in the list whatever went wrong: the files are there, and the fault is said.
         saveRecording(started, encoder)
     }
 
-    /// Puts the recording's page over this screen: the same page the list opens, with a
-    /// Done button that closes the recording screen.
+    /// Hands the recording's page to NewSessionView, which shows it in place of this screen:
+    /// the same page the list opens, with a Done button that closes it. The page keeps this
+    /// controller (for renaming and deleting) as long as it is shown.
     private func showResultPage(_ model: ResultModel, id: UUID) {
-        let page = RecordingPage(model: model, title: "Recorded",
-                                 rename: RecordingRename(current: { [weak self] in self?.nameOfRecording(id) ?? "" },
-                                                         apply: { [weak self] in self?.renameRecording(id, to: $0) ?? "Recorded" }),
-                                 onDelete: { [weak self] in self?.deleteRecording(id, in: model.directory) },
-                                 onDone: { [weak self] in
-                                     self?.resultModel?.cancel()
-                                     self?.dismissFunction?()
-                                 })
-        let host = UIHostingController(rootView: page)
-        // The page is laid out by hand inside the safe area and turned with the phone.
-        host.safeAreaRegions = []
-        let backdrop = UIView(frame: view.bounds)
-        backdrop.backgroundColor = UIColor.appBackground
-        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(backdrop)   // hides the camera screen behind the page
-        addChild(host)
-        view.addSubview(host.view)
-        host.didMove(toParent: self)
-        resultPage = host
-        applyHold(animated: false)
-    }
-
-    /// Fills `rect` with the recording's page, its top where the person sees the top.
-    private func layoutResult(in rect: CGRect, orientation: HoldOrientation) {
-        guard let page = resultPage?.view else { return }
-        let turned = orientation != .portrait
-        page.transform = .identity
-        page.bounds = CGRect(x: 0, y: 0, width: turned ? rect.height : rect.width, height: turned ? rect.width : rect.height)
-        page.center = CGPoint(x: rect.midX, y: rect.midY)
-        page.transform = CGAffineTransform(rotationAngle: orientation.angle)
-        page.layoutIfNeeded()
+        onFinished?(FinishedRecording(model: model,
+                                      rename: RecordingRename(current: { self.nameOfRecording(id) },
+                                                              apply: { self.renameRecording(id, to: $0) }),
+                                      delete: { self.deleteRecording(id, in: model.directory) }))
     }
 
     /// The name given to the recording just made, on its page; empty if none.
@@ -587,7 +518,6 @@ class RecordSessionViewController : UIViewController {
 
     /// Deletes the recording just made, from its page: the files, and its entry once saved.
     private func deleteRecording(_ id: UUID, in directory: URL) {
-        resultModel?.cancel()
         UprightVideo.forget(directory)
         dataContext.performAndWait {
             let request = Recording.fetchRequest()
@@ -596,7 +526,6 @@ class RecordSessionViewController : UIViewController {
             try? dataContext.save()
         }
         try? FileManager.default.removeItem(at: directory)
-        dismissFunction?()
     }
 
     private func saveRecording(_ started: Date, _ encoder: DatasetEncoder) {

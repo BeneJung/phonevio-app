@@ -403,9 +403,11 @@ struct RecordingPage: View {
     @State private var confirmingDelete = false
     @State private var showingTrim = false
     @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
+    @Environment(\.horizontalSizeClass) private var horizontalSize
+    @Environment(\.verticalSizeClass) private var verticalSize
 
-    /// `onDelete` removes the recording. `onDone` is set where the page stands by itself
-    /// (after a recording): it then has its own row of buttons instead of the navigation bar's.
+    /// `onDelete` removes the recording. `onDone` is set right after a recording: the page then
+    /// has a Done button in place of the back button, which ends the computing and closes it.
     /// `recorded` is when it was made, `rename` what a tap on the title does.
     init(model: @autoclosure @escaping () -> ResultModel, title: String, recorded: String? = nil, rename: RecordingRename? = nil,
          onDelete: @escaping () -> Void, onDone: (() -> Void)? = nil) {
@@ -424,44 +426,26 @@ struct RecordingPage: View {
     /// ... and without the video under it ("details"), so that the details end the page.
     private static let previewWithoutVideo = ProcessInfo.processInfo.environment["P2V_PREVIEW_BOTTOM"] == "details"
 
+    /// Two columns where the window is wide: an iPhone held sideways (compact height) or an
+    /// iPad's full-size window (regular width). The size classes decide, as in Apple's own
+    /// apps; one column otherwise, also in a narrow iPad window (Split View, Slide Over).
+    private var twoColumns: Bool { verticalSize == .compact || horizontalSize == .regular }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let onDone = onDone {
-                    HStack(spacing: 4) {
-                        titleButton(.pageTitle)
-                        Spacer()
-                        exportButton
-                        deleteButton
-                        Button("Done", action: onDone).buttonStyle(.borderedProminent).padding(.leading, 6)
+            Group {
+                if twoColumns {
+                    HStack(alignment: .top, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 14) { pictures }
+                            .frame(maxWidth: .infinity)
+                        VStack(alignment: .leading, spacing: 14) { figures }
+                            .frame(maxWidth: .infinity)
                     }
-                }
-                if model.engines.count > 1 {
-                    Picker("Computed by", selection: Binding(get: { model.selected }, set: { model.pick($0) })) {
-                        ForEach(model.engines, id: \.self) { Text($0.title).tag($0) }
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        pictures
+                        figures
                     }
-                    .pickerStyle(.segmented)
-                }
-                if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
-                MapPanel(model: model, video: model.video)
-                if let summary = state.summary {
-                    ResultTiles(summary: summary)
-                }
-                computing
-                if engine == .own && model.loaded {
-                    // The settings' loop-closing switch, also here (18 Dec 2026): a change computes the result again.
-                    Toggle("Loop closing", isOn: Binding(get: { loopClosing }, set: { loopClosing = $0; model.compute(.own) }))
-                        .disabled(state.progress != nil)
-                }
-                if let summary = state.summary {
-                    PageHeading("Details")
-                    ResultDetails(sections: summary.sections).id(engine)
-                }
-                if !RecordingPage.previewWithoutVideo {
-                    PageHeading("Video")
-                    VideoCard(model: model, video: model.video)
-                    PageHeading("Recording")
-                    details
                 }
             }
             .padding(16)
@@ -470,13 +454,15 @@ struct RecordingPage: View {
         .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        // Right after a recording, Done takes the back button's place: it ends the computing
+        // and closes the page (a swipe back would leave it running).
+        .navigationBarBackButtonHidden(onDone != nil)
         .toolbar {
-            if onDone == nil {
-                ToolbarItem(placement: .principal) { titleButton(.heading) }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    exportButton
-                    deleteButton
-                }
+            ToolbarItem(placement: .principal) { titleButton(.heading) }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                exportButton
+                deleteButton
+                if let onDone = onDone { Button("Done", action: onDone).buttonStyle(.borderedProminent) }
             }
         }
         .sheet(isPresented: $showingExport) {
@@ -499,6 +485,47 @@ struct RecordingPage: View {
         // Opened from the list, leaving ends the computations; after a recording the
         // recording screen does that when it closes.
         .onDisappear { if onDone == nil { model.cancel() } }
+    }
+
+    /// The engine picker, the verdict, the map and the video: the left column where there are two.
+    @ViewBuilder private var pictures: some View {
+        if model.engines.count > 1 {
+            Picker("Computed by", selection: Binding(get: { model.selected }, set: { model.pick($0) })) {
+                ForEach(model.engines, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        }
+        if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
+        MapPanel(model: model, video: model.video)
+        if twoColumns && !RecordingPage.previewWithoutVideo {
+            PageHeading("Video")
+            VideoCard(model: model, video: model.video)
+        }
+    }
+
+    /// The figures, the computing and the details: the right column where there are two.
+    @ViewBuilder private var figures: some View {
+        if let summary = state.summary {
+            ResultTiles(summary: summary)
+        }
+        computing
+        if engine == .own && model.loaded {
+            // The settings' loop-closing switch, also here (18 Dec 2026): a change computes the result again.
+            Toggle("Loop closing", isOn: Binding(get: { loopClosing }, set: { loopClosing = $0; model.compute(.own) }))
+                .disabled(state.progress != nil)
+        }
+        if let summary = state.summary {
+            PageHeading("Details")
+            ResultDetails(sections: summary.sections).id(engine)
+        }
+        if !RecordingPage.previewWithoutVideo {
+            if !twoColumns {
+                PageHeading("Video")
+                VideoCard(model: model, video: model.video)
+            }
+            PageHeading("Recording")
+            details
+        }
     }
 
     /// The title; a tap renames the recording. The pencil says so.
