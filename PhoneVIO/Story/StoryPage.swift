@@ -45,6 +45,7 @@ struct StoryPage: View {
     @State private var dragStart: StoryViewOffset?
     @State private var resetFrom: (offset: StoryViewOffset, date: Date)?
     @State private var showingDetails = false
+    @State private var wordsWidth: CGFloat = 0
     @State private var resumeAfterDetails = false   // the film was playing when the details opened
     @State private var scrubbing: Bool?          // while scrubbing: whether it played before
     @State private var opened = false
@@ -217,6 +218,13 @@ struct StoryPage: View {
             .scrollIndicators(wordsHeight > wordsRoom ? .visible : .hidden)
             .scrollIndicatorsFlash(trigger: clock.stepIndex)
             .frame(height: max(60, min(wordsHeight, wordsRoom)))
+            // A tap on the words' right third: the next step; on their left third: the one before.
+            .contentShape(Rectangle())
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wordsWidth = $0 }
+            .onTapGesture(coordinateSpace: .local) { p in
+                guard wordsWidth > 0 else { return }
+                if p.x > wordsWidth * 2 / 3 { move(1) } else if p.x < wordsWidth / 3 { move(-1) }
+            }
             transport
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { transportHeight = $0 }
         }
