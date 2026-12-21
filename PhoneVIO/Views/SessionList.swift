@@ -159,14 +159,9 @@ struct SessionList: View {
             } message: {
                 Text(RecordingRename.hint)
             }
-            .confirmationDialog("Delete this recording?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                                titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    if let recording = deleting { viewModel.delete(recording) }
-                    deleting = nil
-                }
-            } message: {
-                Text("This removes the video and all results from this phone.")
+            .confirmsDeletingRecording(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                if let recording = deleting { viewModel.delete(recording) }
+                deleting = nil
             }
             .onAppear {
                 viewModel.fetchSessions()

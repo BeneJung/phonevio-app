@@ -395,3 +395,17 @@ class GlassToggleButton: GlassButton {
         setImage(image, for: .normal)
     }
 }
+
+/// The one question before a recording is deleted, the same wherever it is asked: a plain
+/// alert in the middle of the screen with Delete and Cancel (21 Dec 2026; before, a popover with
+/// an arrow pointing at the button, written out twice).
+extension View {
+    func confirmsDeletingRecording(isPresented: Binding<Bool>, delete: @escaping () -> Void) -> some View {
+        alert("Delete this recording?", isPresented: isPresented) {
+            Button("Delete", role: .destructive, action: delete)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes the video and all results from this phone.")
+        }
+    }
+}
