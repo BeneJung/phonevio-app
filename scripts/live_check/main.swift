@@ -5,7 +5,7 @@
 //  the end and what it would have shown on the way.
 //
 //  build:  ./build.sh [<out binary>]   (Our VIO's sources with the app's readers; ../our_vio_build.sh)
-//  usage:  live_check <euroc folder> <out.txt> [seed=<n>] [lag=<s>]
+//  usage:  live_check <euroc folder> <out.txt> [seed=<n>] [lag=<s>] [meshSeed=1 ...]
 //  output: <out.txt>       final trajectory, time [ns] x y z qx qy qz qw
 //          <out.txt>.live  the same frames at the scale known when each came in
 //          <out.txt>.log   the odometry's log and a summary
@@ -32,7 +32,7 @@ func gray(_ url: URL) -> (data: [UInt8], width: Int, height: Int)? {
 }
 
 let args = CommandLine.arguments
-guard args.count >= 3 else { print("usage: live_check <euroc folder> <out.txt> [seed=<n>] [lag=<s>]"); exit(1) }
+guard args.count >= 3 else { print("usage: live_check <euroc folder> <out.txt> [seed=<n>] [lag=<s>] [meshSeed=1 ...]"); exit(1) }
 let root = URL(fileURLWithPath: args[1])
 let calib = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("calibration.json"))) as! [String: Any]
 let cam = calib["camera"] as! [String: Any]
@@ -53,6 +53,12 @@ for a in args.dropFirst(3) {
     switch kv[0] {
     case "seed": cfg.odometry.seed = UInt64(v)
     case "lag": lag = v
+    case "meshSeed": cfg.odometry.meshSeed = Int(v)                 // depth for new points from the mesh (OurVIO/MeshDepth.swift)
+    case "meshSeedBelow": cfg.odometry.meshSeedBelow = Int(v)
+    case "meshLocate": cfg.odometry.meshLocate = Int(v)
+    case "meshLongest": cfg.odometry.meshKnobs.longestEdge = v
+    case "meshJump": cfg.odometry.meshKnobs.depthJump = v
+    case "meshNarrowest": cfg.odometry.meshKnobs.narrowestDeg = v
     default: print("unknown setting \(kv[0])"); exit(1)
     }
 }

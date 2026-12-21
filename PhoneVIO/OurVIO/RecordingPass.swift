@@ -252,6 +252,9 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     var odometryResult = odometry.result()
     if lane.firstFrameLost { odometryResult.log.append("the video's first frame cannot be read (recorder before 2 Dec 2026): pictures paired with the rows from the second on") }
     if cfg.odometry.lowAngleBelow > 0 { odometryResult.log.append("low angle used in \(odometry.lowAngleFrames) frames") }
+    if cfg.odometry.meshSeed > 0 {
+        odometryResult.log.append("mesh depth: \(odometry.meshSeeded) provisional points, \(odometry.meshConfirmed) triangulated later, \(odometry.meshDropped) dropped")
+    }
     let pointIDs = odometry.mapIDs
     let placed = odometry.mapPoints(pointIDs)
 

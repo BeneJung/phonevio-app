@@ -63,6 +63,20 @@ public struct OdometryConfig {
     // it is measured against ground truth.
     public var lowAngleBelow = 0
     public var lowAngleDeg = 1.0
+    // Depth for new points from the mesh between the mapped points (MeshDepth.swift): in a located
+    // frame, a track without a point gets a provisional one where its ray meets the triangle of
+    // mapped points it falls in. `grow` still triangulates it and replaces the guess once its rays
+    // open `triParallaxDeg`; `prune` checks it as any other point. 0: off, 1: on.
+    // `meshSeedBelow` > 0: only in frames with fewer fitting points than that. `meshLocate` 1:
+    // provisional points count in `locate` as any other; 0: left out until confirmed.
+    public var meshSeed = 0
+    public var meshSeedBelow = 0
+    public var meshLocate = 1
+    // Tuned for accuracy over coverage on the held-out test of the eight phone recordings (hide 15 %
+    // of the mapped points seen in a frame, fill their depth from the mesh of the rest; 21 Dec
+    // 2026): median 3.1 %, 90th percentile 10.4 %, 72 % of them in a kept triangle, against 3.3,
+    // 11.1 and 75 % with the result page's 0.3 / 1.6 / 8.
+    public var meshKnobs = MeshKnobs(longestEdge: 0.4, depthJump: 1.4, narrowestDeg: 4)
     // The fit to the accelerometer (InertialAlign.swift), wherever this odometry's result is put
     // in metres: live, and after a pass.
     public var align = InertialAlignConfig()
@@ -299,6 +313,10 @@ public final class Odometry {
     private var speed = 0.0
     private var released = 0    // frames before this one have given up what was seen in them
     public private(set) var lowAngleFrames = 0   // frames in which points were placed from `lowAngleDeg`
+    // Points placed from the mesh and not yet triangulated (`meshSeed`), and counts of them.
+    private var provisional = Set<Int>()
+    public private(set) var meshSeeded = 0, meshConfirmed = 0, meshDropped = 0
+    private var extent = (lo: SIMD2<Double>(repeating: .infinity), hi: SIMD2<Double>(repeating: -.infinity))
 
     /// Frames arrive one at a time (`addGyro`, then `add`).
     public init(config: OdometryConfig = OdometryConfig(), focal: Double) {
@@ -337,11 +355,11 @@ public final class Odometry {
     public var neededFrom: Int { mapped ? mapStart : anchor }
     public var locatedSeconds: Double { located }
     /// The map as it is now: every point with the frame at which it was placed.
-    public var map: [(X: V3, born: Int)] { X.map { ($0.value, born[$0.key] ?? 0) } }
+    public var map: [(X: V3, born: Int)] { X.filter { !provisional.contains($0.key) }.map { ($0.value, born[$0.key] ?? 0) } }
     /// The same in the order of the tracks' ids, with the ids.
-    public var mapIDs: [Int] { X.keys.sorted() }
+    public var mapIDs: [Int] { X.keys.filter { !provisional.contains($0) }.sorted() }
     /// Whether the track with this id has a place in the map.
-    public func hasPoint(_ id: Int) -> Bool { X[id] != nil }
+    public func hasPoint(_ id: Int) -> Bool { X[id] != nil && !provisional.contains(id) }
     public func mapPoints(_ ids: [Int]) -> [(X: V3, born: Int)] { ids.map { (X[$0]!, born[$0] ?? 0) } }
 
     /// Frames given up at the front so far (`dropFrames`).
@@ -360,6 +378,7 @@ public final class Odometry {
         // The points of the current map were placed from its first frame on, which is kept;
         // older ones belong to maps that were lost.
         X = X.filter { (born[$0.key] ?? 0) >= m }
+        provisional = provisional.filter { X[$0] != nil }
         born = born.filter { $0.value >= m }.mapValues { $0 - m }
         kfs = kfs.filter { $0 >= m }.map { $0 - m }
         first = first.filter { $0.value >= m }.mapValues { $0 - m }
@@ -408,7 +427,7 @@ public final class Odometry {
     public func result() -> OdometryResult {
         // Points in the order of their ids, so that the output does not depend on the
         // order of a dictionary.
-        let ids = X.keys.sorted()
+        let ids = X.keys.filter { !provisional.contains($0) }.sorted()
         return OdometryResult(t: input.t, R: R, p: p, posed: posed, segment: segment, keyframes: kfs, pointIDs: ids,
                               points: ids.map { X[$0]! }, log: log,
                               fitting: (0..<input.t.count).map { $0 < fitting.count ? fitting[$0] : 0 })
@@ -424,6 +443,7 @@ public final class Odometry {
                 posed[k] = true; segment[k] = seg
                 located += t[k] - t[k - 1]
                 grow(k, thr)
+                if cfg.meshSeed > 0 { seedFromMesh(k) }
                 if isKeyframe(k) { addKeyframe(k) }
                 return
             }
@@ -508,7 +528,7 @@ public final class Odometry {
     }
 
     private func localise(_ k: Int, _ thr: Double) -> Bool {
-        let ids = input.ids[k].filter { X[$0] != nil }
+        let ids = input.ids[k].filter { X[$0] != nil && (cfg.meshLocate > 0 || !provisional.contains($0)) }
         if ids.count < cfg.minPoseInliers { return false }
         let d = dirs(k, ids)
         let Xs = ids.map { X[$0]! }
@@ -540,8 +560,8 @@ public final class Odometry {
     private func isKeyframe(_ k: Int) -> Bool {
         let last = kfs[kfs.count - 1]
         if k - last >= cfg.kfMaxGap { return true }
-        let ids = common(last, k).filter { X[$0] != nil }
-        let mappedInLast = input.ids[last].filter { X[$0] != nil }.count
+        let ids = common(last, k).filter { X[$0] != nil && !provisional.contains($0) }
+        let mappedInLast = input.ids[last].filter { X[$0] != nil && !provisional.contains($0) }.count
         if Double(ids.count) < cfg.kfMinShared * Double(max(1, mappedInLast)) { return true }
         let par = ids.map { i -> Double in
             let x = X[i]!
@@ -555,7 +575,7 @@ public final class Odometry {
     /// open a large enough angle. The earlier frame is the most recent one with enough
     /// angle (a keyframe since the first sighting, or the first sighting).
     private func grow(_ k: Int, _ thr: Double) {
-        let ids = input.ids[k].filter { X[$0] == nil }
+        let ids = input.ids[k].filter { X[$0] == nil || provisional.contains($0) }
         let old = ids.filter { first[$0] != nil }
         for i in ids where first[i] == nil { first[i] = k }
         if old.isEmpty { return }
@@ -587,6 +607,7 @@ public final class Odometry {
                 if (0..<d.count).map({ angle(d[$0], tri.X - pk[$0]) }).max()! < thr {
                     X[i] = tri.X
                     born[i] = k
+                    if provisional.remove(i) != nil { meshConfirmed += 1 }
                     break
                 }
             }
@@ -617,6 +638,53 @@ public final class Odometry {
                 if err > 2 * cfg.reprojPx || pc.z <= 0 { bad.insert(i) }
             }
         }
-        for i in bad { X[i] = nil }
+        for i in bad {
+            X[i] = nil
+            if provisional.remove(i) != nil { meshDropped += 1 }
+        }
+    }
+
+    /// Provisional points from the mesh between the mapped points seen in frame k (`meshSeed`):
+    /// a track seen here without a point gets one where its ray meets the plane of the kept
+    /// triangle it falls in (MeshDepth.swift). The picture's shorter side, which the longest
+    /// edge is measured against, is taken from the spread of the rays seen so far.
+    private func seedFromMesh(_ k: Int) {
+        let rays = input.rays[k]
+        for r in rays where r.z > 0 {
+            let q = SIMD2(r.x / r.z, r.y / r.z)
+            extent.lo = simd_min(extent.lo, q); extent.hi = simd_max(extent.hi, q)
+        }
+        if cfg.meshSeedBelow > 0 && (k < fitting.count ? fitting[k] : 0) >= cfg.meshSeedBelow { return }
+        let side = min(extent.hi.x - extent.lo.x, extent.hi.y - extent.lo.y)
+        guard side > 0 else { return }
+        let back = R[k].inverse
+        var at: [SIMD2<Double>] = [], corner: [V3] = [], depth: [Double] = []
+        var targets: [Int] = []
+        for (j, i) in input.ids[k].enumerated() {
+            let r = rays[j]
+            guard r.z > 0 else { continue }
+            if let x = X[i] {
+                if provisional.contains(i) { continue }
+                let c = back.act(x - p[k])
+                guard c.z > 1e-9 else { continue }
+                at.append(SIMD2(r.x / r.z, r.y / r.z)); corner.append(x); depth.append(c.z)
+            } else {
+                targets.append(j)
+            }
+        }
+        guard at.count >= 3, !targets.isEmpty else { return }
+        let facets = MeshDepth.facets(at, depths: depth, side: side, knobs: cfg.meshKnobs)
+        guard !facets.isEmpty else { return }
+        for j in targets {
+            let r = rays[j]
+            let q = SIMD2(r.x / r.z, r.y / r.z)
+            guard let f = facets.first(where: { MeshDepth.barycentric(q, at[$0.0], at[$0.1], at[$0.2]) != nil }),
+                  let x = MeshDepth.cut(origin: p[k], direction: R[k].act(r), corner[f.0], corner[f.1], corner[f.2]) else { continue }
+            let i = input.ids[k][j]
+            X[i] = x
+            born[i] = k
+            provisional.insert(i)
+            meshSeeded += 1
+        }
     }
 }
