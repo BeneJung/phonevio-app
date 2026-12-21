@@ -3,8 +3,8 @@
 //  One fit over a whole recording: every frame's pose and velocity, every track's point, one
 //  gyroscope and accelerometer bias, fitted together. Consecutive frames are tied by the
 //  integrated motion sensors, every tracked point by where it is seen, and a place seen twice
-//  (loop closing) by a tie between its two frames. It starts from a finished path (the
-//  recording pass); there is no map to lose.
+//  (loop closing) by its points, seen once more on the second visit. It starts from a finished
+//  path (the recording pass); there is no map to lose.
 //
 //  Ported from code/experiments/batch/batch_vio.py (which uses GTSAM); reasoning and
 //  measurements in docs/OWN_VIO.md, "One fit over the whole recording". Nothing here needs a
@@ -37,10 +37,14 @@ public struct WholeFitConfig {
     public var relativeTolerance = 1e-5
     public var gravity = 9.81
     public var startLambda = 1e-4
-    // m, a place seen again. Far tighter than the pictures locate it (a centimetre or two):
-    // the 200 000 observations claim more than they know, since their errors are not
-    // independent, and at 0.02 a tie moved nothing (77140aa721: 9.1 cm with and without).
-    public var loopSigma = 0.002
+    public var heldSigma = 0.01                  // m, at least, between two frames where the position was held
+    // A place seen again goes in as its matched points, seen once more on the second visit and
+    // counted this many times more exact than in other frames. At 1 they left 12 cm of 2 m of drift
+    // open (d4bbff333b), at 5 3 cm; the rooms (TUM-VI room2-6) hardly differ between 1 and 5. Until
+    // 21 Dec 2026 a loop was a tie of 2 mm on the position alone. That took the loop's position for
+    // exact and dropped its rotation, but where the points are few or far the two are uncertain
+    // together (32 of 658 loops in the rooms more than 10 cm off, all at the right place).
+    public var loopWeight = 5.0
     public var log: ((String) -> Void)?
     // Called before each round with the round (from 0) and the number of rounds; false stops the
     // fit, which then gives no result (`WholeFitResult.stopped`). For the pass's progress line
@@ -64,7 +68,8 @@ public struct WholeFitInput {
     public var imuTime: [Double]
     public var gyro: [simd_double3]              // rad/s, camera axes
     public var accel: [simd_double3]             // m/s^2, camera axes
-    public var ties: [WholeFitTie] = []          // places seen twice
+    public var ties: [WholeFitTie] = []          // the position was held between two frames
+    public var again: [Int32: [(frame: Int, x: Double, y: Double)]] = [:]   // by track: seen again on a later visit, frames rising
 
     public init(time: [Double], startR: [simd_double3x3], startP: [simd_double3], focal: Double, obsFrame: [Int32], obsTrack: [Int32],
                 obsX: [Double], obsY: [Double], imuTime: [Double], gyro: [simd_double3], accel: [simd_double3],
@@ -76,8 +81,8 @@ public struct WholeFitInput {
     }
 }
 
-/// Frame b as seen from frame a (a < b): where it is, in a's axes. Used for a place recognised
-/// on a second visit. Written in a's axes, it says nothing about where a itself is, so it holds
+/// Frame b as seen from frame a (a < b): where it is, in a's axes. Used where the odometry held
+/// the position. Written in a's axes, it says nothing about where a itself is, so it holds
 /// whatever the fit does to the path up to a.
 public struct WholeFitTie {
     public var a: Int, b: Int
@@ -701,10 +706,14 @@ public func wholeFit(_ input: WholeFitInput, config cfg: WholeFitConfig = WholeF
             errs.sort()
             let median = errs.count % 2 == 1 ? errs[errs.count / 2] : 0.5 * (errs[errs.count / 2 - 1] + errs[errs.count / 2])
             if median > cfg.maxStartPx { continue }
-            s.X.append(X); pointID.append(input.obsTrack[obs[0]])
+            let obsTrack = input.obsTrack[obs[0]]
+            s.X.append(X); pointID.append(obsTrack)
             for o in obs {
                 pr.oFrame.append(Int(input.obsFrame[o])); pr.oX.append(input.obsX[o]); pr.oY.append(input.obsY[o])
                 pr.oInvSigma.append(1 / cfg.pixelSigma)
+            }
+            for o in input.again[obsTrack] ?? [] where o.frame > pr.oFrame.last! {   // not where the track itself still runs
+                pr.oFrame.append(o.frame); pr.oX.append(o.x); pr.oY.append(o.y); pr.oInvSigma.append(cfg.loopWeight / cfg.pixelSigma)
             }
             pr.start.append(pr.oFrame.count)
         }
@@ -805,18 +814,28 @@ public func refineWithWholeFit(_ whole: inout VioResult, ids: [[Int32]], rays: [
             input.obsX.append(Double(ray.x / ray.z)); input.obsY.append(Double(ray.y / ray.z))
         }
     }
-    // A place seen again (loop closing, on the path as it was before this fit): B from A is what
-    // the path said plus the drift the pictures found, in A's axes. The loop's frames are
-    // moved to the nearest fitted ones; the drift hardly changes over a frame or two.
+    // A place seen again (loop closing, on the path as it was before this fit): the first visit's
+    // points as the second one sees them, moved along the path to the nearest fitted frame.
     let step = max(every, 1)
-    var loopTies = 0
+    var placesAgain = 0
     for l in loops where l.a >= 0 && l.b < n && l.a < l.b {
         let ja = min((l.a + step / 2) / step, chosen.count - 1), jb = min((l.b + step / 2) / step, chosen.count - 1)
         guard ja < jb else { continue }
-        let Ra = M3(whole.R[chosen[ja]])
-        input.ties.append(WholeFitTie(a: ja, b: jb, position: Ra.transpose * (p[chosen[jb]] - p[chosen[ja]] + l.drift),
-                                      positionSigma: config.loopSigma))
-        loopTies += 1
+        placesAgain += 1
+        let k = chosen[jb]
+        for s in l.seen {
+            let c = whole.R[k].inverse.act(p[l.b] + whole.R[l.b].act(s.place) - p[k])
+            if c.z > 0.05 { input.again[s.id, default: []].append((jb, c.x / c.z, c.y / c.z)) }
+        }
+    }
+    // Where the odometry held the position (turning on the spot), no point can be placed and the
+    // accelerometer alone would carry the path away: the two frames are at one place, to
+    // within what the pictures allow.
+    let size = filledScale(whole.scale, count: n, fallback: 1)
+    for h in whole.odometry.held where h.b < n {
+        let ja = min((h.a + step / 2) / step, chosen.count - 1), jb = min((h.b + step / 2) / step, chosen.count - 1)
+        guard ja < jb, h.b % step == 0 else { continue }
+        input.ties.append(WholeFitTie(a: ja, b: jb, position: V3(0, 0, 0), positionSigma: max(h.reach * size[h.a], config.heldSigma)))
     }
     var cfg = config
     var lines: [String] = []
@@ -840,7 +859,7 @@ public func refineWithWholeFit(_ whole: inout VioResult, ids: [[Int32]], rays: [
     }
     whole.up = V3(0, 0, 1)
     whole.odometry.log += lines
-    if loopTies > 0 { whole.odometry.log.append("whole fit: \(loopTies) places seen again went in as ties") }
+    if placesAgain > 0 { whole.odometry.log.append("whole fit: \(placesAgain) places seen again went in as their points") }
     whole.odometry.log.append(String(format: "whole fit: %d frames of %d, %d points, %d observations, %.1f s; bias accel %.3f %.3f %.3f m/s^2, gyro %.4f %.4f %.4f rad/s",
                                      chosen.count, n, fit.points, fit.observations, fit.seconds,
                                      fit.accelBias.x, fit.accelBias.y, fit.accelBias.z, fit.gyroBias.x, fit.gyroBias.y, fit.gyroBias.z))

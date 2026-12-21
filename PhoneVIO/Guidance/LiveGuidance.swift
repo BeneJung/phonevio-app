@@ -51,7 +51,7 @@ let dotSize = 0.8
 /// 2026, before green for a place in the map, white otherwise). A point that comes and goes at
 /// once stays tiny, so it does not flicker. Lies exactly over the picture and takes no touches.
 final class MapPointsView: UIView {
-    static let fullAge = 40
+    static let fullAge = 80
     private static let steps = 8   // drawn in this many sizes and colours
     private var layers: [CAShapeLayer] = []
     private var points: [CGPoint] = []
@@ -154,7 +154,7 @@ final class LiveGuidance: NSObject {
     private let meter = UIProgressView(progressViewStyle: .bar)
     private let meterFull: Float = 100  // mappable points shown as a full bar (Peter Lehmann, 20 Dec 2026; was 120)
     // The bar moves smoothly (21 Dec 2026): new corners come in batches, and the bar jumped by
-    // them. Each tracker frame (30 a second) it goes a quarter of the way to the new value, so a
+    // them. Each tracker frame (60 a second) it goes an eighth of the way to the new value, so a
     // jump is spread over about a fifth of a second; a drop to red still shows within that.
     private var meterShown: Float?
     // Below this mean image value (0-255) only points that have been seen to move with the
@@ -204,7 +204,12 @@ final class LiveGuidance: NSObject {
     private var gravityY: Double = -1
     private var log: FileHandle?
     private let logLock = NSLock()
-    private let frameSpacing: Double = 1.0 / 31.0  // the tracker is tuned for about 30 frames per second
+    // s between two pictures for the tracker (a fifth less, as pictures come a little unevenly): all
+    // 60 a second since 21 Dec 2026, 30 where the picture is dim (`dimBelow`), as there more pictures
+    // had made the path worse. Live over ten phone recordings, three seeds: 3.3 to 2.0 losses of the
+    // map per run, path 56 to 44 cm from ARKit; an iPhone 16 takes 3 ms a picture, 10 at most.
+    private var frameSpacing: Double { 0.8 / (dimPicture ? 30 : 60) }
+    private var dimPicture = false         // main thread only
     // If the tracker cannot keep up (an unoptimised build is about 45 times slower), frames are
     // skipped, points are lost for that reason alone and the messages would be wrong. Then
     // nothing is shown.
@@ -489,8 +494,9 @@ final class LiveGuidance: NSObject {
                 // and the dots, a frame or two older, were moved with the gyro in between).
                 self.onTrackedFrame?(frame)
                 self.mapPoints.show(drawn, ages: drawnAges)
+                self.dimPicture = stats.brightness < self.dimBelow
                 self.slowFrames = took > self.slowLimit ? self.slowFrames + 1 : 0
-                if self.slowFrames >= 30 && !self.tooSlow {
+                if self.slowFrames >= 60 && !self.tooSlow {
                     self.tooSlow = true
                     self.updateToggle()
                 }
@@ -548,7 +554,7 @@ final class LiveGuidance: NSObject {
         }
         meter.isHidden = false
         let target = min(Float(mappable) / meterFull, 1)
-        let shown = meterShown.map { $0 + 0.25 * (target - $0) } ?? target
+        let shown = meterShown.map { $0 + 0.13 * (target - $0) } ?? target
         meterShown = shown
         meter.progress = shown
         switch level {

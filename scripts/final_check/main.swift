@@ -29,8 +29,13 @@ for a in args.dropFirst(3) {
     case "assumed": cfg.assumedDelay = v                  // s
     case "estimate": cfg.estimateDelay = v > 0
     case "loop": cfg.loopClosing = v > 0
+    case "loopWeight": cfg.wholeFitConfig.loopWeight = v
+    case "windowDeg": cfg.loop.windowDeg = v
     case "wholeFit": cfg.wholeFit = v > 0
+    case "recoverBelow": cfg.tracker.recoverBelow = Float(v)
     case "lowAngleBelow": cfg.odometry.lowAngleBelow = Int(v)
+    case "holdDeg": cfg.odometry.holdDeg = v
+    case "minPoseInliers": cfg.odometry.minPoseInliers = Int(v)
     case "preroll": cfg.usePreroll = v > 0                 // what was kept from before the recording (preroll/)
     case "join": byTheLight = v > 0                      // the rate by the light, as the app runs the pass
     case "k1": cfg.distortionK1 = Float(v)
