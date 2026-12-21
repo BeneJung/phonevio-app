@@ -26,6 +26,13 @@ class CameraRenderer {
     private var commandQueue: MTLCommandQueue!
     private var rgbTextureY: MTLTexture!
     private var rgbTextureCbCr: MTLTexture!
+    // What the two textures are made from: kept until the GPU has drawn them (see `renderRGB`).
+    // Let go at once, the camera could fill the picture again while it was still being drawn,
+    // which showed another picture for a frame (21 Dec 2026, with the preview in step with the
+    // points, whose pictures are drawn a few ms later).
+    private var heldImage: CVPixelBuffer?
+    private var heldTextures: [CVMetalTexture] = []
+    private var lastShown: Double = -.infinity   // the newest picture drawn: an older one is never drawn after it
     private lazy var textureCache: CVMetalTextureCache = makeTextureCache()
     
     /// How the screen is turned and the size of the view the picture fills; the picture is
@@ -47,6 +54,9 @@ class CameraRenderer {
     /// `withTransaction`: the picture appears with the current Core Animation transaction (for
     /// dots drawn over it at the same time; LiveGuidance.onTrackedFrame), not on its own.
     func render(frame: CameraFrame, camera: ArkitCamera, withTransaction: Bool = false) {
+        // Back in time would show a picture already gone by for a frame.
+        guard frame.timestamp > lastShown else { return }
+        lastShown = frame.timestamp
         updateVertices(camera: camera)
         updateRGBTexture(frame: frame)
         renderRGB(withTransaction: withTransaction)
@@ -61,6 +71,8 @@ class CameraRenderer {
         renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 1.0)
 
         let commandBuffer = commandQueue.makeCommandBuffer()!
+        let image = heldImage, textures = heldTextures
+        commandBuffer.addCompletedHandler { _ in _ = image; _ = textures }   // held until drawn
         let renderEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor)!
         renderEncoder.pushDebugGroup("RGB")
         renderEncoder.setCullMode(.none)
@@ -143,6 +155,8 @@ class CameraRenderer {
 
     private func updateRGBTexture(frame: CameraFrame) {
         let colorImage = frame.image
+        heldImage = colorImage
+        heldTextures = []
         rgbTextureY = createTexture(fromPixelBuffer: colorImage, pixelFormat: .r8Unorm, planeIndex: 0)!
         rgbTextureCbCr = createTexture(fromPixelBuffer: colorImage, pixelFormat: .rg8Unorm, planeIndex: 1)!
     }
@@ -156,6 +170,7 @@ class CameraRenderer {
         let status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, pixelFormat, width, height, planeIndex, &texture)
         if status == kCVReturnSuccess {
             mtlTexture = CVMetalTextureGetTexture(texture!)
+            heldTextures.append(texture!)
         }
 
         return mtlTexture
