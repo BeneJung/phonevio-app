@@ -34,7 +34,7 @@ public struct LiveOdometryConfig {
     public var alignAfter = 4.0           // s of located path before the first fit
     public var minStencils = 40           // equations of the current map a fit must rest on
     public var snapshotEvery = 0.2        // s between two pictures of the map
-    public var maxWaiting = 45            // frames held back for the IMU before they go ahead without it
+    public var maxWaiting = 90            // frames held back for the IMU before they go ahead without it
     // The camera delay measured while recording (CameraDelay.swift): tried after this many
     // seconds of frames, and again as often until an estimate can be trusted.
     public var estimateDelay = true

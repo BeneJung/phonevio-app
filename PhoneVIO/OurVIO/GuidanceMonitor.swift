@@ -48,7 +48,7 @@ public struct GuidanceConfig {
     public var fastTurn: Double = 45          // deg/s, mean over `turnWindow`
     public var turnWindow: Double = 0.5
     public var fewTracked: Int = 100          // tracked points: below, the view offers little to track
-    public var stillFlow: Float = 0.7         // px per frame: below this and `stillTurn` the phone is at rest
+    public var stillFlow: Float = 0.7         // px per 1/30 s: below this and `stillTurn` the phone is at rest
     public var stillTurn: Double = 5          // deg/s
     public var startAfter: Double = 3.0       // s of motion without a first map before the start hint
     public var collectFrom: Int = 40          // mappable points from which a frame counts as located
@@ -110,7 +110,7 @@ public final class GuidanceMonitor {
         turns.append((t, rate))
         turns.removeAll { $0.t < t - cfg.turnWindow }
         let turn = turns.map { $0.rate }.reduce(0, +) / Double(max(turns.count, 1))
-        let moving = s.flow >= cfg.stillFlow || rate >= cfg.stillTurn
+        let moving = Double(s.flow) >= Double(cfg.stillFlow) * 30 * dt || rate >= cfg.stillTurn
         if s.mappable >= cfg.collectFrom && dt > 0 {
             collected += dt
             stretches.append((t, dt))

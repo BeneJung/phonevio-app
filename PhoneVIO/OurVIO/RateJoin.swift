@@ -24,9 +24,17 @@ public enum RateJoin {
     /// while recording (guidance.csv, the tracker's mean brightness of each picture it looked
     /// at, as a table: `readNumberTable` in the app); nil if the recording has no such log.
     public static func dimShare(_ table: [String: [Double]]) -> Double? {
-        guard let brightness = table["brightness"]?.filter({ $0.isFinite && $0 > 0 }),
-              brightness.count >= 30 else { return nil }
-        return Double(brightness.filter { $0 < 30 }.count) / Double(brightness.count)
+        guard let time = table["timestamp"], let light = table["brightness"], time.count == light.count else { return nil }
+        let rows = time.indices.filter { time[$0].isFinite && light[$0].isFinite && light[$0] > 0 }
+        guard rows.count >= 30 else { return nil }
+        // By time, not by rows: dim pictures are fewer a second (LiveGuidance, `frameSpacing`).
+        var all = 0.0, dim = 0.0
+        for (i, j) in zip(rows, rows.dropFirst()) {
+            let dt = min(max(time[j] - time[i], 0), 0.2)
+            all += dt
+            if light[i] < 30 { dim += dt }
+        }
+        return all > 0 ? dim / all : nil
     }
 
     /// The dim stretches of a recording, on the clock of its pictures: brightness (guidance.csv,
