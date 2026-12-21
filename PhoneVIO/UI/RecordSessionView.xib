@@ -11,7 +11,6 @@
     <objects>
         <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="RecordSessionViewController" customModule="PhoneVIO" customModuleProvider="target">
             <connections>
-                <outlet property="depthView" destination="hCd-f8-w77" id="DPh-hN-bvs"/>
                 <outlet property="settingsButton" destination="Fgc-yD-8VQ" id="Fat-e7-tV3"/>
                 <outlet property="recordButton" destination="Iec-uU-r0Y" id="AS7-DH-SKh"/>
                 <outlet property="rgbView" destination="qwG-2k-qYO" id="hBM-7j-ffe"/>
@@ -24,14 +23,7 @@
             <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
             <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
             <subviews>
-                <view contentMode="top" translatesAutoresizingMaskIntoConstraints="NO" id="hCd-f8-w77" userLabel="DepthView" customClass="MetalView" customModule="PhoneVIO" customModuleProvider="target">
-                    <rect key="frame" x="-25.666666666666657" y="44" width="441.33333333333326" height="588"/>
-                    <color key="backgroundColor" name="AppSurface"/>
-                    <constraints>
-                        <constraint firstAttribute="width" secondItem="hCd-f8-w77" secondAttribute="height" multiplier="1440:1920" id="ki7-KE-kpm"/>
-                    </constraints>
-                </view>
-                <view hidden="YES" tag="1" contentMode="top" translatesAutoresizingMaskIntoConstraints="NO" id="qwG-2k-qYO" userLabel="RGBView" customClass="MetalView" customModule="PhoneVIO" customModuleProvider="target">
+                <view tag="1" contentMode="top" translatesAutoresizingMaskIntoConstraints="NO" id="qwG-2k-qYO" userLabel="RGBView" customClass="MetalView" customModule="PhoneVIO" customModuleProvider="target">
                     <rect key="frame" x="-25.666666666666657" y="44" width="441.33333333333326" height="588"/>
                     <color key="backgroundColor" name="AppSurface"/>
                     <constraints>
@@ -78,22 +70,19 @@
                 <constraint firstItem="vUN-kp-3ea" firstAttribute="trailing" secondItem="N8t-XW-UtR" secondAttribute="trailing" id="2ov-EJ-OE1"/>
                 <constraint firstItem="vUN-kp-3ea" firstAttribute="trailing" secondItem="PMf-7V-nwy" secondAttribute="trailing" id="7Xr-tK-wxU"/>
                 <constraint firstItem="qwG-2k-qYO" firstAttribute="centerX" secondItem="vUN-kp-3ea" secondAttribute="centerX" id="BvV-ec-7bs"/>
-                <constraint firstItem="Fgc-yD-8VQ" firstAttribute="top" secondItem="hCd-f8-w77" secondAttribute="bottom" constant="5" id="E0E-dU-hpZ"/>
+                <constraint firstItem="Fgc-yD-8VQ" firstAttribute="top" secondItem="qwG-2k-qYO" secondAttribute="bottom" constant="5" id="E0E-dU-hpZ"/>
                 <constraint firstItem="Iec-uU-r0Y" firstAttribute="centerX" secondItem="vUN-kp-3ea" secondAttribute="centerX" id="Eqh-5z-eap"/>
                 <constraint firstItem="qwG-2k-qYO" firstAttribute="bottom" secondItem="PMf-7V-nwy" secondAttribute="top" id="Itw-S2-pGu"/>
-                <constraint firstItem="hCd-f8-w77" firstAttribute="centerX" secondItem="vUN-kp-3ea" secondAttribute="centerX" id="Kzi-R7-Laf"/>
                 <constraint firstItem="N8t-XW-UtR" firstAttribute="bottom" secondItem="vUN-kp-3ea" secondAttribute="bottom" id="MUu-US-HWS"/>
-                <constraint firstItem="hCd-f8-w77" firstAttribute="bottom" secondItem="PMf-7V-nwy" secondAttribute="top" id="NAe-3X-jzc"/>
                 <constraint firstItem="N8t-XW-UtR" firstAttribute="height" secondItem="PMf-7V-nwy" secondAttribute="height" id="PNK-BQ-K9M"/>
                 <constraint firstItem="N8t-XW-UtR" firstAttribute="leading" secondItem="vUN-kp-3ea" secondAttribute="leading" id="Pxg-lf-8RA"/>
                 <constraint firstItem="Iec-uU-r0Y" firstAttribute="top" secondItem="PMf-7V-nwy" secondAttribute="bottom" constant="8" symbolic="YES" id="UEC-gc-HHN"/>
                 <constraint firstItem="Fgc-yD-8VQ" firstAttribute="leading" secondItem="vUN-kp-3ea" secondAttribute="leading" constant="16" id="Y8p-JD-8yb"/>
-                <constraint firstItem="hCd-f8-w77" firstAttribute="top" secondItem="vUN-kp-3ea" secondAttribute="top" id="chD-rb-Y6W"/>
                 <constraint firstItem="vUN-kp-3ea" firstAttribute="trailing" secondItem="CWu-F8-lfZ" secondAttribute="trailing" constant="16" id="dtg-A8-f3I"/>
                 <constraint firstItem="vUN-kp-3ea" firstAttribute="bottom" secondItem="Iec-uU-r0Y" secondAttribute="bottom" constant="40" id="i7b-jn-cjD"/>
                 <constraint firstItem="qwG-2k-qYO" firstAttribute="top" secondItem="vUN-kp-3ea" secondAttribute="top" id="lRr-Dq-BkR"/>
                 <constraint firstItem="PMf-7V-nwy" firstAttribute="leading" secondItem="vUN-kp-3ea" secondAttribute="leading" id="mpo-hc-Srs"/>
-                <constraint firstItem="CWu-F8-lfZ" firstAttribute="top" secondItem="hCd-f8-w77" secondAttribute="bottom" constant="5" id="r65-yx-mgG"/>
+                <constraint firstItem="CWu-F8-lfZ" firstAttribute="top" secondItem="qwG-2k-qYO" secondAttribute="bottom" constant="5" id="r65-yx-mgG"/>
                 <constraint firstItem="Fgc-yD-8VQ" firstAttribute="height" secondItem="CWu-F8-lfZ" secondAttribute="height" multiplier="1.09756" id="rbf-bg-rDi"/>
                 <constraint firstItem="N8t-XW-UtR" firstAttribute="top" secondItem="Iec-uU-r0Y" secondAttribute="bottom" id="wwt-3U-WJX"/>
             </constraints>

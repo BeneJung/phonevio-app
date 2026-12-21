@@ -4,22 +4,21 @@
 //
 //  The page of one recording, and the only place its results are shown: opened from the
 //  list, and put over the recording screen when a recording stops. From the top: the engine
-//  (our own odometry, ORB-SLAM3, ARKit), its map and path, a verdict in words, the numbers,
-//  the button to compute; then the video, upright, and what the recording itself is like.
+//  (Our VIO, or ARKit to compare), its map and path, a verdict in words, the numbers, the
+//  button to compute; then the video, upright, and what the recording itself is like.
 //
 
 import SwiftUI
 import AVKit
 
 /// The results of one recording as the page shows them, one state per engine, and the
-/// computations behind them (ResultCoordinator in Guidance/MapView.swift).
+/// computation behind them (ResultCoordinator in Guidance/Results.swift).
 final class ResultModel: ObservableObject, ResultDisplay {
     struct State {
         var summary: MapSummary?
         var progress: Double?
         var stage: String?     // the long step the computation is in (the whole fit's rounds)
         var failure: String?
-        var waiting = false
         var revision = 0   // counts the results shown, so the map is redrawn only for a new one
         var full: Bool { summary.map { !$0.preview } ?? false }
     }
@@ -36,23 +35,15 @@ final class ResultModel: ObservableObject, ResultDisplay {
     @Published private(set) var tracks: [ResultEngine: PathTrack] = [:] { didSet { laid = [:] } }
     /// The recording's frames: when each was taken and the camera's focal length then.
     @Published private(set) var frames: FrameTable?
-    /// Moments at which the person stood on the marked spot (marks.csv): the first is the
-    /// start of the recording, the others each tap of "back at the mark". Frames' clock.
-    @Published private(set) var marks: [Double] = []
     /// The video of the page and the moment it shows. Not published from here: only the
     /// map and the video look at it, ten times a second, and the rest of the page stays as it is.
     let video = VideoLink()
     private var laid: [String: [SIMD3<Float>]] = [:]
     @Published private(set) var loaded: Bool
-    /// Counted up when the advanced settings may have changed, so the page looks at them again.
-    @Published private(set) var settingsLooked = 0
-    /// Counted up when a run was kept for the comparison (Views/ExperimentsView.swift).
-    @Published private(set) var runsKept = 0
-    /// The name the next variant is kept under, set where it was started from a named setup.
-    var pendingRunName: String?
-    var onCompute: ((ResultEngine) -> Void)?
     private var coordinator: ResultCoordinator?
     private var loading = false
+    /// The pages to choose from: ours, and ARKit's path to compare with.
+    let engines = ResultEngine.allCases
     /// The stretch the recording is cut to (Odometry/RecordingTrim.swift), nil for the whole
     /// recording. The page's results are those of the stretch then.
     @Published private(set) var trim: RecordingTrim?
@@ -62,12 +53,6 @@ final class ResultModel: ObservableObject, ResultDisplay {
     init(directory: URL, afterRecording: Bool = false) {
         self.directory = directory
         self.afterRecording = afterRecording
-        // Read once (capture.json and odometry.csv's first line, both written when the recording
-        // starts): a recording made with the camera alone has no ARKit path (5 Dec 2026).
-        let capture = RecordingCapture(directory: directory)
-        hasArkitPath = capture.hasArkitPath
-        cameraFrameRate = Self.cameraFrameRate(capture)
-        engines = ResultEngine.available(for: directory)
         trim = RecordingTrim.of(directory)
         loaded = afterRecording
         if afterRecording { readRecording() }
@@ -77,27 +62,6 @@ final class ResultModel: ObservableObject, ResultDisplay {
 
     func state(_ engine: ResultEngine) -> State { states[engine] ?? State() }
 
-    /// The pages to choose from: the results as they stand. Runs with changed settings are
-    /// on the Experiments page (Views/ExperimentsView.swift), not here. ARKit only for a
-    /// recording that has its path (`ResultEngine.available(for:)`).
-    let engines: [ResultEngine]
-    /// Whether the recording has ARKit's path (`RecordingCapture`): not if it was made with the camera alone.
-    let hasArkitPath: Bool
-    /// The camera's frames per second. rgb.mp4 stamps each picture at its camera frame number / 60
-    /// s (VideoEncoder), which is the recording's time only at 60 frames per second: ARKit's
-    /// always, and the camera alone's only in a 60 fps format. 60 for ARKit (no capture.json).
-    let cameraFrameRate: Double
-
-    /// capture.json's `format.frame_rate` for the camera alone, else 60.
-    private static func cameraFrameRate(_ capture: RecordingCapture) -> Double {
-        guard capture.source == .direct, let format = capture.info?["format"] as? [String: Any],
-              let rate = (format["frame_rate"] as? NSNumber)?.doubleValue, rate > 0 else { return 60 }
-        return rate
-    }
-
-    /// The values of the pipeline may have changed (their page was open).
-    func settingsChanged() { settingsLooked += 1 }
-
     /// Whether some engine's result is stored with the recording.
     var hasSavedResult: Bool { states.values.contains { $0.summary?.saved ?? false } }
 
@@ -105,28 +69,23 @@ final class ResultModel: ObservableObject, ResultDisplay {
     func load() {
         guard !loaded, !loading else { return }
         loading = true
-        let directory = self.directory, engines = self.engines
+        let directory = self.directory
         DispatchQueue.global(qos: .userInitiated).async {
-            // A video left in pieces (the app ended before they were joined) is joined now.
+            // A video whose pieces were not joined (the app ended first, or the disk was full) is
+            // joined now; pieces left after a join are deleted (VideoEncoder.swift).
             VideoEncoder.recoverPieces(in: directory, inUse: DuringRecording.holds(directory))
             var found: [(ResultEngine, MapSummary)] = []
-            for engine in engines {
-                if let summary = storedSummary(directory, engine: engine) { found.append((engine, summary)) }
-            }
             // A recording whose full result was never computed still has the preview from its recording.
-            if !found.contains(where: { $0.0 == .own }), let preview = storedPreview(directory) { found.append((.own, preview)) }
+            if let own = storedSummary(directory) ?? storedSummary(directory, prefix: "live_") { found.append((.own, own)) }
+            if let arkit = arkitSummary(directory) { found.append((.arkit, arkit)) }
             let quality = RecordingQuality(directory: directory)
             let facts = RecordingFacts(directory: directory)
             let frames = FrameTable(directory: directory)
-            let marks = readNumberTable(directory.appendingPathComponent("marks.csv"))["timestamp"]?.filter { $0.isFinite } ?? []
             DispatchQueue.main.async {
                 for (engine, summary) in found where self.state(engine).summary == nil { self.show(summary, engine: engine) }
                 self.quality = quality
                 self.facts = facts
                 self.frames = frames
-                self.marks = marks
-                // The page opens on a result of ours if there is one.
-                if let first = self.engines.first(where: { $0 != .arkit && self.state($0).full }) { self.selected = first }
                 self.loading = false
                 self.loaded = true
                 // After a new trim: the stretch's result, for the engines that had one before.
@@ -168,11 +127,10 @@ final class ResultModel: ObservableObject, ResultDisplay {
     func cancel() {
         coordinator?.cancel()
         coordinator = nil
-        // What followed the recording and was not taken by its pass stops with the page.
-        if afterRecording { DuringRecording.cancel(directory) }
+        if afterRecording { DuringRecording.cancel(directory) }   // a tracker the pass did not take stops
         for engine in Array(states.keys) {
             states[engine]?.progress = nil
-            states[engine]?.waiting = false
+            states[engine]?.stage = nil
         }
     }
 
@@ -183,29 +141,12 @@ final class ResultModel: ObservableObject, ResultDisplay {
             let quality = RecordingQuality(directory: directory)
             let facts = RecordingFacts(directory: directory)
             let frames = FrameTable(directory: directory)
-            let marks = readNumberTable(directory.appendingPathComponent("marks.csv"))["timestamp"]?.filter { $0.isFinite } ?? []
             DispatchQueue.main.async {
                 self.quality = quality
                 self.facts = facts
                 self.frames = frames
-                self.marks = marks
             }
         }
-    }
-
-    /// For each return to the marked spot: when (s into the recording), how far the camera
-    /// had gone by then, and how far from the start the engine's path has it. That distance
-    /// is the path's error there, measured against nothing but the floor.
-    func returns(_ engine: ResultEngine) -> [(after: Double, walked: Double, off: Double)] {
-        guard marks.count >= 2, let track = tracks[engine], let start = track.index(at: marks[0], within: 1.0) else { return [] }
-        var out: [(after: Double, walked: Double, off: Double)] = []
-        for mark in marks.dropFirst() {
-            guard let k = track.index(at: mark, within: 0.5), k > start else { continue }
-            var walked = 0.0
-            for i in (start + 1)...k { walked += simd_length(track.p[i] - track.p[i - 1]) }
-            out.append((mark - marks[0], walked, simd_length(track.p[k] - track.p[start])))
-        }
-        return out
     }
 
     /// An engine's path as stored, with its times.
@@ -236,39 +177,29 @@ final class ResultModel: ObservableObject, ResultDisplay {
         return out
     }
 
-    /// The moment the video shows, on the clock of the frames and paths: video seconds are camera
-    /// frames / 60 (`cameraFrameRate`), recording seconds camera frames / the camera's rate.
-    func recordingTime(video seconds: Double) -> Double? { frames?.t.first.map { $0 + seconds * 60 / cameraFrameRate } }
+    /// The moment the video shows, on the clock of the frames and paths. Video seconds are camera
+    /// frames / 60 (VideoEncoder), which is the recording's time: ARKit delivers 60 frames a second.
+    func recordingTime(video seconds: Double) -> Double? { frames?.t.first.map { $0 + seconds } }
 
     /// The other way: where in the video a moment of the recording is.
-    func videoTime(recording t: Double) -> Double? { frames?.t.first.map { (t - $0) * cameraFrameRate / 60 } }
+    func videoTime(recording t: Double) -> Double? { frames?.t.first.map { t - $0 } }
 
     // MARK: ResultDisplay
 
     func show(_ summary: MapSummary, engine: ResultEngine) {
         var now = state(engine)
+        if summary.preview && now.full { return }   // the preview came after the full result
         now.summary = summary
         now.revision += 1
-        if !summary.preview { now.progress = nil; now.stage = nil; now.failure = nil; now.waiting = false }
+        if !summary.preview { now.progress = nil; now.stage = nil; now.failure = nil }
         states[engine] = now
         if !summary.stored { readRecording() }
         if !summary.preview { readTrack(engine) }   // the full result is in its files by now
-        // A variant just computed is kept as a run of its own, so the next one does not replace it.
-        if engine == .variant && !summary.preview && !summary.stored {
-            let name = pendingRunName ?? (summary.tuned.isEmpty ? "Variant" : summary.tuned.joined(separator: ", "))
-            pendingRunName = nil
-            let directory = self.directory
-            DispatchQueue.global(qos: .utility).async {
-                RunStore.keep(directory, engine: .variant, name: name)
-                DispatchQueue.main.async { self.runsKept += 1 }
-            }
-        }
     }
 
     func show(progress: Double, engine: ResultEngine) {
         var now = state(engine)
         now.progress = progress
-        now.waiting = false
         now.failure = nil
         states[engine] = now
     }
@@ -284,15 +215,7 @@ final class ResultModel: ObservableObject, ResultDisplay {
         var now = state(engine)
         now.progress = nil
         now.stage = nil
-        now.waiting = false
         now.failure = failure
-        states[engine] = now
-    }
-
-    func showWaiting(_ engine: ResultEngine) {
-        var now = state(engine)
-        now.waiting = true
-        now.failure = nil
         states[engine] = now
     }
 
@@ -303,17 +226,14 @@ final class ResultModel: ObservableObject, ResultDisplay {
         let now = state(engine)
         if let progress = now.progress {
             if engine == .arkit { return "Reading ARKit's path." }
-            let what = engine == .own ? "the full result" : engine == .variant ? "the run" : MethodNames.orbSlam
-            return String(format: "Computing \(what): %.0f %%", 100 * progress)
+            return String(format: "Computing the full result: %.0f %%", 100 * progress)
                 + (now.stage.map { ", " + $0 + "." } ?? ".")
-                + (engine == .own && ResultSettings.arkitReference && hasArkitPath ? " Up to three runs, to choose by ARKit." : "")
                 + (now.summary == nil ? "" : now.full ? " The earlier result is shown." : " The preview is shown.")
         }
         if let failure = now.failure { return "Not computed: \(failure)." }
-        if now.waiting { return "Waiting for the other computation to finish." }
         if now.full {
             return engine == .arkit ? "ARKit's path, as recorded."
-                : (engine == .orbSlam3 ? "Result of ORB-SLAM3" : "Full result") + ((now.summary?.stored ?? false) ? ", computed earlier." : ".")
+                : "Full result" + ((now.summary?.stored ?? false) ? ", computed earlier." : ".")
         }
         if now.summary != nil { return "This is the preview from the recording. The full result is not computed yet." }
         return loaded ? "Not computed yet." : "Reading what is stored with the recording."
@@ -331,9 +251,6 @@ struct RecordingFacts {
     var frameRate: Double?   // frames stored per second
     var bytes: Int64 = 0     // the whole folder
     var held = HoldOrientation.portrait
-    var depth = false        // LiDAR depth was recorded
-    var confidence = false   // ... with ARKit's confidence pictures (the camera alone has none)
-    var capture = CaptureSourceKind.arkit   // how it was recorded (`RecordingCapture`, 5 Dec 2026)
 
     init(directory: URL) {
         if let t = readNumberTable(directory.appendingPathComponent("odometry.csv"))["timestamp"]?.filter({ $0.isFinite }),
@@ -345,17 +262,7 @@ struct RecordingFacts {
             for case let url as URL in files { bytes += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
         }
         held = UprightVideo.hold(of: directory)
-        depth = ((try? FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("depth").path))?.isEmpty == false)
-        confidence = ((try? FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("confidence").path))?.isEmpty == false)
-        capture = RecordingCapture(directory: directory).source
     }
-}
-
-/// What a recording's page shows beyond the result itself; each can be switched off in the settings.
-enum PageSettings {
-    static let comparePathsKey = "PageComparePaths"
-    static let videoFollowsKey = "PageVideoFollows"
-    static let pointsOnVideoKey = "PagePointsOnVideo"
 }
 
 extension ResultEngine {
@@ -363,8 +270,6 @@ extension ResultEngine {
     var colour: UIColor {
         switch self {
         case .own: return .systemOrange
-        case .variant: return .systemPink
-        case .orbSlam3: return .systemTeal
         case .arkit: return .systemBlue
         }
     }
@@ -381,13 +286,12 @@ struct PathTrack {
             guard let path = readArkitPath(directory) else { return nil }
             t = path.t; p = path.p; q = path.q
         } else {
-            let poses = readStoredTrajectory(resultsFolder(directory).appendingPathComponent(engine.prefix + "trajectory.txt"))
+            let poses = readStoredTrajectory(resultsFolder(directory).appendingPathComponent("trajectory.txt"))
             t = poses.map { $0.ns * 1e-9 }; p = poses.map { $0.p }; q = poses.map { $0.q }
         }
         if t.count < 2 { return nil }
     }
 
-    /// A path stored on its own (a kept run).
     init?(trajectory url: URL) {
         let poses = readStoredTrajectory(url)
         t = poses.map { $0.ns * 1e-9 }; p = poses.map { $0.p }; q = poses.map { $0.q }
@@ -497,12 +401,13 @@ struct RecordingPage: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showingExport = false
     @State private var confirmingDelete = false
-    @State private var showingExperiments = false
-    @State private var showingViewer = false
     @State private var showingTrim = false
+    @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
+    @Environment(\.horizontalSizeClass) private var horizontalSize
+    @Environment(\.verticalSizeClass) private var verticalSize
 
-    /// `onDelete` removes the recording. `onDone` is set where the page stands by itself
-    /// (after a recording): it then has its own row of buttons instead of the navigation bar's.
+    /// `onDelete` removes the recording. `onDone` is set right after a recording: the page then
+    /// has a Done button in place of the back button, which ends the computing and closes it.
     /// `recorded` is when it was made, `rename` what a tap on the title does.
     init(model: @autoclosure @escaping () -> ResultModel, title: String, recorded: String? = nil, rename: RecordingRename? = nil,
          onDelete: @escaping () -> Void, onDone: (() -> Void)? = nil) {
@@ -521,44 +426,26 @@ struct RecordingPage: View {
     /// ... and without the video under it ("details"), so that the details end the page.
     private static let previewWithoutVideo = ProcessInfo.processInfo.environment["P2V_PREVIEW_BOTTOM"] == "details"
 
+    /// Two columns where the window is wide: an iPhone held sideways (compact height) or an
+    /// iPad's full-size window (regular width). The size classes decide, as in Apple's own
+    /// apps; one column otherwise, also in a narrow iPad window (Split View, Slide Over).
+    private var twoColumns: Bool { verticalSize == .compact || horizontalSize == .regular }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let onDone = onDone {
-                    HStack(spacing: 4) {
-                        titleButton(.pageTitle)
-                        Spacer()
-                        trimButton
-                        exportButton
-                        deleteButton
-                        Button("Done", action: onDone).buttonStyle(.borderedProminent).padding(.leading, 6)
+            Group {
+                if twoColumns {
+                    HStack(alignment: .top, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 14) { pictures }
+                            .frame(maxWidth: .infinity)
+                        VStack(alignment: .leading, spacing: 14) { figures }
+                            .frame(maxWidth: .infinity)
                     }
-                }
-                if model.engines.count > 1 {
-                    Picker("Computed by", selection: Binding(get: { model.selected }, set: { model.pick($0) })) {
-                        ForEach(model.engines, id: \.self) { Text($0.title).tag($0) }
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        pictures
+                        figures
                     }
-                    .pickerStyle(.segmented)
-                }
-                if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
-                MapPanel(model: model, video: model.video)
-                if let summary = state.summary {
-                    ResultTiles(summary: summary)
-                    marked
-                }
-                computing
-                if engine == .orbSlam3 { orbSlamViewer }
-                trimming
-                experiments
-                if let summary = state.summary {
-                    PageHeading("Details")
-                    ResultDetails(sections: summary.sections).id(engine)
-                }
-                if !RecordingPage.previewWithoutVideo {
-                    PageHeading("Video")
-                    VideoCard(model: model, video: model.video)
-                    PageHeading("Recording")
-                    details
                 }
             }
             .padding(16)
@@ -567,36 +454,20 @@ struct RecordingPage: View {
         .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        // Right after a recording, Done takes the back button's place: it ends the computing
+        // and closes the page (a swipe back would leave it running).
+        .navigationBarBackButtonHidden(onDone != nil)
         .toolbar {
-            if onDone == nil {
-                ToolbarItem(placement: .principal) { titleButton(.heading) }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    trimButton
-                    exportButton
-                    deleteButton
-                }
+            ToolbarItem(placement: .principal) { titleButton(.heading) }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                exportButton
+                deleteButton
+                if let onDone = onDone { Button("Done", action: onDone).buttonStyle(.borderedProminent) }
             }
         }
         .sheet(isPresented: $showingExport) {
-            ExportView(directory: model.directory, onEditTrim: model.afterRecording ? nil : {
-                // One sheet at a time: the editor opens once the export page has gone.
-                showingExport = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showingTrim = true }
-            }) { showingExport = false }
-        }
-        .sheet(isPresented: $showingTrim) {
-            NavigationStack { TrimEditor(model: model, onDone: { showingTrim = false }) }
-        }
-        .sheet(isPresented: $showingExperiments, onDismiss: { model.settingsChanged() }) {
-            NavigationStack { ExperimentsView(model: model, onDone: { showingExperiments = false }) }
-        }
-        .fullScreenCover(isPresented: $showingViewer) {
-            #if !STORE_BUILD
-            if let setup = OrbSlamReplay.Setup.asThePass(model.directory) {
-                OrbSlamViewerPage(model: OrbSlamViewerModel(replay: OrbSlamReplay(setup), held: UprightVideo.hold(of: model.directory)),
-                                  onDone: { showingViewer = false })
-            }
-            #endif
+            // No trimming in this version of the app (18 Dec 2026): no way to the trim editor.
+            ExportView(directory: model.directory) { showingExport = false }
         }
         .confirmationDialog("Delete this recording?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: delete)
@@ -614,6 +485,47 @@ struct RecordingPage: View {
         // Opened from the list, leaving ends the computations; after a recording the
         // recording screen does that when it closes.
         .onDisappear { if onDone == nil { model.cancel() } }
+    }
+
+    /// The engine picker, the verdict, the map and the video: the left column where there are two.
+    @ViewBuilder private var pictures: some View {
+        if model.engines.count > 1 {
+            Picker("Computed by", selection: Binding(get: { model.selected }, set: { model.pick($0) })) {
+                ForEach(model.engines, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        }
+        if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
+        MapPanel(model: model, video: model.video)
+        if twoColumns && !RecordingPage.previewWithoutVideo {
+            PageHeading("Video")
+            VideoCard(model: model, video: model.video)
+        }
+    }
+
+    /// The figures, the computing and the details: the right column where there are two.
+    @ViewBuilder private var figures: some View {
+        if let summary = state.summary {
+            ResultTiles(summary: summary)
+        }
+        computing
+        if engine == .own && model.loaded {
+            // The settings' loop-closing switch, also here (18 Dec 2026): a change computes the result again.
+            Toggle("Loop closing", isOn: Binding(get: { loopClosing }, set: { loopClosing = $0; model.compute(.own) }))
+                .disabled(state.progress != nil)
+        }
+        if let summary = state.summary {
+            PageHeading("Details")
+            ResultDetails(sections: summary.sections).id(engine)
+        }
+        if !RecordingPage.previewWithoutVideo {
+            if !twoColumns {
+                PageHeading("Video")
+                VideoCard(model: model, video: model.video)
+            }
+            PageHeading("Recording")
+            details
+        }
     }
 
     /// The title; a tap renames the recording. The pencil says so.
@@ -665,45 +577,16 @@ struct RecordingPage: View {
         }
     }
 
-    // MARK: Back at the mark
-
-    /// Where the path of the engine shown has the camera each time the person stood on the
-    /// marked spot again: the one number here that needs nothing to compare with.
-    @ViewBuilder
-    private var marked: some View {
-        let returns = model.returns(engine)
-        if !returns.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Back at the mark", systemImage: "flag.fill").textFont(.labelStrong)
-                ForEach(Array(returns.enumerated()), id: \.offset) { _, back in
-                    HStack {
-                        Text("after \(clockTime(back.after)) and " + String(format: "%.1f m", back.walked))
-                        Spacer()
-                        Text(String(format: "%.2f m off", back.off)).monospacedDigit().fontWeight(.semibold)
-                        if back.walked > 0 {
-                            Text(String(format: "%.1f %% of the way", 100 * back.off / back.walked)).monospacedDigit().textTone(.secondary)
-                        }
-                    }
-                    .textFont(.label)
-                }
-                Text("You stood on the spot where the recording started. How far from it the path has you is its error there, measured against the floor and nothing else.")
-                    .textStyle(.detail, .secondary)
-            }
-            .card()
-        }
-    }
-
     // MARK: Computing
 
     /// Where the result stands, and the one thing to do about it.
     private var computing: some View {
-        let busy = state.progress != nil || state.waiting
+        let busy = state.progress != nil
         return VStack(alignment: .leading, spacing: 8) {
             if let progress = state.progress { ProgressView(value: progress) }
             HStack(alignment: .center, spacing: 10) {
                 Text(model.status(engine)).textStyle(.detail, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                // Stops what runs and what waits, on every engine: they run one after the other.
                 if busy {
                     Button("Stop") { model.cancel() }.buttonStyle(.bordered).controlSize(.small)
                 } else if model.loaded && !(engine == .arkit && state.summary != nil) {
@@ -716,31 +599,6 @@ struct RecordingPage: View {
                 }
             }
         }
-    }
-
-    // MARK: ORB-SLAM3's viewer
-
-    /// The way to ORB-SLAM3's own viewer (OrbSlamSwift/README.md E13b): the recording replayed through it, to watch it
-    /// work. Not while ORB-SLAM3's result is being computed (one ORB-SLAM3 runs at a time).
-    private var orbSlamViewer: some View {
-        let busy = state.progress != nil || state.waiting
-        return Button { showingViewer = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "cube.transparent").textStyle(.symbol, .accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Watch \(MethodNames.orbSlam) at work").textFont(.labelStrong)
-                    Text(busy ? "Once its result is computed."
-                              : "Replays the recording through it, as its own viewer shows it: the picture with its points, the map with keyframes and graphs, frame by frame if you like. Changes no result.")
-                        .textStyle(.detail, .secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").textStyle(.detailStrong, .tertiary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .card()
-        }
-        .buttonStyle(.plain)
-        .disabled(!model.loaded || busy || !orbSlamAvailable)
     }
 
     // MARK: Trim
@@ -780,32 +638,6 @@ struct RecordingPage: View {
         return clockTime(trim.start - t0) + " to " + clockTime(trim.end - t0)
     }
 
-    // MARK: Experiments
-
-    /// The way to the runs with other settings: one page for choosing, running and comparing.
-    private var experiments: some View {
-        let kept = RunStore.list(model.directory).count
-        let running = model.state(.variant).progress != nil
-        return Button { showingExperiments = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "slider.horizontal.3").textStyle(.symbol, .accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Try other settings").textFont(.labelStrong)
-                    Text(running ? "A run is being computed."
-                         : kept == 0 ? "Change a value of the pipeline, run it, and see it beside this result."
-                                     : "\(kept) run\(kept == 1 ? "" : "s") kept. Compare them, or compute another.")
-                        .textStyle(.detail, .secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").textStyle(.detailStrong, .tertiary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .card()
-        }
-        .buttonStyle(.plain)
-        .disabled(!model.loaded)
-        .id(model.runsKept + model.settingsLooked)
-    }
 
     // MARK: Recording
 
@@ -813,14 +645,11 @@ struct RecordingPage: View {
         var rows: [(label: String, value: String)] = []
         if let recorded = recorded { rows.append(("Recorded", recorded)) }
         if let facts = model.facts {
-            // Only for a recording made with the camera alone: an ARKit recording's page stays as it was.
-            if facts.capture == .direct { rows.append(("Recorded with", "\(CaptureSourceKind.direct.title) (no ARKit path)")) }
             if let duration = facts.duration { rows.append(("Duration", clockTime(duration))) }
             if let trim = model.trim { rows.append(("Trimmed", trimRange(trim) + " (" + clockTime(trim.duration) + " kept)")) }
             if let rate = facts.frameRate { rows.append(("Pictures", String(format: "%.0f per second", rate))) }
             rows.append(("Size", ByteCountFormatter.string(fromByteCount: facts.bytes, countStyle: .file)))
             rows.append(("Held", facts.held == .portrait ? "Portrait" : "Landscape"))
-            if facts.depth { rows.append(("LiDAR depth", "Recorded")) }
         }
         if let quality = model.quality {
             if let locked = quality.focusLocked { rows.append(("Focus", locked ? "Locked" : "Automatic")) }
@@ -841,8 +670,6 @@ struct RecordingPage: View {
 private struct MapPanel: View {
     @ObservedObject var model: ResultModel
     @ObservedObject var video: VideoLink
-    @AppStorage(PageSettings.comparePathsKey) private var comparePaths = true
-    @AppStorage(PageSettings.videoFollowsKey) private var videoFollows = true
     @State private var hidden: Set<Int> = []   // engines whose path is not laid over, by raw value
 
     private var engine: ResultEngine { model.selected }
@@ -852,14 +679,14 @@ private struct MapPanel: View {
 
     var body: some View {
         let track = model.tracks[engine]
-        let others: [(path: [SIMD3<Float>], colour: UIColor)] = !comparePaths || state.summary == nil ? [] : drawn.compactMap { other in
+        let others: [(path: [SIMD3<Float>], colour: UIColor)] = state.summary == nil ? [] : drawn.compactMap { other in
             guard other != engine, !hidden.contains(other.rawValue), let path = model.path(of: other, on: engine) else { return nil }
             return (path, other.colour)
         }
         // Where the camera was at the moment the video shows, and the places a tap can go to.
         var marker: SIMD3<Float>?
         var picks: [Int] = []
-        if videoFollows, state.summary != nil, let track = track, video.player != nil {
+        if state.summary != nil, let track = track, video.player != nil {
             if let now = model.recordingTime(video: video.time), let k = track.index(at: now, within: 0.5) { marker = SIMD3<Float>(track.p[k]) }
             picks = Array(stride(from: 0, to: track.t.count, by: max(1, track.t.count / 400)))
         }
@@ -876,7 +703,7 @@ private struct MapPanel: View {
                         })
                     .opacity(state.summary == nil ? 0 : 1)
                 if state.summary == nil {
-                    if state.progress != nil || state.waiting || !model.loaded {
+                    if state.progress != nil || !model.loaded {
                         ProgressView().controlSize(.large).tint(.white)
                     } else {
                         VStack(spacing: 8) {
@@ -904,9 +731,9 @@ private struct MapPanel: View {
     /// Which colour is whose. A tap takes another engine's path out of the map or puts it back.
     private var legend: some View {
         VStack(alignment: .leading, spacing: 6) {
-          if comparePaths && drawn.count > 1 {
+          if drawn.count > 1 {
           HStack(spacing: 14) {
-            ForEach(comparePaths && drawn.count > 1 ? drawn : [], id: \.self) { other in
+            ForEach(drawn, id: \.self) { other in
                 let off = other != engine && hidden.contains(other.rawValue)
                 Button {
                     if other == engine { return }
@@ -928,7 +755,7 @@ private struct MapPanel: View {
             // What the marks on the path are.
             HStack(spacing: 4) { Circle().strokeBorder(Color.primary, lineWidth: 1.5).frame(width: 9, height: 9); Text("start") }
             HStack(spacing: 4) { Circle().fill(Color.green).frame(width: 9, height: 9); Text("end") }
-            if video.player != nil && videoFollows {
+            if video.player != nil {
                 HStack(spacing: 4) { Circle().fill(Color.yellow).frame(width: 9, height: 9); Text("video") }
             }
             Spacer(minLength: 0)
@@ -989,7 +816,6 @@ private struct MapCard: UIViewRepresentable {
 private struct VideoCard: View {
     @ObservedObject var model: ResultModel
     @ObservedObject var video: VideoLink
-    @AppStorage(PageSettings.pointsOnVideoKey) private var pointsOnVideo = true
     @State private var aspect: CGFloat = 4.0 / 3.0
     @State private var missing = false
 
@@ -1000,17 +826,15 @@ private struct VideoCard: View {
                 VideoPlayer(player: player)
                     .aspectRatio(aspect, contentMode: .fit)
                     .overlay {
-                        if pointsOnVideo {
-                            let places = seen()
-                            Canvas { context, size in
-                                for place in places {
-                                    let dot = CGRect(x: place.x * size.width - 2, y: place.y * size.height - 2, width: 4, height: 4)
-                                    context.fill(Path(ellipseIn: dot), with: .color(.green))
-                                }
+                        let places = seen()
+                        Canvas { context, size in
+                            for place in places {
+                                let dot = CGRect(x: place.x * size.width - 2, y: place.y * size.height - 2, width: 4, height: 4)
+                                context.fill(Path(ellipseIn: dot), with: .color(.green))
                             }
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
                         }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     }
             } else if missing {
                 Text("No video in this recording").textTone(.onDarkSecondary)

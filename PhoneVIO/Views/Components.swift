@@ -289,44 +289,6 @@ struct KeyValueCard: View {
     }
 }
 
-/// Something known to make a result worse, said in orange.
-struct WarningLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle").textStyle(.detail, .warning)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// What the measurements found about a value of the pipeline, as one or two words.
-struct FindingBadge: View {
-    let finding: Tuning.Finding
-
-    var body: some View {
-        Text(finding.label)
-            .textFont(.badge)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(finding.colour)
-            .background(finding.colour.opacity(0.14), in: Capsule())
-            .lineLimit(1)
-            .fixedSize()
-            .accessibilityLabel(finding.words)
-    }
-}
-
-extension Tuning.Finding {
-    var colour: Color {
-        switch self {
-        case .helps: return .green
-        case .standardBest, .level: return .secondary
-        case .depends, .untested: return .blue
-        case .failed: return .orange
-        case .compare: return .purple
-        }
-    }
-}
-
 /// Everything known about a result, group by group; a group opens on a tap.
 struct ResultDetails: View {
     let sections: [MapSummary.Section]
@@ -362,13 +324,12 @@ struct VerdictView: View {
             case .poor: return "xmark.octagon.fill"
             }
         }()
-        let main = verdict.first ?? (summary.assist != nil ? "Enough light, the map held, and the path agrees with ARKit's."
-                                                           : "Enough light, the map held, and the path is in metres.")
+        let main = verdict.first ?? "Enough light, the map held, and the path is in metres."
         let rest = verdict.others
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: symbol).foregroundStyle(Color(verdict.colour))
-                Text(verdict.title + (summary.preview ? " (preview)" : "") + (summary.assist != nil ? " · ARKit-assisted" : ""))
+                Text(verdict.title + (summary.preview ? " (preview)" : ""))
             }
             .textFont(.title)
             Text(main).textFont(.label).fixedSize(horizontal: false, vertical: true)
@@ -399,7 +360,7 @@ struct ResultTiles: View {
         if summary.metric { all.append((String(format: "%.1f m", summary.pathLength), "Path", nil)) }
         all.append((clockTime(summary.duration), "Duration", nil))
         if let gap = summary.startToEnd { all.append((String(format: "%.2f m", gap), "Start to end", "drift on a loop")) }
-        if !summary.reference, let cm = summary.assist?.rmseAfter ?? summary.arkit?.rmse {
+        if !summary.reference, let cm = summary.arkit?.rmse {
             all.append((String(format: "%.0f cm", 100 * cm), "From ARKit", "not the truth"))
         }
         return HStack(alignment: .top, spacing: 8) {

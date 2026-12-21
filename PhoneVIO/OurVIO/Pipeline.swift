@@ -2,10 +2,9 @@
 //  Pipeline.swift
 //  Our VIO
 //
-//  From tracks and IMU to a trajectory in metres: the port of phonevio/vio/pipeline.py.
-//  Metres come from the accelerometer inside the bundle adjustment or, whenever the
-//  odometry never switched to metres, from fitting scale and gravity to the finished
-//  trajectory.
+//  From the odometry's path to a path in metres: the port of phonevio/vio/pipeline.py.
+//  Scale and gravity come from fitting the accelerometer to the finished path
+//  (InertialAlign.swift); a long recording is fitted in pieces.
 //
 
 import Foundation
@@ -17,7 +16,7 @@ public struct VioResult {
     public var R: [Rot]           // world <- camera
     public var valid: [Bool]      // frames with a position
     public var fromVision: [Bool] // located against the map (not carried by the IMU)
-    public var metresFrom: String // "bundle adjustment", "alignment" or "none"
+    public var metresFrom: String // "alignment" or "none"
     public var odometry: OdometryResult
     public var up: V3?            // unit vector against gravity
     public var scale: [Double] = []  // metres per odometry unit at each frame (alignment only)
@@ -53,8 +52,7 @@ public func accelMovedToCamera(imuT: [Double], gyro: [V3], accel: [V3], leverArm
 /// The alignment on the frames a..<b only. Map segments without a located frame in that
 /// range are left out; the result refers to the frames of the range.
 public func inertialAlign(frames a: Int, _ b: Int, t: [Double], R: [Rot], p: [V3], posed: [Bool], segment: [Int],
-                   imuT: [Double], gyro: [V3], accel: [V3], fitting: [Int] = [],
-                   tieLog: [Double] = [], tieSigma: [Double] = [],
+                   imuT: [Double], gyro: [V3], accel: [V3],
                    config: InertialAlignConfig = InertialAlignConfig()) -> InertialAlignment? {
     if b - a < 3 { return nil }
     var number: [Int: Int] = [:]
@@ -71,9 +69,7 @@ public func inertialAlign(frames a: Int, _ b: Int, t: [Double], R: [Rot], p: [V3
     if i1 - i0 < 3 { return nil }
     return inertialAlign(t: Array(t[a..<b]), R: Array(R[a..<b]), p: Array(p[a..<b]), posed: pos, segment: seg,
                          imuT: Array(imuT[i0..<i1]), gyro: Array(gyro[i0..<i1]), accel: Array(accel[i0..<i1]),
-                         fitting: fitting.count == t.count ? Array(fitting[a..<b]) : [],
-                         tieLog: tieLog.count == t.count ? Array(tieLog[a..<b]) : [],
-                         tieSigma: tieSigma.count == t.count ? Array(tieSigma[a..<b]) : [], config: config)
+                         config: config)
 }
 
 /// The alignment for a recording of any length. The fit takes time and memory that grow
@@ -81,15 +77,14 @@ public func inertialAlign(frames a: Int, _ b: Int, t: [Double], R: [Rot], p: [V3
 /// each together with `margin` seconds on either side, and the pieces are joined by their
 /// steps from frame to frame. A recording up to core + 2 margin is fitted in one piece.
 public func inertialAlignPieces(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment: [Int],
-                         imuT: [Double], gyro: [V3], accel: [V3], fitting: [Int] = [], core: Double = 60, margin: Double = 15,
-                         tieLog: [Double] = [], tieSigma: [Double] = [],
-                         config: InertialAlignConfig = InertialAlignConfig()) -> InertialAlignment? {
+                         imuT: [Double], gyro: [V3], accel: [V3], core: Double = 60, margin: Double = 15,
+                               config: InertialAlignConfig = InertialAlignConfig()) -> InertialAlignment? {
     let N = t.count
     if N < 3 { return nil }
     let T = t[N - 1] - t[0]
     if T <= core + 2 * margin {
-        return inertialAlign(t: t, R: R, p: p, posed: posed, segment: segment, imuT: imuT, gyro: gyro, accel: accel, fitting: fitting,
-                             tieLog: tieLog, tieSigma: tieSigma, config: config)
+        return inertialAlign(t: t, R: R, p: p, posed: posed, segment: segment, imuT: imuT, gyro: gyro, accel: accel,
+                             config: config)
     }
     let pieces = Int((T / core).rounded(.up))
     let length = T / Double(pieces)
@@ -105,8 +100,7 @@ public func inertialAlignPieces(t: [Double], R: [Rot], p: [V3], posed: [Bool], s
         if c1 <= c0 { continue }
         let a = index(t[c0] - margin), b = min(N, index(t[c1 - 1] + margin) + 1)
         fits.append((c0, c1, a, inertialAlign(frames: a, b, t: t, R: R, p: p, posed: posed, segment: segment,
-                                             imuT: imuT, gyro: gyro, accel: accel, fitting: fitting,
-                                             tieLog: tieLog, tieSigma: tieSigma, config: config)))
+                                             imuT: imuT, gyro: gyro, accel: accel, config: config)))
     }
     let good = fits.indices.filter { fits[$0].fit != nil }
     if good.isEmpty { return nil }
@@ -144,34 +138,22 @@ public func inertialAlignPieces(t: [Double], R: [Rot], p: [V3], posed: [Bool], s
 }
 
 /// The odometry's result in metres.
-public func metres(_ res: OdometryResult, inertial: Bool, imuT: [Double], gyro: [V3], accel: [V3]?,
+public func metres(_ res: OdometryResult, imuT: [Double], gyro: [V3], accel: [V3]?,
             core: Double = 60, margin: Double = 15, align: InertialAlignConfig = InertialAlignConfig()) -> VioResult {
     let n = res.t.count
-    if inertial, res.metricFrom >= 0, let g = res.gravity {
-        return VioResult(t: res.t, p: res.p, R: res.R, valid: [Bool](repeating: true, count: n), fromVision: res.posed,
-                         metresFrom: "bundle adjustment", odometry: res, up: -g / simd_length(g))
-    }
     if let accel = accel,
        let ir = inertialAlignPieces(t: res.t, R: res.R, p: res.p, posed: res.posed, segment: res.segment,
-                                    imuT: imuT, gyro: gyro, accel: accel, fitting: res.fitting, core: core, margin: margin,
-                                    tieLog: res.tieLog, tieSigma: res.tieSigma, config: align) {
+                                    imuT: imuT, gyro: gyro, accel: accel, core: core, margin: margin,
+                                    config: align) {
         let g = ir.gravity[n - 1]
         var logged = res
-        logged.log += ir.log   // what the fit says: gaps bridged, still moments
+        logged.log += ir.log   // what the fit says: gaps bridged
         return VioResult(t: res.t, p: ir.p, R: res.R, valid: ir.source.map { $0 > 0 }, fromVision: ir.source.map { $0 == 1 },
                          metresFrom: "alignment", odometry: logged, up: -g / simd_length(g), scale: ir.scale,
                          leverArm: ir.leverArm)
     }
     return VioResult(t: res.t, p: res.p, R: res.R, valid: res.posed, fromVision: res.posed, metresFrom: "none",
                      odometry: res, up: nil)
-}
-
-public func runVio(_ input: OdometryInput, config: OdometryConfig = OdometryConfig(),
-            core: Double = 60, margin: Double = 15, progress: ((Int, Int) -> Bool)? = nil) -> VioResult {
-    let odometry = Odometry(input, config: config)
-    odometry.progress = progress
-    return metres(odometry.run(), inertial: config.inertial, imuT: input.imuT, gyro: input.gyro, accel: input.accel,
-                  core: core, margin: margin, align: config.align)
 }
 
 // MARK: - Part of a result
@@ -190,7 +172,6 @@ extension OdometryResult {
         out.segment = segment[a...].map { $0 >= 0 ? $0 - first : -1 }
         out.keyframes = keyframes.filter { $0 >= a }.map { $0 - a }
         if fitting.count == t.count { out.fitting = Array(fitting[a...]) }
-        out.metricFrom = metricFrom < 0 ? -1 : max(metricFrom - a, 0)
         return out
     }
 }

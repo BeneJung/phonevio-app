@@ -8,5 +8,3 @@ xcuserdata/
 __pycache__/
 *.pyc
 
-# ORB-SLAM3 vocabulary (49 MB, made by scripts/make_vocabulary; see vocabulary/README.md)
-/vocabulary/ORBvoc.bin

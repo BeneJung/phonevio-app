@@ -33,13 +33,6 @@ public struct LiveOdometryConfig {
     public var alignEvery = 1.0           // s between two fits
     public var alignAfter = 4.0           // s of located path before the first fit
     public var minStencils = 40           // equations of the current map a fit must rest on
-    // Scale taken over only when the motion fixes it (survey candidate 6, 4 Dec 2026; Campos
-    // et al. 2020, Cerezo et al. 2025): fits start after `certainAfter` s instead of
-    // `alignAfter`, and one is taken when its scale is known to this fraction (relative
-    // standard deviation of the linear fit). 0: off, `alignAfter` alone decides, as until 4 Dec.
-    public var scaleCertainty = 0.0
-    public var certainAfter = 1.5         // s of located path before the first fit, with `scaleCertainty`
-    public var certainMinStencils = 10    // replaces `minStencils` with `scaleCertainty`: the test decides
     public var snapshotEvery = 0.2        // s between two pictures of the map
     public var maxWaiting = 45            // frames held back for the IMU before they go ahead without it
     // The camera delay measured while recording (CameraDelay.swift): tried after this many
@@ -137,7 +130,6 @@ public final class LiveOdometry {
     private var snapshotFrom = 0   // first frame not yet covered by a snapshot's `fittingLeast`
     public private(set) var fits: [LiveFit] = []
     public private(set) var stepSeconds: [Double] = []  // time each frame took in the odometry
-    public private(set) var snapshotSeconds: [Double] = []
 
     // Camera delay: the frames kept for the estimate, and what came of it.
     private var shift = 0.0              // s added to the frame times on top of cfg.cameraDelay
@@ -146,7 +138,6 @@ public final class LiveOdometry {
     private var delayRays: [[SIMD3<Float>]] = []
     private var delaying = false         // (lock)
     private var delayDone: CameraDelayEstimate??   // (lock) outer nil: nothing waiting
-    public private(set) var delayTries: [(time: Double, estimate: CameraDelayEstimate?)] = []
     /// The camera delay as measured `at` seconds into the recording. It is in use from then
     /// on if it differs from the starting value by `delayMinimum` or more (`delayApplied`).
     public private(set) var delayFound: (delay: Double, at: Double)?
@@ -162,6 +153,10 @@ public final class LiveOdometry {
     // Before the recording. Times on the odometry's clock; nil: from the first frame.
     private var recordFrom: Double?      // the recording's first frame
     private var keepFrom: Double?        // the oldest frame the final fit takes
+    // The map points seen in a frame of the recording: only those are shown while recording
+    // (the map built before the record button stays hidden until the camera sees it again).
+    private var seenInRecording: Set<Int> = []
+    private var seenUpTo = 0
     private var needed: Double?          // (lock) neededSince, on the frames' clock
     private var kept: Double?            // (lock) keptSince, on the frames' clock
     public private(set) var droppedFrames = 0   // given up before the recording
@@ -283,20 +278,7 @@ public final class LiveOdometry {
         let now = odo.input.t[odo.n - 1]
         if now - lastSnapshot < cfg.snapshotEvery { return nil }
         lastSnapshot = now
-        let tic = Date()
-        let shot = snapshot()
-        snapshotSeconds.append(Date().timeIntervalSince(tic))
-        return shot
-    }
-
-    /// Where the points of the current map that the tracker does not follow now should be seen
-    /// in the frame of time `t` (as `addFrame` gets it), in normalised image coordinates: the
-    /// hints for `LiveTracker.refindHints`, asked for before the frame is tracked (survey
-    /// candidate 11, 4 Dec 2026). Empty without a map.
-    public func lostPointsSeen(t: Double, following: [Int]) -> [(id: Int, x: Double, y: Double)] {
-        guard let odo = odometry else { return [] }
-        drainIMU()
-        return odo.lostPointsSeen(at: t + cfg.cameraDelay + shift - t0, following: Set(following))
+        return snapshot()
     }
 
     private func drainIMU() {
@@ -386,8 +368,7 @@ public final class LiveOdometry {
     private func startFit(_ k: Int) {
         guard let odo = odometry else { return }
         let now = odo.input.t[k]
-        let after = cfg.scaleCertainty > 0 ? cfg.certainAfter : cfg.alignAfter
-        guard now - lastFit >= cfg.alignEvery, odo.locatedSeconds >= after, odo.posed[k] else { return }
+        guard now - lastFit >= cfg.alignEvery, odo.locatedSeconds >= cfg.alignAfter, odo.posed[k] else { return }
         lock.lock()
         let busy = fitting
         if !busy { fitting = true }
@@ -445,12 +426,7 @@ public final class LiveOdometry {
         // behind it; on the eight test recordings it was off by up to 77 % against 16 %.
         let inMap = (a..<b).filter { odo.posed[$0] && odo.segment[$0] == odo.segment[last] }
         let s = median(inMap.map { fit.scale[$0 - a] }.filter { !$0.isNaN })
-        let minStencils = cfg.scaleCertainty > 0 ? cfg.certainMinStencils : cfg.minStencils
-        guard s.isFinite, s > 0, record.stencils >= minStencils, fit.gravityFreeNorm > 9.3, fit.gravityFreeNorm < 10.3 else { return }
-        if cfg.scaleCertainty > 0 {
-            let sigma = own < fit.scaleSigma.count ? fit.scaleSigma[own] : .nan
-            guard sigma.isFinite, sigma < cfg.scaleCertainty else { return }
-        }
+        guard s.isFinite, s > 0, record.stencils >= cfg.minStencils, fit.gravityFreeNorm > 9.3, fit.gravityFreeNorm < 10.3 else { return }
         record.scale = s
         for k in a..<b where fit.scale[k - a].isFinite { frameScale[k] = fit.scale[k - a] }
         scaleNow = s
@@ -493,7 +469,6 @@ public final class LiveOdometry {
         lock.unlock()
         guard let result = done, delayFound == nil else { return }
         let now = odometry.flatMap { $0.n > 0 ? $0.input.t[$0.n - 1] : nil } ?? 0
-        delayTries.append((now, result))
         // The IMU must have reached past the frames by the search range, or the estimate
         // stops at the edge of what it could see.
         guard let e = result, e.trusted, abs(e.delay) < cfg.delaySearch - 0.004 else { return }
@@ -598,7 +573,15 @@ public final class LiveOdometry {
         shot.forward = SIMD3<Float>(odo.R[n - 1].act(V3(0, 0, 1)))
         let up = upNow ?? (simd_length(forceSum) > 0 ? simd_normalize(forceSum) : V3(0, -1, 0))
         shot.up = SIMD3<Float>(up)
-        shot.points = metricPoints(odo.map, odometry: odo.p, metric: pm, scale: sc).map { SIMD3<Float>($0) }
+        // While recording only the points seen in its frames; before it all (the screen hides them).
+        var shown = odo.map
+        if recordFrom != nil {
+            let r = frameIndex(atOrAfter: recordFrom)
+            for k in max(seenUpTo, r)..<n { seenInRecording.formUnion(odo.input.ids[k]) }
+            seenUpTo = max(seenUpTo, n)
+            shown = odo.mapPoints(odo.mapIDs.filter { seenInRecording.contains($0) })
+        }
+        shot.points = metricPoints(shown, odometry: odo.p, metric: pm, scale: sc).map { SIMD3<Float>($0) }
         return shot
     }
 
@@ -629,7 +612,7 @@ public final class LiveOdometry {
         // The IMU from half a second before the first frame fitted.
         var i0 = 0
         if a > 0 { while i0 < imuT.count && imuT[i0] < part.t[0] - 0.5 { i0 += 1 } }
-        let fitted = metres(part, inertial: false, imuT: Array(imuT[i0...]), gyro: Array(gyro[i0...]), accel: Array(accel[i0...]),
+        let fitted = metres(part, imuT: Array(imuT[i0...]), gyro: Array(gyro[i0...]), accel: Array(accel[i0...]),
                             align: cfg.align)
         let seconds = Date().timeIntervalSince(tic)
         let sc = filledScale(fitted.scale, count: fitted.t.count, fallback: 1)

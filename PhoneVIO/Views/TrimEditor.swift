@@ -18,15 +18,11 @@ private struct TrimPath {
     var t: [Double] = []
     var source = ""
 
-    /// The path of our own method, else ORB-SLAM3's, else ARKit's: of the whole recording, as first computed.
+    /// The path of our own method, else ARKit's: of the whole recording, as first computed.
     init?(directory: URL) {
         let folder = directory.appendingPathComponent("phone_vio")
-        var track: PathTrack?
-        for (engine, name) in [(ResultEngine.own, MethodNames.own), (.orbSlam3, MethodNames.orbSlam)] {
-            if let found = PathTrack(trajectory: folder.appendingPathComponent(engine.prefix + "trajectory.txt")) {
-                track = found; source = name; break
-            }
-        }
+        var track = PathTrack(trajectory: folder.appendingPathComponent("trajectory.txt"))
+        if track != nil { source = MethodNames.own }
         if track == nil, let arkit = readArkitPath(directory, whole: true) {
             track = PathTrack(arkit: arkit)
             source = "ARKit"

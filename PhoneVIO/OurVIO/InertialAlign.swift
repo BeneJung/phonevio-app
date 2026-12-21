@@ -19,20 +19,9 @@ import Foundation
 import simd
 
 /// The alignment's settings. They travel in the odometry's settings (`OdometryConfig.align`, also
-/// `RecordingPassConfig.align` and `LiveOdometryConfig.align`), which the check tools change
-/// (scripts/final_check, live_check); until 5 Dec 2026 they were statics `InertialAlignConfig.check...`.
+/// `RecordingPassConfig.align` and `LiveOdometryConfig.align`).
 public struct InertialAlignConfig {
     public var spans: [Double] = [0.5, 1.0]   // s, half-width of the three-frame stencils
-    // A shorter stencil (VIO survey, 4 Dec 2026; Campos et al. ICRA 2020): with half-width
-    // `shortSpan` s a map of 2 x shortSpan s gets equations of its own (with 0.5 s it needs 1 s).
-    // 0: none, as until 4 Dec 2026.
-    public var shortSpan = 0.0
-    // Each stencil weighted by what it can be trusted to, instead of `stencilSigma` for all:
-    // sigma^2 = visualSigma^2 + accelNoise^2 * 2/3 * T^3 (the second difference of the twice
-    // integrated white noise of the accelerometer over half-width T). 0: `stencilSigma` for
-    // every stencil, as until 4 Dec 2026.
-    public var stencilVisualSigma = 0.0
-    public var stencilAccelNoise = 0.016      // m/s^2/sqrt(Hz), the phone value of phonevio's calib.py
     public var scaleNode = 3.0                // s between two scale values within a segment
     public var scaleStepSigma = 0.15          // allowed relative change between two scale values
     public var gravityNode = 4.0              // s between two gravity values
@@ -47,35 +36,6 @@ public struct InertialAlignConfig {
     // the old one ended with, so their scales start alike; a segment too short for
     // equations of its own then keeps its neighbour's scale instead of an arbitrary one.
     public var segmentStepSigma = 0.15        // the default; the check tools change it
-    // Which side of a stencil equation carries the error: each is divided by the scale to
-    // this power. 0: scale times the path's second difference against the accelerometer;
-    // noise in the path then pulls the scale towards zero. 1: the path's second difference
-    // against the accelerometer over the scale; noise in the accelerometer side pulls the
-    // scale up. 0.5: both sides alike; the scale is then the ratio of the two sides' sizes.
-    public var pathSide = 0.0
-    // The same power added where the pictures gave little: a frame whose position rests on
-    // `weakBelow` points or fewer gets all of `pathSideWeak` on top, one with `strongAbove`
-    // or more none. There the path is the noisier side, and the first form of the equation
-    // gives a path that is too small. Off: the number of fitting points does not tell dark
-    // from bright (docs/OWN_VIO.md, "Fixing the three", "The size in the dark: the cause").
-    public var pathSideWeak = 0.0
-    public var weakBelow = 30.0
-    public var strongAbove = 90.0
-    // Moments the phone is held still: the velocity is zero there (pedestrian navigation's
-    // zero-velocity update). Still: over `stillWindow` s the turn rate stays under `stillGyro`
-    // and the accelerometer's spread under `stillAccel`. Hand-held this is only nearly still
-    // (ARKit: 0.4 to 4 cm/s in the frames found), hence a soft condition of `zeroVelocity` m/s.
-    // A still frame, at most every `stillEvery` s, gives an equation on the scale of the located
-    // stretch it lies in or next to (up to `stillReach` s away), and a gap between two maps in
-    // which the phone was still is bridged by holding the position there instead of carrying it
-    // by the accelerometer. 0: off (docs/OWN_VIO.md, "Three ideas from the literature", 2:
-    // no gap in five recordings held a still moment, so it changes nothing there).
-    public var zeroVelocity = 0.0
-    public var stillGyro = 0.1        // rad/s
-    public var stillAccel = 0.1       // m/s^2, root mean square about the window's mean
-    public var stillWindow = 0.4      // s
-    public var stillEvery = 0.2       // s
-    public var stillReach = 2.0       // s
     // Lever arm (VIO survey, 4 Dec 2026; OpenVINS, Yang et al. 2022): the accelerometer sits r
     // away from the camera centre (r in the frame the accelerometer is given in), so it moves
     // by R(t) r more than the camera; on ADVIO's iPhone 6s 7.6 cm. On: r is three more unknowns
@@ -85,26 +45,6 @@ public struct InertialAlignConfig {
     public var leverArmSigma = 0.1    // m
 
     public init() {}
-}
-
-/// Frames at which the phone is held still (see `InertialAlignConfig.zeroVelocity`).
-public func stillFrames(t: [Double], imuT: [Double], gyro: [V3], accel: [V3], config cfg: InertialAlignConfig) -> [Bool] {
-    let half = 0.5 * cfg.stillWindow
-    var lo = 0, hi = 0
-    return t.map { tk -> Bool in
-        while lo < imuT.count && imuT[lo] < tk - half { lo += 1 }
-        while hi < imuT.count && imuT[hi] <= tk + half { hi += 1 }
-        if hi - lo < 5 || tk - half < (imuT.first ?? .infinity) || tk + half > (imuT.last ?? -.infinity) { return false }
-        var mean = V3(0, 0, 0)
-        for i in lo..<hi {
-            if simd_length(gyro[i]) >= cfg.stillGyro { return false }
-            mean += accel[i]
-        }
-        mean /= Double(hi - lo)
-        var spread = 0.0
-        for i in lo..<hi { spread += simd_length_squared(accel[i] - mean) }
-        return (spread / Double(hi - lo)).squareRoot() < cfg.stillAccel
-    }
 }
 
 public struct InertialAlignment {
@@ -169,8 +109,7 @@ private func runs(_ mask: [Bool]) -> [(Int, Int)] {
 }
 
 public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment: [Int],
-                   imuT: [Double], gyro gyroRate: [V3], accel: [V3], fitting: [Int] = [],
-                   tieLog: [Double] = [], tieSigma: [Double] = [],
+                   imuT: [Double], gyro gyroRate: [V3], accel: [V3],
                    config cfg: InertialAlignConfig = InertialAlignConfig()) -> InertialAlignment? {
     let G = 9.81
     let N = t.count
@@ -203,8 +142,6 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
     var dts: [Double] = []
     for i in 1..<N { dts.append(t[i] - t[i - 1]) }
     let fps = 1.0 / median(dts)
-    let zv = cfg.zeroVelocity > 0
-    let still = zv ? stillFrames(t: t, imuT: imuT, gyro: gyroRate, accel: accel, config: cfg) : [Bool](repeating: false, count: N)
     var allRuns: [(Int, Int, Int)] = []
     var segSpan: [(Double, Double)] = []
     for s in 0..<S {
@@ -224,21 +161,6 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
 
     // Equations: each is a 3-vector, sum(c * s[idx] * vec) + sum(c * g[idx]) + B b = y.
     var A: [Double] = [], y: [Double] = []
-    var rowScale: [(i0: Int, i1: Int, w0: Double, w1: Double, seg: Int, power: Double)?] = []   // per equation: the scale it is divided by, and to which power
-    var pendingScale: (i0: Int, i1: Int, w0: Double, w1: Double, seg: Int, power: Double)? = nil
-    /// The power for a stencil around frame i (see `pathSide`, `pathSideWeak`).
-    func power(_ i: Int) -> Double {
-        var out = cfg.pathSide
-        if cfg.pathSideWeak > 0, fitting.count == N {
-            // The weakest of the frames around, over the span of the longest stencil.
-            let half = max(1, Int(((cfg.spans.max() ?? 1) * fps).rounded()))
-            var least = Int.max
-            for j in max(0, i - half)...min(N - 1, i + half) where posed[j] { least = min(least, fitting[j]) }
-            let q = min(max((Double(least) - cfg.weakBelow) / max(cfg.strongAbove - cfg.weakBelow, 1), 0), 1)
-            out += cfg.pathSideWeak * (1 - q)
-        }
-        return out
-    }
     func add(_ scaleTerms: [(Int, Double, V3)], _ gravityTerms: [(Int, Double)], _ Bterm: M3, _ rhs: V3, _ weight: Double,
              lever Lterm: M3? = nil) {
         var rows = [Double](repeating: 0, count: 3 * ncol)
@@ -248,8 +170,6 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
         if lever, let L = Lterm { for r in 0..<3 { for c in 0..<3 { rows[r * ncol + nl + c] = L[c, r] } } }
         A.append(contentsOf: rows.map { $0 * weight })
         for r in 0..<3 { y.append(rhs[r] * weight) }
-        rowScale.append(pendingScale)
-        pendingScale = nil
     }
     /// factor * s(mid time) * (p_j - p_i) as terms on the two scale values.
     func scaleTerms(_ seg: Int, _ i: Int, _ j: Int, _ factor: Double) -> [(Int, Double, V3)] {
@@ -266,11 +186,10 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
     var count = [Int](repeating: 0, count: S)
     var nStencils = 0
     let wSt = 1.0 / cfg.stencilSigma
-    let spans = cfg.shortSpan > 0 ? [cfg.shortSpan] + cfg.spans : cfg.spans
     for s in 0..<S {
         let mask = (0..<N).map { posed[$0] && segment[$0] == s }
         for (ra, rb) in runs(mask) {
-            for span in spans {
+            for span in cfg.spans {
                 let n = max(2, Int((span * fps).rounded()))
                 let step = max(1, n / 3)
                 var i1 = ra + n
@@ -279,16 +198,11 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
                     let ta = t[i1] - t[i0], tb = t[i2] - t[i1]
                     let tm = 0.5 * (ta + tb)
                     let wa = tm / ta, wb = tm / tb
-                    let pw = power(i1)
-                    if pw > 0 { let w = sc.weights(s, t[i1]); pendingScale = (w.i0, w.i1, w.w0, w.w1, s, pw) }
                     add(scaleTerms(s, i1, i2, wb) + scaleTerms(s, i0, i1, -wa),
                         gravityTerms(t[i1], -0.5 * (tb * tb * wb + ta * ta * wa)),
                         (Bt[i2] - Bt[i1]) * wb - (Bt[i1] - Bt[i0]) * wa,
                         (Wt[i2] - Wt[i1]) * wb - (Wt[i1] - Wt[i0]) * wa,
-                        cfg.stencilVisualSigma > 0
-                            ? 1 / (cfg.stencilVisualSigma * cfg.stencilVisualSigma
-                                   + cfg.stencilAccelNoise * cfg.stencilAccelNoise * 2 / 3 * tm * tm * tm).squareRoot()
-                            : wSt,
+                        wSt,
                         lever: lever ? (Rf[i2] - Rf[i1]) * wb - (Rf[i1] - Rf[i0]) * wa : nil)
                     count[s] += 1
                     nStencils += 1
@@ -323,42 +237,6 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
         }
         seen.insert(s)
         prev = (ra, rb, s)
-    }
-    // Still moments: the velocity at a still frame k, worked out from a located stretch [i, j]
-    // of one map (in it, or next to it), is zero:
-    //   s (p_j - p_i) / dt + g (t_k - (t_i + t_j) / 2) + ((B_j - B_i) / dt - VB_k) b = (W_j - W_i) / dt - V_k
-    if zv {
-        var lastUsed = -Double.infinity
-        var used = 0, inGaps = 0
-        for k in 0..<N where still[k] && t[k] - lastUsed >= cfg.stillEvery {
-            var stretches: [(i: Int, j: Int, s: Int, away: Double)] = []
-            if let run = allRuns.first(where: { $0.0 <= k && k < $0.1 }) {
-                let i = max(run.0, k - nv / 2), j = min(run.1 - 1, k + nv / 2)
-                if j - i >= 2 { stretches.append((i, j, run.2, 0)) }
-            } else {
-                if let run = allRuns.last(where: { $0.1 - 1 < k }), t[k] - t[run.1 - 1] <= cfg.stillReach {
-                    let j = run.1 - 1, i = max(run.0, j - nv)
-                    if j - i >= 2 { stretches.append((i, j, run.2, t[k] - t[j])) }
-                }
-                if let run = allRuns.first(where: { $0.0 > k }), t[run.0] - t[k] <= cfg.stillReach {
-                    let i = run.0, j = min(run.1 - 1, i + nv)
-                    if j - i >= 2 { stretches.append((i, j, run.2, t[i] - t[k])) }
-                }
-                if !stretches.isEmpty { inGaps += 1 }
-            }
-            for st in stretches {
-                let dt = t[st.j] - t[st.i]
-                add(scaleTerms(st.s, st.i, st.j, 1 / dt),
-                    gravityTerms(t[k], t[k] - 0.5 * (t[st.i] + t[st.j])),
-                    (Bt[st.j] - Bt[st.i]) * (1 / dt) - VBt[k],
-                    (Wt[st.j] - Wt[st.i]) * (1 / dt) - Vt[k],
-                    1.0 / (cfg.zeroVelocity + cfg.gapAccelSigma * st.away),
-                    lever: lever ? (Rf[st.j] - Rf[st.i]) * (1 / dt) : nil)
-            }
-            if !stretches.isEmpty { used += 1; lastUsed = t[k] }
-        }
-        notes.append(String(format: "still: %d of %d frames, %d zero-velocity conditions (%d outside a map)",
-                            still.filter { $0 }.count, N, used, inGaps))
     }
     if nStencils < 20 { return nil }  // too few located frames in a row
     let m = y.count
@@ -410,17 +288,6 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
         // A segment without equations of its own starts from the one before.
         for s in 0..<S where count[s] == 0 { s0[s] = s > 0 ? s0[s - 1] : fill }
     }
-    // Known ties (step 4d): the first located frame of each segment may carry its log-scale
-    // against the segment before.
-    var knownTie = [(Double, Double)?](repeating: nil, count: S)
-    if tieSigma.count == N && tieLog.count == N {
-        for s in 1..<max(1, S) {
-            if let f = (0..<N).first(where: { posed[$0] && segment[$0] == s }), tieSigma[f] > 0 {
-                knownTie[s] = (tieLog[f], tieSigma[f])
-                s0[s] = s0[s - 1] * exp(tieLog[f])
-            }
-        }
-    }
 
     // 2. Scale and gravity piecewise linear, |g| = 9.81, bias under a prior, robust.
     let sSteps = sc.steps, gSteps = gr.steps
@@ -442,19 +309,14 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
                 var sum = -y[r]
                 let row = ap.baseAddress! + r * ncol
                 for c in 0..<ncol { sum += row[c] * u[c] }
-                if let q = rowScale[r / 3] { sum *= pow(s0[q.seg] / (u[q.i0] * q.w0 + u[q.i1] * q.w1), q.power) }
                 out[r] = sum
             }
         }
         for d in 0..<3 { out.append(x[ns + ng + d] / cfg.biasSigma) }
         if lever { for d in 0..<3 { out.append(x[nl + d] / cfg.leverArmSigma) } }
         for (i, j) in sSteps { out.append((x[j] - x[i]) / cfg.scaleStepSigma) }
-        for s in 1..<max(1, S) {
-            if let tie = knownTie[s] {
-                out.append((x[sc.off[s]] - x[sc.off[s] - 1] - tie.0) / tie.1)
-            } else if cfg.segmentStepSigma > 0 {
-                out.append((x[sc.off[s]] - x[sc.off[s] - 1]) / cfg.segmentStepSigma)
-            }
+        if cfg.segmentStepSigma > 0 {
+            for s in 1..<max(1, S) { out.append((x[sc.off[s]] - x[sc.off[s] - 1]) / cfg.segmentStepSigma) }
         }
         for (i, j) in gSteps { for d in 0..<3 { out.append((x[ns + 3 * j + d] - x[ns + 3 * i + d]) / cfg.gravityStepSigma) } }
         return out
@@ -535,46 +397,15 @@ public func inertialAlign(t: [Double], R: [Rot], p: [V3], posed: [Bool], segment
                 var note = ""
                 let j = min(rb - 1, ra + nv)
                 let va: V3? = j - ra >= 2 ? velocityAtStart(ra, j, rel[j - ra]) : nil
-                // Contiguous stretches in which the phone was still, inside the gap.
-                let stillRuns = zv ? runs(((e + 1)..<ra).map { still[$0] }).map { ($0.0 + e + 1, $0.1 + e) } : []
-                if !stillRuns.isEmpty {
-                    // In pieces: carried to rest at the start of each still stretch, held through
-                    // it, carried on from rest; the last piece ends at the next map with its
-                    // velocity there, if known. Each moving piece has its own constant
-                    // acceleration error, so that it ends at the velocity it must have.
-                    var from = e, v0 = ve, held = 0.0
-                    func move(to end: Int, endVelocity: V3?) {
-                        let dtP = t[end] - t[from]
-                        var cP = V3(0, 0, 0)
-                        if let ve = endVelocity, dtP > 0 { cP = (carried(from, end, v0).v - ve) / dtP }
-                        if end > from {
-                            for k in (from + 1)...end {
-                                let tk = t[k] - t[from]
-                                pm[k] = pm[from] + carried(from, k, v0).dp - 0.5 * cP * (tk * tk)
-                                if lever { pm[k] -= lev(k) - lev(from) }
-                                source[k] = 2
-                            }
-                        }
-                    }
-                    for (a, b) in stillRuns {   // frames a...b are still
-                        move(to: a, endVelocity: V3(0, 0, 0))
-                        for k in a...b { pm[k] = pm[a]; source[k] = 2 }
-                        held += t[b] - t[a]
-                        from = b; v0 = V3(0, 0, 0)
-                    }
-                    move(to: ra, endVelocity: va)
-                    note = String(format: ", held still for %.2f s of it in %d stretches", held, stillRuns.count)
-                } else {
-                    if let va = va {
-                        c = (vPred - va) / dt
-                        note = String(format: ", end velocity off by %.2f m/s (taken out)", simd_length(vPred - va))
-                    }
-                    for k in (e + 1)...ra {
-                        let tk = t[k] - t[e]
-                        pm[k] = pm[e] + carried(e, k, ve).dp - 0.5 * c * (tk * tk)
-                        if lever { pm[k] -= lev(k) - lev(e) }
-                        source[k] = 2
-                    }
+                if let va = va {
+                    c = (vPred - va) / dt
+                    note = String(format: ", end velocity off by %.2f m/s (taken out)", simd_length(vPred - va))
+                }
+                for k in (e + 1)...ra {
+                    let tk = t[k] - t[e]
+                    pm[k] = pm[e] + carried(e, k, ve).dp - 0.5 * c * (tk * tk)
+                    if lever { pm[k] -= lev(k) - lev(e) }
+                    source[k] = 2
                 }
                 origin = pm[ra]
                 notes.append(String(format: "gap %.2f-%.2f s (%.2f s) bridged by the accelerometer: moved %.3f m%@",

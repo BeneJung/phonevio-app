@@ -5,16 +5,8 @@
 //  ARKit's own path of a recording, and how far a path of ours is from it.
 //
 //  The app records with an ARKit session, so every recording carries the pose ARKit worked
-//  out for each frame (odometry.csv). Our own odometry and ORB-SLAM3 never read it. Here it
-//  is used for two things: to show it as a result beside ours, and, only if the person asks
-//  for it in the settings, to choose between several runs of an engine and to correct the
-//  size of the chosen one. A result that ARKit had a hand in is marked as such wherever it
-//  is shown or stored: it is no longer the engine's own.
-//
-//  Since 5 Dec 2026 a recording can also be made with the camera alone: it has no ARKit path,
-//  and nothing here may stand in for one. The app reads the path (Odometry/ArkitFiles.swift in
-//  the app: `RecordingCapture` tells the two kinds of recording apart, `readArkitPath` gives nil
-//  for one without ARKit) and hands it over as an `ArkitPath`.
+//  out for each frame (odometry.csv). Our VIO never reads it: it is only shown beside our
+//  result and compared with it. The app reads it (Odometry/ArkitFiles.swift, `readArkitPath`).
 //
 //  Foundation and simd only.
 //
@@ -36,22 +28,6 @@ public struct ArkitPath {
         for k in stride(from: 1, to: p.count, by: 1) { sum += simd_length(p[k] - p[k - 1]) }
         return sum
     }
-
-    /// Highest speed over half a second [m/s]: ARKit moves its path at once when it
-    /// recognises a place or loses the picture, and such a jump shows here.
-    public var fastest: Double { fastestSpeed(t: t, p: p) }
-}
-
-/// The highest speed over half a second of a path [m/s] (0 for one too short to say).
-public func fastestSpeed(t: [Double], p: [V3]) -> Double {
-    var fastest = 0.0
-    var a = 0
-    for b in 0..<min(t.count, p.count) {
-        while a < b && t[b] - t[a] > 0.5 { a += 1 }
-        let span = t[b] - t[max(a - 1, 0)]
-        if a > 0 && span >= 0.4 && span <= 1.0 { fastest = max(fastest, simd_length(p[b] - p[a - 1]) / span) }
-    }
-    return fastest
 }
 
 /// A change of size, a turn and a shift: x -> scale * rotation(x) + translation.
@@ -200,51 +176,6 @@ public func compareToArkit(ns: [Double], p: [V3], reference: ArkitPath) -> Arkit
                            covered: min(1, max(0, (last - first) / max(rt[rt.count - 1] - rt[0], 1e-9))), fit: scaled)
 }
 
-/// What decides between several runs when ARKit is the reference, smaller is better [m]:
-/// the distance from ARKit once the size is corrected, and one metre for a path that
-/// covers nothing of the recording (so a run with 5 % of the path at 4 cm does not beat
-/// one with 76 % at 5 cm).
-public func arkitScore(_ c: ArkitComparison) -> Double { c.rmseScaled + (1 - c.covered) }
-
-/// Which of several runs of one recording is kept when ARKit is the reference (their comparisons
-/// in the order run, the standard first): the smallest `arkitScore`, the earlier on a tie. A run
-/// without a comparison is never kept, and if the first has none, the first stands.
-public func arkitKeptRun(_ comparisons: [ArkitComparison?]) -> Int {
-    var kept = 0
-    for k in comparisons.indices {
-        if let a = comparisons[k], let b = comparisons[kept], arkitScore(a) < arkitScore(b) { kept = k }
-    }
-    return kept
-}
-
-/// What ARKit did to a result, if the person asked for it (settings, "Use ARKit as reference").
-public struct ArkitAssist {
-    public struct Candidate {
-        public var name: String
-        public var comparison: ArkitComparison?   // nil: the run gave no path that could be compared
-
-        public init(name: String, comparison: ArkitComparison?) { self.name = name; self.comparison = comparison }
-    }
-    public var candidates: [Candidate] = []   // every run made, in order
-    public var kept = 0                       // which of them the result is
-    public var scaleApplied: Double?          // the size factor the result was multiplied with, if it was
-    public var rmseAfter: Double?             // m from ARKit, as the result now stands
-
-    public var json: [String: Any] {
-        var out: [String: Any] = ["kept": candidates.indices.contains(kept) ? candidates[kept].name : "", "runs": candidates.count]
-        out["candidates"] = candidates.map { c -> [String: Any] in
-            var d: [String: Any] = ["name": c.name]
-            if let x = c.comparison { d.merge(x.json) { a, _ in a } }
-            return d
-        }
-        if let s = scaleApplied { out["scale_applied"] = s }
-        if let r = rmseAfter { out["rmse_after_m"] = r }
-        return out
-    }
-
-    public init() {}
-}
-
 extension ArkitComparison {
     public var json: [String: Any] {
         ["rmse_m": rmse, "scale": scale, "rmse_scaled_m": rmseScaled, "covered": covered, "pairs": pairs]
@@ -256,23 +187,4 @@ extension ArkitComparison {
         self.init(pairs: Int(number("pairs") ?? 0), rmse: rmse, scale: scale, rmseScaled: scaled, covered: number("covered") ?? 1,
                   fit: Similarity())
     }
-}
-
-/// The size factor from a comparison, if it is one to apply: a path already in metres is
-/// corrected only within a factor of 2 (beyond that the run is wrong, not just its size:
-/// the runs of ORB-SLAM3 that ran off on the motion sensors come out at 0.02 to 0.04);
-/// one without a scale takes whatever ARKit says.
-public func scaleToApply(_ c: ArkitComparison, metric: Bool) -> Double? {
-    guard c.scale.isFinite, c.scale > 0 else { return nil }
-    if metric && (c.scale < 0.5 || c.scale > 2) { return nil }
-    return c.scale
-}
-
-/// The size from ARKit applied to a path (`valid`: the frames with a position) and its map's
-/// points, about the path's first valid position, so that the result keeps its own frame; with
-/// the factor. nil if `scaleToApply` gives none or no position is valid.
-public func arkitScaled(p: [V3], valid: [Bool], points: [V3], comparison c: ArkitComparison,
-                        metric: Bool) -> (p: [V3], points: [V3], factor: Double)? {
-    guard let factor = scaleToApply(c, metric: metric), let origin = p.indices.first(where: { valid[$0] }).map({ p[$0] }) else { return nil }
-    return (p.map { origin + factor * ($0 - origin) }, points.map { origin + factor * ($0 - origin) }, factor)
 }

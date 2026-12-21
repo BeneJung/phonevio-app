@@ -24,7 +24,6 @@ struct ExportView: View {
     }
 
     let directory: URL
-    var startAdvanced = false
     /// Opens the trim editor (the recording's page); nil where there is none.
     var onEditTrim: (() -> Void)? = nil
     let onClose: () -> Void
@@ -40,18 +39,18 @@ struct ExportView: View {
     @State private var working = false
     @State private var failure: String?
     @State private var archive: URL?
-    @State private var stored: (full: Bool, preview: Bool, orbSlam3: Bool) = (false, false, false)
+    @State private var stored: (full: Bool, preview: Bool) = (false, false)
     @State private var recordingBytes: Int64 = 0
     @State private var trim: RecordingTrim?
     @State private var original = false
     @State private var wholeDuration = 0.0
     @State private var firstFrame = 0.0     // s, the time of the recording's first frame
 
-    private var hasResult: Bool { stored.full || stored.preview || stored.orbSlam3 }
+    private var hasResult: Bool { stored.full || stored.preview }
     private var includesResult: Bool { content != .recording && hasResult }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 if trim != nil || onEditTrim != nil {
                     Section(header: Text("Version"), footer: Text(versionFooter)) {
@@ -113,7 +112,6 @@ struct ExportView: View {
             .navigationBarTitle("Export", displayMode: .inline)
             .navigationBarItems(trailing: Button("Done", action: onClose))
         }
-        .navigationViewStyle(StackNavigationViewStyle())
         .onAppear(perform: look)
         .onChange(of: original) { _, _ in lookAtResults() }
         .sheet(isPresented: Binding(get: { archive != nil }, set: { if !$0 { cleanUp() } })) {
@@ -145,7 +143,7 @@ struct ExportView: View {
             return "Video, intrinsics, frame times, motion data (\(size)). No result yet."
         }
         switch content {
-        case .result: return stored.orbSlam3 ? "Path and point cloud from each method. Small." : "Path and point cloud. Small."
+        case .result: return "Path and point cloud. Small."
         case .recording: return "Video, intrinsics, frame times, motion data (\(size))."
         case .both: return "Recording and result (\(size))."
         }
@@ -162,7 +160,6 @@ struct ExportView: View {
         let times = readNumberTable(directory.appendingPathComponent("odometry.csv"))["timestamp"]?.filter { $0.isFinite } ?? []
         if let a = times.first, let b = times.last { wholeDuration = b - a; firstFrame = a }
         stored = hasStoredResult(directory, original: original)
-        if startAdvanced { advanced = true }
         if !hasResult { content = .recording }
         var total: Int64 = 0
         if let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.fileSizeKey]) {

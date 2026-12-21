@@ -17,21 +17,17 @@
 //
 //  Frames come in on the main thread, IMU samples on the motion queue.
 //
-//  The pieces are made like the recording of the source they come from (5 Dec 2026): with the
-//  camera alone each piece has its capture.json and no pose columns, as the recording has.
-//
-
 import Foundation
+import CoreGraphics
 import CoreMotion
 
 final class PrerollRecorder {
     let pieceSeconds = 5.0
     let longest = 60.0            // s; older pieces always flow out
     let margin = 2.0              // s kept before the frame the odometry still needs: for the full pass's tracker to start
-    // The video is stored at the size ORB-SLAM3's pass works at: the camera image made
-    // smaller by a whole factor to about `workingRows` rows. ORB-SLAM3 needs one size for all
-    // frames; the full pass (240 rows since 1 Dec 2026) halves it once more; a full-size
-    // second encoding would cost the main thread and memory that the recording needs.
+    // The video is stored smaller: the camera image made smaller by a whole factor to about
+    // `workingRows` rows. The pass works at 240 rows (since 1 Dec 2026); a full-size second
+    // encoding would cost the main thread and memory that the recording needs.
     let workingRows = 480
     private var videoRows = 480
 
@@ -47,9 +43,7 @@ final class PrerollRecorder {
     private let staging: URL
     private var pieces: [Piece] = []      // main thread; the last one is being written while `active`
     private var active = false            // main thread
-    private var format: FrameSourceFormat?
-    private var kind: CaptureSourceKind = .arkit
-    private var captureInfo: (() -> [String: Any]?)?
+    private var imageSize: CGSize?
     private var fpsDivider = 2
     private var count = 0
     private let imuLock = NSLock()
@@ -62,29 +56,27 @@ final class PrerollRecorder {
     }
 
     /// Starts keeping frames. At most 30 frames a second are kept: the full pass takes no more.
-    func start(format: FrameSourceFormat, kind: CaptureSourceKind, captureInfo: (() -> [String: Any]?)?, fpsDivider: Int) {
+    func start(imageSize: CGSize, fpsDivider: Int) {
         discard()
         try? FileManager.default.removeItem(at: staging)   // left over from a screen that ended abruptly
-        self.format = format
-        self.kind = kind
-        self.captureInfo = captureInfo
+        self.imageSize = imageSize
         self.fpsDivider = max(fpsDivider, 2)
-        let rows = format.height
+        let rows = Int(imageSize.height)
         videoRows = rows / max(1, rows / workingRows)
         active = true
     }
 
     /// Every camera frame before the recording; `neededSince` from the live odometry.
     func add(frame: CameraFrame, neededSince: Double?) {
-        guard active, let format = format else { return }
+        guard active, let imageSize = imageSize else { return }
         let t = frame.timestamp
         if pieces.isEmpty || t - pieces[pieces.count - 1].first >= pieceSeconds {
             closeCurrent()
             let directory = staging.appendingPathComponent(String(format: "%06d", count), isDirectory: true)
             count += 1
             let piece = Piece(directory: directory,
-                              encoder: DatasetEncoder(format: format, kind: kind, captureInfo: captureInfo, fpsDivider: fpsDivider,
-                                                      directory: directory, depth: false, videoRows: videoRows),
+                              encoder: DatasetEncoder(imageSize: imageSize, directory: directory, videoRows: videoRows,
+                                                      fpsDivider: fpsDivider),
                               first: t, last: t)
             piece.written.enter()
             pieces.append(piece)

@@ -2,21 +2,17 @@
 # Builds PhoneVIO and installs it on an iPhone connected to this Mac by cable or, if none is, over
 # Wi-Fi (paired once in Xcode, unlocked, on the same network), signed with the team set in Xcode.
 #
-#   scripts/install_on_iphone.sh                      # full app, with ORB-SLAM3 (needs vocabulary/ORBvoc.bin)
-#   scripts/install_on_iphone.sh --without-orbslam3   # as in the App Store (configuration Store, docs/APP_STORE.md)
+#   scripts/install_on_iphone.sh                         # configuration Release
+#   scripts/install_on_iphone.sh --store                 # configuration Store, as in the App Store (docs/APP_STORE.md)
 #   DEVICE=<udid or name> scripts/install_on_iphone.sh   # when more than one iPhone is connected
 #
-# The two variants have different bundle identifiers (io.github.benejung.phonevio and
+# The two configurations have different bundle identifiers (io.github.benejung.phonevio and
 # benejung.phonevio), so both can be on the phone at once, each with its own recordings.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG=Release
-if [[ "${1:-}" == "--without-orbslam3" ]]; then CONFIG=Store; fi
-if [[ "$CONFIG" == Release && ! -f vocabulary/ORBvoc.bin ]]; then
-  echo "vocabulary/ORBvoc.bin is missing: run scripts/make_vocabulary/build.sh first, or use --without-orbslam3." >&2
-  exit 1
-fi
+if [[ "${1:-}" == "--store" ]]; then CONFIG=Store; fi
 
 if [[ -z "${DEVICE:-}" ]]; then
   # A paired iPhone, by cable or over Wi-Fi: by cable first, then one whose network link is up,

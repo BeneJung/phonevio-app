@@ -13,10 +13,10 @@
 //
 //  Deliberately no vibration: it would be measured by the accelerometer being recorded.
 //
-//  The screen itself stays in portrait, as in the system camera: the camera picture is then
-//  right for any way of holding the phone. Only texts and buttons are turned to face the
-//  person. How the phone is held comes from the accelerometer, which also works with the
-//  rotation lock on.
+//  The system turns the screen with the phone, as in any app (21 Dec 2026; until then texts
+//  and buttons were also turned by hand after gravity). How the phone is held is still taken
+//  from the accelerometer, which also works with the rotation lock on, but only to be written
+//  into the recording (guidance.csv, column orientation), never to turn what is shown.
 //
 
 import UIKit
@@ -33,15 +33,6 @@ enum HoldOrientation: String {
     case portrait
     case landscape
     case landscapeFlipped = "landscape_flipped"
-
-    /// Turn that makes content on the portrait screen face the person.
-    var angle: CGFloat {
-        switch self {
-        case .portrait: return 0
-        case .landscape: return .pi / 2
-        case .landscapeFlipped: return -.pi / 2
-        }
-    }
 }
 
 /// Whether the tracked points are drawn into the camera picture (green once in the map).
@@ -50,39 +41,57 @@ var showsMapPoints: Bool {
     UserDefaults.standard.object(forKey: MapPointsUserDefaultsKey) == nil ? true : UserDefaults.standard.bool(forKey: MapPointsUserDefaultsKey)
 }
 
-/// The points the tracker follows right now, drawn where they are in the camera picture:
-/// green when they have a place in the map, small and white while they have none yet (before
-/// the recording, and until the camera has moved enough for them). Lies exactly over the
-/// picture and takes no touches.
+/// The tracked-point dots' size: a factor on their largest radius (2.5 pt). Chosen on the
+/// iPhone with a slider on the recording screen (21 Dec 2026), then fixed.
+let dotSize = 0.8
+
+/// The points the tracker follows right now, drawn where they are in the camera picture. A point
+/// is drawn from its second tracker frame on, small and white, and grows and turns green the
+/// longer it is followed, fully at `fullAge` frames (as VINS-Mono shows its points; 21 Dec
+/// 2026, before green for a place in the map, white otherwise). A point that comes and goes at
+/// once stays tiny, so it does not flicker. Lies exactly over the picture and takes no touches.
 final class MapPointsView: UIView {
-    private let dots = CAShapeLayer()      // in the map
-    private let pending = CAShapeLayer()   // tracked, not in the map
-    private var places: [CGPoint] = []
-    private var tracked: [CGPoint] = []
+    static let fullAge = 40
+    private static let steps = 8   // drawn in this many sizes and colours
+    private var layers: [CAShapeLayer] = []
+    private var points: [CGPoint] = []
+    private var ages: [Int] = []
+    /// How the system has turned the screen, which turns the camera picture (CameraRenderer):
+    /// the dots are turned the same way. (Until 21 Dec 2026 always as on a portrait screen, so
+    /// on a screen turned sideways they lay crosswise to the picture and moved the wrong way.)
+    var screenOrientation: UIInterfaceOrientation = .portrait {
+        didSet { if screenOrientation != oldValue { redraw() } }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         backgroundColor = .clear
-        pending.fillColor = UIColor.white.withAlphaComponent(0.75).cgColor
-        pending.strokeColor = UIColor.black.withAlphaComponent(0.5).cgColor
-        pending.lineWidth = 0.5
-        dots.fillColor = UIColor.systemGreen.cgColor
-        dots.strokeColor = UIColor.black.withAlphaComponent(0.6).cgColor
-        dots.lineWidth = 0.5
-        layer.addSublayer(pending)
-        layer.addSublayer(dots)
+        let white = UIColor.white, green = UIColor.systemGreen
+        var w: (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0), g = w
+        white.getRed(&w.0, green: &w.1, blue: &w.2, alpha: &w.3)
+        green.getRed(&g.0, green: &g.1, blue: &g.2, alpha: &g.3)
+        for k in 0..<MapPointsView.steps {
+            let u = CGFloat(k) / CGFloat(MapPointsView.steps - 1)
+            let l = CAShapeLayer()
+            l.fillColor = UIColor(red: w.0 + u * (g.0 - w.0), green: w.1 + u * (g.1 - w.1), blue: w.2 + u * (g.2 - w.2),
+                                  alpha: 0.75 + 0.25 * u).cgColor
+            l.strokeColor = UIColor.black.withAlphaComponent(0.5 + 0.1 * u).cgColor
+            l.lineWidth = 0.5
+            layer.addSublayer(l)
+            layers.append(l)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
     /// Positions in the camera image, each coordinate from 0 to 1 (x along the image's rows
-    /// as the sensor stores them, y down its columns). `places`: points of the map;
-    /// `tracked`: the other tracked points.
-    func show(_ places: [CGPoint], tracked: [CGPoint] = []) {
-        if places.isEmpty && tracked.isEmpty && self.places.isEmpty && self.tracked.isEmpty { return }
-        self.places = places
-        self.tracked = tracked
+    /// as the sensor stores them, y down its columns), and for each the tracker frames it has
+    /// been followed in a row.
+    func show(_ points: [CGPoint], ages: [Int] = []) {
+        if points.isEmpty && self.points.isEmpty { return }
+        self.points = points
+        self.ages = ages.count == points.count ? ages : [Int](repeating: MapPointsView.fullAge, count: points.count)
         redraw()
     }
 
@@ -92,10 +101,19 @@ final class MapPointsView: UIView {
     }
 
     private func path(_ points: [CGPoint], radius r: CGFloat) -> CGPath {
-        // The picture is shown turned: the image's x runs down the screen, its y from right to left.
+        // The image as the sensor stores it is the picture of a screen turned to landscapeRight;
+        // the picture fills this view in its own shape (no part cut off), so only a turn is left.
+        let o = screenOrientation
         let path = CGMutablePath()
         for p in points {
-            let x = (1 - p.y) * bounds.width, y = p.x * bounds.height
+            let u: CGPoint
+            switch o {
+            case .landscapeRight: u = p
+            case .landscapeLeft: u = CGPoint(x: 1 - p.x, y: 1 - p.y)
+            case .portraitUpsideDown: u = CGPoint(x: p.y, y: 1 - p.x)
+            default: u = CGPoint(x: 1 - p.y, y: p.x)   // portrait: the image's x runs down the screen, its y from right to left
+            }
+            let x = u.x * bounds.width, y = u.y * bounds.height
             path.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
         }
         return path
@@ -104,10 +122,19 @@ final class MapPointsView: UIView {
     private func redraw() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        dots.frame = bounds
-        pending.frame = bounds
-        dots.path = path(places, radius: 2.5)
-        pending.path = path(tracked, radius: 1.75)
+        let n = MapPointsView.steps
+        var split = [[CGPoint]](repeating: [], count: n)
+        for (p, a) in zip(points, ages) {
+            // Linear from the second frame (step 0) to `fullAge` (the last step).
+            let u = Double(min(max(a, 2), MapPointsView.fullAge) - 2) / Double(MapPointsView.fullAge - 2)
+            split[min(Int(u * Double(n - 1) + 0.5), n - 1)].append(p)
+        }
+        let largest = 2.5 * CGFloat(dotSize), smallest = 0.9 * CGFloat(dotSize)
+        for k in 0..<n {
+            layers[k].frame = bounds
+            let r = smallest + (largest - smallest) * CGFloat(k) / CGFloat(n - 1)
+            layers[k].path = path(split[k], radius: r)
+        }
         CATransaction.commit()
     }
 }
@@ -126,13 +153,9 @@ final class LiveGuidance: NSObject {
     // It lets the person see the reserve shrink before any message is due.
     private let meter = UIProgressView(progressViewStyle: .bar)
     private let meterFull: Float = 120  // mappable points shown as a full bar (twice the warning level)
-    // A short word under the bar while it is green but not full: all is well, and what adds
-    // reserve (Peter Lehmann, 17 Dec 2026). The screen's message moves down below it meanwhile.
-    private let meterNote = BannerLabel()
-    private var messageBelowNote: NSLayoutConstraint?
     // Below this mean image value (0-255) only points that have been seen to move with the
     // scene are drawn: in a dark picture many sit on the sensor's own pattern (LiveTracker,
-    // `trackChecks`). Drawing only; the odometry gets every point (docs/OWN_VIO.md, "The size
+    // `stuckBelow`). Drawing only; the odometry gets every point (docs/OWN_VIO.md, "The size
     // in the dark": dropping them made the path worse). Tracking was patchy at 30-40.
     private let dimBelow: Float = 40
     private let toggle = GlassToggleButton(type: .system)
@@ -152,6 +175,7 @@ final class LiveGuidance: NSObject {
     private let fitQueue = DispatchQueue(label: "scaleFitQueue", qos: .utility)
     private let map = MapView()
     private let mapPoints = MapPointsView()
+    private var dotAge: [Int: Int] = [:]   // tracker frames in a row each point was followed; on `queue`
     private var mapLarge = false
     private var mapConstraints: [NSLayoutConstraint] = []
     /// The setting button.
@@ -167,8 +191,9 @@ final class LiveGuidance: NSObject {
             button.bottomAnchor.constraint(equalTo: toggle.topAnchor, constant: -8),
         ])
     }
-    /// Called on the main thread when the phone is held differently.
-    var onOrientation: ((HoldOrientation) -> Void)?
+    /// On the main thread with each picture the tracker worked on, just before its dots are drawn
+    /// (the preview shows only these).
+    var onTrackedFrame: ((CameraFrame) -> Void)?
     private let holdLock = NSLock()
     private var hold: HoldOrientation = .portrait  // under holdLock
     private var gravityX: Double = 0               // smoothed, under holdLock
@@ -183,8 +208,8 @@ final class LiveGuidance: NSObject {
     private var slowFrames = 0             // main thread only
     private var tooSlow = false            // main thread only
     // Before a recording: whether the odometry has a map and finds the camera in it. A
-    // recording started then has a path from its first frame, and what the map was built
-    // from goes into it (PrerollRecorder). The record button waits for this. Main thread only.
+    // recording started then has a path from its first frame. The record button waits for this.
+    // Main thread only.
     private(set) var ready = false
     // Counted in pictures of the map, which the odometry gives every 0.2 s, not in frames:
     // most frames come without one, and counting those as "no map" (as the first version
@@ -237,11 +262,6 @@ final class LiveGuidance: NSObject {
         meter.isUserInteractionEnabled = false
         overlay.addSubview(meter)
 
-        meterNote.translatesAutoresizingMaskIntoConstraints = false
-        meterNote.setUp()
-        meterNote.font = TextStyle.detail.uiFont
-        meterNote.isAccessibilityElement = false   // the meter's value says the same
-        overlay.addSubview(meterNote)
 
         map.translatesAutoresizingMaskIntoConstraints = false
         map.isHidden = true
@@ -253,7 +273,7 @@ final class LiveGuidance: NSObject {
 
         toggle.setUp()
         toggle.addTarget(self, action: #selector(toggleTapped), for: .touchUpInside)
-        overlay.addSubview(toggle)   // with the picture: turned with it, as the map
+        overlay.addSubview(toggle)   // over the picture, as the map
 
         NSLayoutConstraint.activate([
             meter.topAnchor.constraint(equalTo: overlay.topAnchor),
@@ -262,8 +282,6 @@ final class LiveGuidance: NSObject {
             meter.heightAnchor.constraint(equalToConstant: 6),
             message.topAnchor.constraint(greaterThanOrEqualTo: overlay.topAnchor, constant: 18),
             { let c = message.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18); c.priority = .defaultHigh; return c }(),
-            meterNote.topAnchor.constraint(equalTo: meter.bottomAnchor, constant: 6),
-            meterNote.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             message.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             message.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, constant: -32),
             // In the lower right corner of the picture as the person holds the phone (11 Dec 2026;
@@ -271,20 +289,18 @@ final class LiveGuidance: NSObject {
             toggle.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -10),
             toggle.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -10),
         ])
-        messageBelowNote = message.topAnchor.constraint(greaterThanOrEqualTo: meterNote.bottomAnchor, constant: 6)
         updateToggle()
     }
 
-    /// Places message, meter, map and switches over `rect` (the visible camera picture, in the coordinates
-    /// of the view given to `install`), with their top where the person sees the top.
-    func layout(over rect: CGRect, whole: CGRect, orientation: HoldOrientation) {
+    /// Places message, meter, map and switches over `rect` (the visible camera picture, in the
+    /// coordinates of the view given to `install`), and the tracked points over `whole` (the
+    /// whole picture), turned as the system has turned the screen (`screen`). Nothing is turned
+    /// by hand: the system's turn of the screen already makes them face the person.
+    func layout(over rect: CGRect, whole: CGRect, screen: UIInterfaceOrientation) {
         mapPoints.frame = whole   // the whole camera picture, also where it reaches past the screen
-        let turned = orientation != .portrait
+        mapPoints.screenOrientation = screen
         overlay.transform = .identity
-        overlay.bounds = CGRect(x: 0, y: 0, width: turned ? rect.height : rect.width,
-                                height: turned ? rect.width : rect.height)
-        overlay.center = CGPoint(x: rect.midX, y: rect.midY)
-        overlay.transform = CGAffineTransform(rotationAngle: orientation.angle)
+        overlay.frame = rect
         overlay.layoutIfNeeded()
     }
 
@@ -343,12 +359,8 @@ final class LiveGuidance: NSObject {
                 now = .portrait
             }
         }
-        let changed = now != hold
         hold = now
         holdLock.unlock()
-        if changed {
-            DispatchQueue.main.async { self.onOrientation?(now) }
-        }
     }
 
     @objc private func toggleTapped() {
@@ -359,7 +371,6 @@ final class LiveGuidance: NSObject {
             if recording { setStatus(nil) }
             showMessage()
             meter.isHidden = true
-            setMeterNote(nil)
             // The tracker goes on: the odometry builds its map on it, also before the recording.
             if !recording { queue.async { self.monitor.reset() } }
         }
@@ -441,6 +452,7 @@ final class LiveGuidance: NSObject {
             // a place in the map and the rest. Before the recording there is no map: all are
             // the rest.
             var seen: [CGPoint] = [], other: [CGPoint] = []
+            var drawn: [CGPoint] = [], drawnAges: [Int] = []
             let drawPoints = showsMapPoints
             if drawPoints {
                 let tracks = self.tracker.tracks
@@ -448,21 +460,31 @@ final class LiveGuidance: NSObject {
                 let checks = stats.brightness < self.dimBelow ? self.tracker.trackChecks : nil
                 let inMap = self.currentLive?.inMap(tracks.map { $0.id }) ?? [Bool](repeating: false, count: tracks.count)
                 let w = CGFloat(image.width), h = CGFloat(image.height)
+                var age: [Int: Int] = [:]
+                for track in tracks { age[track.id] = (self.dotAge[track.id] ?? 0) + 1 }
+                self.dotAge = age
                 for (i, track) in tracks.enumerated() {
                     if let checks = checks, checks[i] != true { continue }
+                    let a = age[track.id, default: 0]
+                    if a < 2 { continue }   // from its second frame on
                     let place = CGPoint(x: (CGFloat(track.x) + 0.5) / w, y: (CGFloat(track.y) + 0.5) / h)
                     if inMap[i] { seen.append(place) } else { other.append(place) }
+                    drawn.append(place); drawnAges.append(a)
                 }
             }
             let tookAll = CACurrentMediaTime() - started
             if let shot = shot { self.loggedShot = shot }
-            self.write(stats, state, took, collected, tookAll - took, self.loggedShot, exposure)
+            self.write(stats, state, took, collected, tookAll - took, self.loggedShot, exposure, dots: (seen.count, other.count))
             self.busyLock.lock()
             self.busy = false
             self.busyLock.unlock()
             DispatchQueue.main.async {
                 if let shot = shot { self.map.show(shot) }
-                self.mapPoints.show(seen, tracked: other)
+                // The picture the tracker worked on, in the same transaction as its dots: no
+                // offset between them (21 Dec 2026; until then every picture was shown at once
+                // and the dots, a frame or two older, were moved with the gyro in between).
+                self.onTrackedFrame?(frame)
+                self.mapPoints.show(drawn, ages: drawnAges)
                 self.slowFrames = took > self.slowLimit ? self.slowFrames + 1 : 0
                 if self.slowFrames >= 30 && !self.tooSlow {
                     self.tooSlow = true
@@ -517,7 +539,6 @@ final class LiveGuidance: NSObject {
     private func showMeter(_ mappable: Int?, _ level: GuidanceLevel, _ stats: LiveTrackerStats) {
         guard let mappable = mappable else {
             meter.isHidden = true
-            setMeterNote(nil)
             return
         }
         meter.isHidden = false
@@ -527,18 +548,8 @@ final class LiveGuidance: NSObject {
         case .warning: meter.progressTintColor = .systemYellow
         case .error: meter.progressTintColor = .systemRed
         }
-        // Yellow and red have the message; a full bar needs no word.
-        guard level == .ok && Float(mappable) < meterFull else { setMeterNote(nil); return }
-        setMeterNote(stats.brightness < dimBelow ? "OK · more light helps"
-                     : stats.tracked < 2 * monitor.config.fewTracked ? "OK · more detail in view helps"
-                     : "OK · moving sideways helps")
     }
 
-    private func setMeterNote(_ text: String?) {
-        meterNote.isHidden = text == nil
-        if meterNote.text != text { meterNote.text = text }
-        messageBelowNote?.isActive = text != nil
-    }
 
     /// Before a recording, hints on or off: says whether the recording can start.
     private func updateReady(_ shot: LiveMapSnapshot?) {
@@ -560,7 +571,7 @@ final class LiveGuidance: NSObject {
         } else if ready {
             setStatus(("Ready to record", .ok), for: 3)
         } else {
-            setStatus(("Move sideways slowly to start the map.\nOr hold the record button to record anyway.", .info))
+            setStatus(("Move sideways slowly to start the map.", .info))
         }
     }
 
@@ -589,7 +600,8 @@ final class LiveGuidance: NSObject {
 
     /// The screen's one message, by priority: what went wrong now (a lost map, then the rules'
     /// error, then their warning: `alert`), else the state (ready to record, the scale: `status`).
-    /// Wording: `rulesTexts`. Without hints only the state before a recording is shown.
+    /// Wording: `rulesTexts`. Without hints nothing is shown (18 Dec 2026; until then the state
+    /// before a recording was).
     private func showMessage() {
         var text: String?
         var kind = BannerLabel.Kind.info
@@ -597,7 +609,7 @@ final class LiveGuidance: NSObject {
             text = alert.code == "map_lost" ? alert.message : (LiveGuidance.rulesTexts[alert.code] ?? alert.message)
             kind = alert.level == .error ? .error : .warning
         } else if let status = status,
-                  enabled || !recording,
+                  enabled,
                   statusForSeconds.map({ CACurrentMediaTime() - statusSince < $0 }) ?? true {
             text = status.text
             kind = status.kind
@@ -650,10 +662,10 @@ final class LiveGuidance: NSObject {
         return new
     }
 
-    /// Starts the odometry when the screen opens: the map builds up while the phone is
-    /// aimed, and is there when the recording starts. Main thread.
-    /// The small map stays hidden until the record button (17 Dec 2026): what is computed
-    /// before the recording is the same, only the screen shows none of it.
+    /// Prepares the screen when it opens: the tracker and the odometry run from now on, so that
+    /// the map and the scale are there when the recording starts, and what the map was built
+    /// from goes into it (PrerollRecorder). The map is shown only with the recording, and then
+    /// only the points seen during it (`LiveOdometry.snapshot`). Main thread.
     func startWarmup() {
         let new = makeLive()
         map.reset()
@@ -686,7 +698,7 @@ final class LiveGuidance: NSObject {
     /// odometry did on the same recording.
     func startLog(in directory: URL, recordingFrom frameTime: Double, keepSince: Double?) {
         let url = directory.appendingPathComponent("guidance.csv")
-        let header = "timestamp, level, code, tracked, established, mappable, turn_rate, flow, brightness, seconds, orientation, collected_s, odometry_s, fitting, fitting_least, maps, exposure_s\n"
+        let header = "timestamp, level, code, tracked, established, mappable, turn_rate, flow, brightness, seconds, orientation, collected_s, odometry_s, fitting, fitting_least, maps, exposure_s, dots_map, dots_other\n"
         FileManager.default.createFile(atPath: url.path, contents: Data(header.utf8), attributes: nil)
         logLock.lock()
         log = try? FileHandle(forWritingTo: url)
@@ -696,13 +708,13 @@ final class LiveGuidance: NSObject {
         losses = 0
         setStatus(nil)   // "Ready to record" has done its part; the scale's progress follows if hints are on
         showMessage()
-        // The map appears with the recording, framed anew; its path starts there (LiveOdometry's
-        // snapshot), the points built before stay in it.
+        // The odometry goes on from before the recording; the map is shown from now on, with
+        // only the points the recording sees (its path starts here).
+        let fresh = makeLive()
         map.reset()
         map.isHidden = false
-        // The odometry, tracker and map go on: the recording only marks where the result starts.
-        let fresh = makeLive()
         queue.async {
+            self.monitor.reset()   // the seconds for the scale count from the recording's start
             self.liveLock.lock()
             if self.live == nil { self.live = fresh }   // no warm-up (should not happen): the recording alone
             let live = self.live
@@ -752,7 +764,6 @@ final class LiveGuidance: NSObject {
                     "live_fits": fits.count, "final_fit_s": final.seconds,
                     // From the recording's start; negative: the scale was known before it.
                     "first_live_scale_s": live.fits.first { $0.scale.isFinite }.map { live.sinceRecordingStart($0.time) } ?? NSNull(),
-                    "preroll_s": final.preroll,
                     "log": res.odometry.log,
                 ]
                 if let up = res.up { info["up"] = [up.x, up.y, up.z] }
@@ -789,7 +800,7 @@ final class LiveGuidance: NSObject {
     }
 
     private func write(_ stats: LiveTrackerStats, _ state: GuidanceState, _ took: Double, _ collected: Double,
-                       _ odometry: Double, _ shot: LiveMapSnapshot?, _ exposure: Double?) {
+                       _ odometry: Double, _ shot: LiveMapSnapshot?, _ exposure: Double?, dots: (map: Int, other: Int)) {
         holdLock.lock()
         let held = hold.rawValue
         holdLock.unlock()
@@ -797,60 +808,8 @@ final class LiveGuidance: NSObject {
         defer { logLock.unlock() }
         guard let log = log else { return }
         let exposureCell = exposure.map { "\($0)" } ?? ""
-        let line = "\(stats.timestamp), \(state.level.rawValue), \(state.code), \(stats.tracked), \(stats.established), \(stats.mappable), \(stats.turnRate), \(stats.flow), \(stats.brightness), \(took), \(held), \(collected), \(odometry), \(shot?.fitting ?? 0), \(shot?.fittingLeast ?? 0), \(shot?.maps ?? 0), \(exposureCell)\n"
+        let line = "\(stats.timestamp), \(state.level.rawValue), \(state.code), \(stats.tracked), \(stats.established), \(stats.mappable), \(stats.turnRate), \(stats.flow), \(stats.brightness), \(took), \(held), \(collected), \(odometry), \(shot?.fitting ?? 0), \(shot?.fittingLeast ?? 0), \(shot?.maps ?? 0), \(exposureCell), \(dots.map), \(dots.other)\n"
         log.write(Data(line.utf8))
-    }
-}
-
-/// "Camera frames while recording" (settings): the camera's pictures that our own method's
-/// tracker following the recording will choose (`DuringRecordingTracker`), made into its working
-/// image on a queue of low priority, one at a time; the camera's buffer goes back at once. A
-/// picture that comes while the one before is still being made is left out (the tracker counts
-/// it as missing). The same for ORB-SLAM3 following the recording (`DuringRecordingOrbSlam`), on
-/// a queue of its own.
-final class CameraFrameTap {
-    var tracker: DuringRecordingTracker?    // main thread
-    #if !STORE_BUILD
-    var orbSlam: DuringRecordingOrbSlam?    // main thread
-    #endif
-    private let queue = DispatchQueue(label: "cameraFrames", qos: .utility)
-    private let orbQueue = DispatchQueue(label: "cameraFrames ORB-SLAM3", qos: .utility)
-    private let lock = NSLock()
-    private var busy = false, orbBusy = false
-
-    /// A frame the recorder saved (main thread).
-    func offer(_ frame: CameraFrame) {
-        #if !STORE_BUILD
-        if let orb = orbSlam, orb.wantsCameraFrame(time: frame.timestamp) {
-            lock.lock()
-            let inFlight = orbBusy
-            orbBusy = true
-            lock.unlock()
-            if !inFlight {
-                let buffer = frame.image, time = frame.timestamp
-                orbQueue.async {
-                    orb.add(camera: buffer, time: time)
-                    self.lock.lock()
-                    self.orbBusy = false
-                    self.lock.unlock()
-                }
-            }
-        }
-        #endif
-        guard let tracker = tracker, tracker.wantsCameraFrame(time: frame.timestamp) else { return }
-        lock.lock()
-        let inFlight = busy
-        busy = true
-        lock.unlock()
-        if inFlight { return }
-        let buffer = frame.image, time = frame.timestamp
-        let rows = tracker.cfg.tracker.workingHeight, linear = tracker.cfg.linear
-        queue.async {
-            if let picture = TrackFrame(camera: buffer, workingHeight: rows, linear: linear) { tracker.add(picture: picture, time: time) }
-            self.lock.lock()
-            self.busy = false
-            self.lock.unlock()
-        }
     }
 }
 

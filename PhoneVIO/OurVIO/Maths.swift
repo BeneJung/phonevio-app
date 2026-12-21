@@ -131,18 +131,6 @@ public func choleskySolve(_ A: [Double], _ b: [Double]) -> [Double]? {
     return x
 }
 
-/// Inverse of a symmetric positive definite matrix (n x n, row major), or nil.
-public func choleskyInverse(_ A: [Double], _ n: Int) -> [Double]? {
-    var out = [Double](repeating: 0, count: n * n)
-    for j in 0..<n {
-        var e = [Double](repeating: 0, count: n)
-        e[j] = 1
-        guard let col = choleskySolve(A, e) else { return nil }
-        for i in 0..<n { out[i * n + j] = col[i] }
-    }
-    return out
-}
-
 /// Minimises the sum of squares of f(x), started at x0 (Levenberg-Marquardt, the Jacobian
 /// from finite differences). With `huber` given, residuals beyond it count linearly instead
 /// of squared, so that single wrong measurements do not pull the result.

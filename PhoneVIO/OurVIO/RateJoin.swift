@@ -4,9 +4,8 @@
 //
 //  Following the light: how dim a recording is (from the tracker's brightness of each picture as
 //  the app logged it while recording, guidance.csv), and two complete runs of one recording,
-//  every picture and every second one, joined by it. The app reads guidance.csv and decides from
-//  its settings whether to join (Guidance/Tuning.swift in the app, "Frames per second by the
-//  light" and "Two rates joined by the light").
+//  every picture and every second one, joined by it. The app reads guidance.csv and joins
+//  (Guidance/RecordingReader.swift in the app, `runRecordingPassByTheLight`).
 //
 
 import Foundation
@@ -23,28 +22,15 @@ import simd
 public enum RateJoin {
     /// The share of a recording's pictures under a brightness of 30, from what the app logged
     /// while recording (guidance.csv, the tracker's mean brightness of each picture it looked
-    /// at, as a table: `readNumberTable` in the app); nil if the recording has no such log. The
-    /// same of guidance.csv as read so far while recording (`DuringRecordingTracker`).
+    /// at, as a table: `readNumberTable` in the app); nil if the recording has no such log.
     public static func dimShare(_ table: [String: [Double]]) -> Double? {
         guard let brightness = table["brightness"]?.filter({ $0.isFinite && $0 > 0 }),
               brightness.count >= 30 else { return nil }
         return Double(brightness.filter { $0 < 30 }.count) / Double(brightness.count)
     }
 
-    /// "Frames per second by the light": the rate of a pass from the recording's dim share
-    /// (`dimShare`; nil: the recording has no brightness log), and what was done in words.
-    public static func chooseRate(dimShare share: Double?, in config: inout RecordingPassConfig) -> String {
-        guard let share = share else {
-            config.frameRate = 30
-            return "the recording has no brightness log, so every picture is used"
-        }
-        config.frameRate = share > 0.2 ? 15 : 30
-        return String(format: "%.0f %% of the recording is dim, so %@ is used", 100 * share, share > 0.2 ? "every second picture" : "every picture")
-    }
-
     /// The dim stretches of a recording, on the clock of its pictures: brightness (guidance.csv,
-    /// averaged over 1 s) under 30 for at least 4 s. Also of guidance.csv as read so far (while
-    /// recording, `DuringRecordingTracker`).
+    /// averaged over 1 s) under 30 for at least 4 s.
     public static func dimStretches(_ table: [String: [Double]]) -> [ClosedRange<Double>] {
         guard let time = table["timestamp"], let light = table["brightness"], time.count == light.count else { return [] }
         let rows = time.indices.filter { time[$0].isFinite && light[$0].isFinite && light[$0] > 0 }

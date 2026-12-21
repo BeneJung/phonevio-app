@@ -14,31 +14,10 @@
 import Foundation
 import simd
 
-/// The names the methods are shown by, in this one place (in this file because every build of
-/// the app's computations compiles it: the app, the Mac checks, export_check). The app is
-/// PhoneVIO; our own method is Our VIO (5 Dec 2026); ORB-SLAM3 is our plain 1:1 Swift port of
-/// ORB-SLAM3 (commit 4452a3c), the method we compare with.
-/// Only what a person reads: UserDefaults keys, file names and the values the Python reads
-/// (summary.json keys, timing.json's "engine": "own", ...) never take these names.
+/// The name our method is shown by, in this one place. Only what a person reads: UserDefaults
+/// keys, file names and the values the Python reads (summary.json keys) never take it.
 enum MethodNames {
-    /// Our own method, "Our VIO" since 5 Dec 2026. Before: "Own method" (settings) and "Own
-    /// odometry" (results), "PhoneVIO" on 4 Dec until the app took that name alone. The same
-    /// name as its logs use (`OurVIOName.own`, OurVIO/Inputs.swift).
     static let own = OurVIOName.own
-    /// ORB-SLAM3 as the app runs it: the plain Swift port (commit 4452a3c), every option off.
-    static let orbSlam = "ORB-SLAM3"
-    /// How a stored ORB-SLAM3 result is shown when an earlier version of the port computed it.
-    /// App versions before 7 Dec 2026 stored other method names in orbslam3_summary.json
-    /// ("method"), or none at all before 5 Dec 2026; those results stay readable and are shown
-    /// under this name (`orbSlamShown`).
-    static let orbSlamOlderPort = "ORB-SLAM3 (older port)"
-
-    /// The shown name of a stored ORB-SLAM3 result, from its orbslam3_summary.json. Only a result
-    /// stored as the plain port (`orbSlam`) keeps the plain name; any other stored name, or none,
-    /// means it was stored by an earlier app version.
-    static func orbSlamShown(_ info: [String: Any]) -> String {
-        (info["method"] as? String) == orbSlam ? orbSlam : orbSlamOlderPort
-    }
 }
 
 enum TrajectoryFormat: String, CaseIterable {
@@ -215,20 +194,10 @@ func gravityFrame(up: V3, first: StoredPose) -> (A: simd_double3x3, origin: V3)?
 
 /// Whether a recording's folder holds a result of the phone.
 /// `original`: of a trimmed recording, the result of the whole recording instead of its stretch's.
-func hasStoredResult(_ directory: URL, original: Bool = false) -> (full: Bool, preview: Bool, orbSlam3: Bool) {
+func hasStoredResult(_ directory: URL, original: Bool = false) -> (full: Bool, preview: Bool) {
     let folder = original ? directory.appendingPathComponent("phone_vio") : resultsFolder(directory)
     func there(_ name: String) -> Bool { FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) }
-    return (there("trajectory.txt"), there("live_trajectory.txt"), there("orbslam3_trajectory.txt"))
-}
-
-/// Whether the recording was made with the camera alone (5 Dec 2026): its capture.json says
-/// "source": "direct". The same test as `RecordingCapture` (ArkitReference.swift) with the names of
-/// FrameSourceFiles (Helpers/FrameSource.swift), written out here so that this file still builds
-/// with Maths.swift alone (scripts/export_check). Such a recording has no ARKit path.
-func recordedWithoutArkit(_ directory: URL) -> Bool {
-    guard let data = try? Data(contentsOf: directory.appendingPathComponent("capture.json")),
-          let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-    return info["source"] as? String == "direct"
+    return (there("trajectory.txt"), there("live_trajectory.txt"))
 }
 
 /// Writes an export of the recording in `directory` into the new folder `target`: the
@@ -241,7 +210,6 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
     try fm.createDirectory(at: target, withIntermediateDirectories: true)
     var written: [String] = []
     var readme = "Export from PhoneVIO.\n"
-    let direct = recordedWithoutArkit(directory)
     // The stretch of a trimmed recording, unless the original is asked for.
     let trim = options.original ? nil : RecordingTrim.of(directory)
     let results = options.original ? directory.appendingPathComponent("phone_vio") : resultsFolder(directory)
@@ -251,8 +219,6 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
     } else if options.recording {
         // The recording as stored, by hard links where possible: no second copy of the video.
         for name in try fm.contentsOfDirectory(atPath: directory.path).sorted() {
-            // "Video in pieces": the pieces once joined into rgb.mp4 (a method may still read them), and a join under way.
-            if name == "rgb.joining.mp4" || (name == "rgb.parts" && fm.fileExists(atPath: directory.appendingPathComponent("rgb.mp4").path)) { continue }
             if name == RecordingTrim.fileName { continue }   // the trim is the app's, not the recording's
             let source = directory.appendingPathComponent(name), goal = target.appendingPathComponent(name)
             do { try fm.linkItem(at: source, to: goal) } catch { try fm.copyItem(at: source, to: goal) }
@@ -261,45 +227,18 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
         // The result of a stretch is not the recording's.
         try? fm.removeItem(at: RecordingTrim.resultsFolder(target))
         readme += "\nThe recording as the app stored it:\n"
-        if !fm.fileExists(atPath: directory.appendingPathComponent("rgb.mp4").path)
-            && fm.fileExists(atPath: directory.appendingPathComponent("rgb.parts").path) {
-            readme += "rgb.parts/         the video left in pieces (their join failed or found no room): index.csv lists them\n"
-            readme += "                   (piece, first_frame, frames, first_pts_60, first_time, last_time); picture k of piece\n"
-            readme += "                   NNNNNN.mp4 belongs to row first_frame + k of odometry.csv (the phonevio importer reads it)\n"
-        } else {
-            readme += "rgb.mp4            the video\n"
-        }
-        // A recording made with the camera alone (5 Dec 2026) has other columns in odometry.csv,
-        // capture.json, maybe depth.csv, and no confidence pictures. A recording made with ARKit
-        // gets the lines it always had.
-        if direct {
-            readme += "odometry.csv       per frame: time [s], focal lengths and principal point [px], exposure [s], ISO, lens position;\n"
-            readme += "                   no pose (recorded without ARKit)\n"
-            readme += "capture.json       how the camera was set: source, device, format, every setting\n"
-        } else {
-            readme += "odometry.csv       per frame: time [s], ARKit pose, focal lengths and principal point [px]\n"
-        }
+        readme += "rgb.mp4            the video\n"
+        readme += "odometry.csv       per frame: time [s], ARKit pose, focal lengths and principal point [px]\n"
         readme += "camera_matrix.csv  the intrinsics of the last frame\n"
         readme += "imu.csv            time [s], accelerometer [g, Core Motion's sign], gyro [rad/s]\n"
         readme += "guidance.csv, camera.csv   what the app showed and how the camera was set\n"
-        if fm.fileExists(atPath: directory.appendingPathComponent("depth").path) {
-            let confidence = !direct
-                || (try? fm.contentsOfDirectory(atPath: directory.appendingPathComponent("confidence").path))?.isEmpty == false
-            readme += (confidence ? "depth/, confidence/" : "depth/            ") + " LiDAR depth per frame number: 16-bit PNG of millimetres, or the same millimetres packed\n"
-            readme += "                   as depth/NNNNNN.d16z (20-byte header \"P2VD\", version, packing, filter, width, height, size;\n"
-            readme += "                   LZ4 raw blocks of left-neighbour differences, high bytes then low bytes; the phonevio\n"
-            readme += "                   importer reads both)" + (confidence ? "; confidence 0 low to 2 high as 8-bit PNG\n" : "\n")
+        if fm.fileExists(atPath: directory.appendingPathComponent("phone_vio").path) {
+            readme += "phone_vio          the phone's result as stored (first camera frame, time in ns)\n"
         }
-        if direct && fm.fileExists(atPath: directory.appendingPathComponent("depth.csv").path) {
-            readme += "depth.csv          per depth picture: frame, time of the frame and of the depth [s], depth accuracy absolute,\n"
-            readme += "                   quality high, filtered (1 or 0, empty if unknown)\n"
-        }
-        readme += "phone_vio          the phone's result as stored (first camera frame, time in ns)\n"
         if fm.fileExists(atPath: directory.appendingPathComponent("preroll").path) {
             readme += "preroll/000, ...   what the camera and IMU saw before the record button, oldest first, in pieces of 5 s:\n"
             readme += "                   rgb.mp4 smaller than the camera image (the size the passes track at), odometry.csv with the\n"
-            readme += "                   camera's own intrinsics (scale them by the video's height over the camera's), imu.csv; no depth.\n"
-            readme += "                   Only what the odometry still built on when recording started is kept (at most 60 s).\n"
+            readme += "                   camera's own intrinsics (scale them by the video's height over the camera's), imu.csv.\n"
             readme += "                   The results start at the record button all the same.\n"
         }
     }
@@ -309,12 +248,7 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
         let stored = hasStoredResult(directory, original: options.original)
         var sets: [String] = []
         if stored.full { sets.append("") }
-        if stored.orbSlam3 { sets.append("orbslam3_") }
-        // Our own odometry with changed settings (Settings > Advanced), if one was computed.
-        let hasVariant = fm.fileExists(atPath: folder.appendingPathComponent("variant_trajectory.txt").path)
-        if hasVariant && (stored.full || stored.orbSlam3) { sets.append("variant_") }
-        else if hasVariant { sets.insert("variant_", at: 0) }
-        if stored.preview && (options.preview || !(stored.full || stored.orbSlam3)) { sets.append("live_") }
+        if stored.preview && (options.preview || !stored.full) { sets.append("live_") }
         if sets.isEmpty && !options.recording {
             throw NSError(domain: "PhoneVIO", code: 1, userInfo: [NSLocalizedDescriptionKey: "No result is stored for this recording."])
         }
@@ -379,23 +313,13 @@ func exportRecording(_ directory: URL, options: ExportOptions, to target: URL) t
                 readme += "World: the axes of the first camera frame; gravity is not along an axis (summary.json gives the direction \"up\" in this frame).\n"
                 if options.frame == .gravity { readme += "(The frame with z up was asked for, but this result holds no direction of gravity.)\n" }
             }
-            readme += "Files without a prefix are the full result of \(MethodNames.own) from the stored video; live_ is its preview computed while recording; orbslam3_ is ORB-SLAM3 run on the phone on the same recording.\n"
+            readme += "Files without a prefix are the full result of \(MethodNames.own) from the stored video; live_ is its preview computed while recording.\n"
             if options.pathFormats.contains(.tum) { readme += "trajectory_tum.txt     time [s] x y z qx qy qz qw\n" }
             if options.pathFormats.contains(.euroc) { readme += "trajectory_euroc.csv   time [ns], x, y, z, qw, qx, qy, qz\n" }
             if options.pathFormats.contains(.kitti) { readme += "trajectory_kitti.txt   3x4 pose matrix per line, row by row; times in trajectory_kitti_times.txt\n" }
             readme += "map.\(options.mapFormats.map { $0.rawValue }.joined(separator: " / ."))  the map points in the same world, with colour where known\n"
-            if sets.contains("variant_") {
-                readme += "variant_ is \(MethodNames.own) computed once more with changed settings; variant_summary.json names them under \"settings\" and \"settings_changed\".\n"
-            }
             readme += "summary.json           numbers of the computation; its \"up\" refers to the first camera frame\n"
-            if !direct {
-                readme += "                       \"arkit\": how far the engine's own path is from ARKit's (odometry.csv of the recording).\n"
-                readme += "                       \"arkit_assisted\", if present: ARKit was set as the reference, so it chose between several runs and\n"
-                readme += "                       set the size of the stored path. That path is then not the engine's own.\n"
-            } else {
-                // Recorded without ARKit: nothing was compared with ARKit or chosen by it (5 Dec 2026).
-                readme += "                       Recorded without ARKit: no ARKit path, so nothing in it is compared with ARKit or chosen by it.\n"
-            }
+            readme += "                       \"arkit\": how far the engine's own path is from ARKit's (odometry.csv of the recording).\n"
         }
     }
     try readme.write(to: target.appendingPathComponent("README.txt"), atomically: true, encoding: .utf8)
@@ -428,7 +352,9 @@ func exportStretch(_ directory: URL, trim given: RecordingTrim, results: URL, cu
         written.append("rgb.mp4")
     } else {
         throw NSError(domain: "PhoneVIO", code: 2, userInfo: [NSLocalizedDescriptionKey:
-            "The video of this recording is still in pieces, so its trimmed stretch cannot be exported. Export the original instead."])
+            fm.fileExists(atPath: directory.appendingPathComponent("rgb.parts").path)
+                ? "The video of this recording is still in pieces, so its trimmed stretch cannot be exported. Export the original instead."
+                : "This recording has no video, so its trimmed stretch cannot be exported. Export the original instead."])
     }
     // The frame numbers kept (`frame` of odometry.csv): the names of the depth files.
     var kept = Set<Int>()
@@ -451,7 +377,7 @@ func exportStretch(_ directory: URL, trim given: RecordingTrim, results: URL, cu
         case "rgb.mp4", "rgb.joining.mp4", "rgb.parts", "phone_vio", RecordingTrim.fileName:
             continue
         case "preroll":
-            // What was kept from before the record button lies before the stretch if its start is cut.
+            // What was kept from before the record button (older recordings) lies before the stretch if its start is cut.
             if cutsStart { continue }
             try link(source, goal)
         case "depth", "confidence", "distortion":
