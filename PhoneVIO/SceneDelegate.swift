@@ -32,6 +32,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 window.rootViewController = UIHostingController(rootView: NavigationStack {
                     RecordingPage(model: ResultModel(directory: url), title: url.lastPathComponent, recorded: "preview", onDelete: {})
                 })
+            } else if env["P2V_STORY_TIME"] != nil {   // "How Our VIO works" at that film time, paused (StoryPage.swift)
+                window.rootViewController = UIHostingController(rootView: NavigationStack { StoryPage() })
             } else if env["P2V_PREVIEW_SETTINGS"] != nil {
                 window.rootViewController = UIHostingController(rootView: NavigationStack { SettingsPage() })
             }

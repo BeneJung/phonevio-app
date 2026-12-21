@@ -514,6 +514,7 @@ struct RecordingPage: View {
             PageHeading("Recording")
             details
         }
+        if engine == .own { NavigationLink("How \(MethodNames.own) works") { StoryPage() }.textStyle(.label, .accent) }
     }
 
     /// The title; a tap renames the recording. The pencil says so.

@@ -18,6 +18,7 @@ struct SettingsPage: View {
         Form {
             Section(header: Text(MethodNames.own),
                     footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {
+                NavigationLink("How \(MethodNames.own) works") { StoryPage() }
                 Toggle("Loop closing", isOn: $loopClosing)
             }
             Section {

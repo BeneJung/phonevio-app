@@ -7,6 +7,27 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BF4CBACB2E73FB15C5437C91 /* StoryWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7781A7F8D6EB774E076B475 /* StoryWorld.swift */; };
+		BD509420210CA4CE4B679290 /* StoryWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7781A7F8D6EB774E076B475 /* StoryWorld.swift */; };
+		14DBA5ADCF1B43D77810C76F /* StoryScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DD84CEF23EED5BF5CDE387C /* StoryScript.swift */; };
+		25D3C4CD511081485F73F57C /* StoryScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DD84CEF23EED5BF5CDE387C /* StoryScript.swift */; };
+		1B6D4F341DE38658EF024899 /* StoryClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10406D96A964AC16342626A6 /* StoryClock.swift */; };
+		B893E35873E13F0B3599B93A /* StoryClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10406D96A964AC16342626A6 /* StoryClock.swift */; };
+		A64E82372C15AE079648A392 /* StoryCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090ACEEEC65B5E75B62040E2 /* StoryCamera.swift */; };
+		D892FAC3FC8F04C9B77F8565 /* StoryCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090ACEEEC65B5E75B62040E2 /* StoryCamera.swift */; };
+		968C7516FEA04DB7D2DF207D /* StoryDraw.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13753182ADB0AAF64FABF1CB /* StoryDraw.swift */; };
+		4EEF215AE25A20F51B18050C /* StoryDraw.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13753182ADB0AAF64FABF1CB /* StoryDraw.swift */; };
+		D8208CC34BC88EF0575B4E75 /* StoryScenes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3004676CCAA5D9D1AE9774 /* StoryScenes.swift */; };
+		F2B0899898A1E8DCBAB99021 /* StoryScenes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3004676CCAA5D9D1AE9774 /* StoryScenes.swift */; };
+		12C2552B3B88432A485B750E /* StoryScenes+Pictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2120E597CFFB1B2E4526DF /* StoryScenes+Pictures.swift */; };
+		DE367031111E17D2B65534AC /* StoryScenes+Pictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2120E597CFFB1B2E4526DF /* StoryScenes+Pictures.swift */; };
+		EFCA9FCD41F96D558EBC7387 /* StoryScenes+Space.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0E89FAA0610E3FB4ED7702 /* StoryScenes+Space.swift */; };
+		2346B6C4A90A9FD924DBDDBA /* StoryScenes+Space.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0E89FAA0610E3FB4ED7702 /* StoryScenes+Space.swift */; };
+		98A7A2C30014B6E3BC75932F /* StoryScenes+Speed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73A9A1EEAB6F6BF0B4896B0B /* StoryScenes+Speed.swift */; };
+		F485F16308B10761D8C3077B /* StoryScenes+Speed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73A9A1EEAB6F6BF0B4896B0B /* StoryScenes+Speed.swift */; };
+		3DF773857C8EC7238F0FDD1F /* StoryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5865A3D765FA40C58ACD802C /* StoryPage.swift */; };
+		81129080B20CA6800C4770A3 /* StoryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5865A3D765FA40C58ACD802C /* StoryPage.swift */; };
+		16DD26C98996121EF682173D /* StoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 011920D0119945D32C218210 /* StoryTests.swift */; };
 		25BD24F8B3B848ED1190B005 /* ArkitCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */; };
 		90A8F51F2C6E98C180F89809 /* ArkitCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */; };
 		187D11E5C8BA2B8B4B3DDAC1 /* Results.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F10EA36842A5A4DE12D2074 /* Results.swift */; };
@@ -133,6 +154,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		D7781A7F8D6EB774E076B475 /* StoryWorld.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoryWorld.swift; sourceTree = "<group>"; };
+		9DD84CEF23EED5BF5CDE387C /* StoryScript.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoryScript.swift; sourceTree = "<group>"; };
+		10406D96A964AC16342626A6 /* StoryClock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoryClock.swift; sourceTree = "<group>"; };
+		090ACEEEC65B5E75B62040E2 /* StoryCamera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoryCamera.swift; sourceTree = "<group>"; };
+		13753182ADB0AAF64FABF1CB /* StoryDraw.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoryDraw.swift; sourceTree = "<group>"; };
+		9A3004676CCAA5D9D1AE9774 /* StoryScenes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoryScenes.swift; sourceTree = "<group>"; };
+		CB2120E597CFFB1B2E4526DF /* StoryScenes+Pictures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "StoryScenes+Pictures.swift"; sourceTree = "<group>"; };
+		CF0E89FAA0610E3FB4ED7702 /* StoryScenes+Space.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "StoryScenes+Space.swift"; sourceTree = "<group>"; };
+		73A9A1EEAB6F6BF0B4896B0B /* StoryScenes+Speed.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "StoryScenes+Speed.swift"; sourceTree = "<group>"; };
+		5865A3D765FA40C58ACD802C /* StoryPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoryPage.swift; sourceTree = "<group>"; };
+		011920D0119945D32C218210 /* StoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryTests.swift; sourceTree = "<group>"; };
 		BEFCBDB6430655C8C75D6BC6 /* ArkitCamera.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ArkitCamera.swift; sourceTree = "<group>"; };
 		8F10EA36842A5A4DE12D2074 /* Results.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Results.swift; sourceTree = "<group>"; };
 		7A3C0E5B2D9F4A16B8E10C50 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -225,6 +257,23 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		90D73E25F24AAB90093813D0 /* Story */ = {
+			isa = PBXGroup;
+			children = (
+				D7781A7F8D6EB774E076B475 /* StoryWorld.swift */,
+				9DD84CEF23EED5BF5CDE387C /* StoryScript.swift */,
+				10406D96A964AC16342626A6 /* StoryClock.swift */,
+				090ACEEEC65B5E75B62040E2 /* StoryCamera.swift */,
+				13753182ADB0AAF64FABF1CB /* StoryDraw.swift */,
+				9A3004676CCAA5D9D1AE9774 /* StoryScenes.swift */,
+				CB2120E597CFFB1B2E4526DF /* StoryScenes+Pictures.swift */,
+				CF0E89FAA0610E3FB4ED7702 /* StoryScenes+Space.swift */,
+				73A9A1EEAB6F6BF0B4896B0B /* StoryScenes+Speed.swift */,
+				5865A3D765FA40C58ACD802C /* StoryPage.swift */,
+			);
+			path = Story;
+			sourceTree = "<group>";
+		};
 		38045D502561A4C80004F23C /* Models */ = {
 			isa = PBXGroup;
 			children = (
@@ -301,6 +350,7 @@
 				E6406A67CC35C4BB820697DE /* Guidance */,
 				4E708B845EEA7D9174659A0F /* Odometry */,
 				468E7B257E75E8C1EAB59FD0 /* OurVIO */,
+				90D73E25F24AAB90093813D0 /* Story */,
 			);
 			path = PhoneVIO;
 			sourceTree = "<group>";
@@ -334,6 +384,7 @@
 		387B577F25EA5BB900132903 /* PhoneVIOTests */ = {
 			isa = PBXGroup;
 			children = (
+				011920D0119945D32C218210 /* StoryTests.swift */,
 				387B578025EA5BB900132903 /* PhoneVIOTests.swift */,
 				387B578225EA5BB900132903 /* Info.plist */,
 			);
@@ -555,6 +606,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3DF773857C8EC7238F0FDD1F /* StoryPage.swift in Sources */,
+				98A7A2C30014B6E3BC75932F /* StoryScenes+Speed.swift in Sources */,
+				EFCA9FCD41F96D558EBC7387 /* StoryScenes+Space.swift in Sources */,
+				12C2552B3B88432A485B750E /* StoryScenes+Pictures.swift in Sources */,
+				D8208CC34BC88EF0575B4E75 /* StoryScenes.swift in Sources */,
+				968C7516FEA04DB7D2DF207D /* StoryDraw.swift in Sources */,
+				A64E82372C15AE079648A392 /* StoryCamera.swift in Sources */,
+				1B6D4F341DE38658EF024899 /* StoryClock.swift in Sources */,
+				14DBA5ADCF1B43D77810C76F /* StoryScript.swift in Sources */,
+				BF4CBACB2E73FB15C5437C91 /* StoryWorld.swift in Sources */,
 				25BD24F8B3B848ED1190B005 /* ArkitCamera.swift in Sources */,
 				187D11E5C8BA2B8B4B3DDAC1 /* Results.swift in Sources */,
 				83881B1D96053F9E3E519684 /* ArkitReference.swift in Sources */,
@@ -611,6 +672,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				81129080B20CA6800C4770A3 /* StoryPage.swift in Sources */,
+				F485F16308B10761D8C3077B /* StoryScenes+Speed.swift in Sources */,
+				2346B6C4A90A9FD924DBDDBA /* StoryScenes+Space.swift in Sources */,
+				DE367031111E17D2B65534AC /* StoryScenes+Pictures.swift in Sources */,
+				F2B0899898A1E8DCBAB99021 /* StoryScenes.swift in Sources */,
+				4EEF215AE25A20F51B18050C /* StoryDraw.swift in Sources */,
+				D892FAC3FC8F04C9B77F8565 /* StoryCamera.swift in Sources */,
+				B893E35873E13F0B3599B93A /* StoryClock.swift in Sources */,
+				25D3C4CD511081485F73F57C /* StoryScript.swift in Sources */,
+				BD509420210CA4CE4B679290 /* StoryWorld.swift in Sources */,
 				90A8F51F2C6E98C180F89809 /* ArkitCamera.swift in Sources */,
 				53C91CCD4C2C0775107A8550 /* Results.swift in Sources */,
 				79A7DF5BFE55CD91799BB25D /* ArkitReference.swift in Sources */,
@@ -667,6 +738,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				16DD26C98996121EF682173D /* StoryTests.swift in Sources */,
 				387B578125EA5BB900132903 /* PhoneVIOTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
