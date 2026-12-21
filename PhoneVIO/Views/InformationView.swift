@@ -14,11 +14,13 @@ struct SettingsPage: View {
     @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
     @AppStorage(DotGyroUserDefaultsKey) private var followGyro = true
+    @AppStorage(PreviewInStepUserDefaultsKey) private var inStep = false
 
     var body: some View {
         Form {
             Section(header: Text("Tracked points")) {
-                Toggle("Move points with the gyro", isOn: $followGyro)
+                Toggle("Preview in step with the points", isOn: $inStep)
+                Toggle("Move points with the gyro", isOn: $followGyro).disabled(inStep)
             }
             Section(header: Text(MethodNames.own),
                     footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {

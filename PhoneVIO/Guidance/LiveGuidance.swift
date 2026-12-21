@@ -54,6 +54,11 @@ var showsMapPoints: Bool {
 /// on the recording screen (21 Dec 2026).
 let DotSizeUserDefaultsKey = "DotSize"
 var dotSize: Double { UserDefaults.standard.object(forKey: DotSizeUserDefaultsKey) as? Double ?? 1 }
+/// The preview shows only the pictures the tracker worked on, each together with its dots (no
+/// offset between picture and dots, at the tracker's 30 a second; the recording keeps every
+/// picture). A setting to compare, 21 Dec 2026.
+let PreviewInStepUserDefaultsKey = "PreviewInStep"
+var previewInStep: Bool { UserDefaults.standard.bool(forKey: PreviewInStepUserDefaultsKey) }
 /// Whether the dots are moved with the gyro between two tracker results (Oscar's smoothing).
 let DotGyroUserDefaultsKey = "DotGyro"
 var dotsFollowGyro: Bool { UserDefaults.standard.object(forKey: DotGyroUserDefaultsKey) as? Bool ?? true }
@@ -242,6 +247,9 @@ final class LiveGuidance: NSObject {
             button.bottomAnchor.constraint(equalTo: toggle.topAnchor, constant: -8),
         ])
     }
+    /// On the main thread with each picture the tracker worked on, just before its dots are drawn
+    /// (for `previewInStep`).
+    var onTrackedFrame: ((CameraFrame) -> Void)?
     /// Called on the main thread when the phone is held differently.
     var onOrientation: ((HoldOrientation) -> Void)?
     private let holdLock = NSLock()
@@ -454,7 +462,7 @@ final class LiveGuidance: NSObject {
     /// Call for every camera frame, on the main thread. Frames are skipped while the
     /// previous one is still being worked on, so the camera view never waits for this.
     func add(frame: CameraFrame) {
-        if dotsFollowGyro { moveDots(to: frame) }
+        if dotsFollowGyro && !previewInStep { moveDots(to: frame) }
         // Always: the odometry runs from the moment the screen opens, hints on or off.
         guard frame.timestamp - lastProcessed >= frameSpacing else { return }
         busyLock.lock()
@@ -543,8 +551,10 @@ final class LiveGuidance: NSObject {
             self.busyLock.unlock()
             DispatchQueue.main.async {
                 if let shot = shot { self.map.show(shot) }
+                let inStep = previewInStep
+                if inStep { self.onTrackedFrame?(frame) }   // the picture, in the same transaction as its dots
                 self.dotsBase = drawPoints ? (t, drawn, drawnAges) : nil
-                if drawPoints && dotsFollowGyro, let shown = self.lastShownFrame { self.moveDots(to: shown) } else { self.mapPoints.show(drawn, ages: drawnAges) }
+                if drawPoints && dotsFollowGyro && !inStep, let shown = self.lastShownFrame { self.moveDots(to: shown) } else { self.mapPoints.show(drawn, ages: drawnAges) }
                 self.slowFrames = took > self.slowLimit ? self.slowFrames + 1 : 0
                 if self.slowFrames >= 30 && !self.tooSlow {
                     self.tooSlow = true

@@ -27,6 +27,7 @@ class RecordSessionViewController : UIViewController {
     private let source = ArkitCamera()
     private let motionManager = CMMotionManager()
     private var renderer: CameraRenderer?
+    private var lastStepPicture: CFTimeInterval = 0   // when the last picture in step with its points was drawn
     private var updateLabelTimer: Timer?
     private var startedRecording: Date?
     private var dataContext: NSManagedObjectContext!
@@ -98,6 +99,11 @@ class RecordSessionViewController : UIViewController {
         // left the person guessing when it would). A recording started before the map has its
         // path from where the map begins.
         installViewButton()
+        guidance.onTrackedFrame = { [weak self] frame in
+            guard let self = self else { return }
+            self.renderer?.render(frame: frame, camera: self.source, withTransaction: true)
+            self.lastStepPicture = CACurrentMediaTime()
+        }
         // The time label hugs its text, so it can be turned in place.
         timeLabel.constraints.first { $0.firstAttribute == .width && $0.secondItem == nil }?.isActive = false
         guidance.onOrientation = { [weak self] orientation in
@@ -646,7 +652,11 @@ class RecordSessionViewController : UIViewController {
 
     /// Every camera frame, on the main thread, in the order taken.
     private func add(_ frame: CameraFrame) {
-        renderer?.render(frame: frame, camera: source)
+        // In step with the points the tracker's pictures are drawn (`onTrackedFrame`); this one
+        // only if none came for a while (the tracker held up), so the preview never stands still.
+        if !previewInStep || CACurrentMediaTime() - lastStepPicture > 0.15 {
+            renderer?.render(frame: frame, camera: source)
+        }
         guidance.add(frame: frame)
         if startedRecording == nil { preroll.add(frame: frame, neededSince: guidance.neededSince) }
         if startedRecording != nil { datasetEncoder?.add(frame: frame) }

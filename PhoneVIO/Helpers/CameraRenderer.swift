@@ -44,13 +44,16 @@ class CameraRenderer {
         initMetal()
     }
 
-    func render(frame: CameraFrame, camera: ArkitCamera) {
+    /// `withTransaction`: the picture appears with the current Core Animation transaction (for
+    /// dots drawn over it at the same time; `previewInStep`), not on its own.
+    func render(frame: CameraFrame, camera: ArkitCamera, withTransaction: Bool = false) {
         updateVertices(camera: camera)
         updateRGBTexture(frame: frame)
-        renderRGB()
+        renderRGB(withTransaction: withTransaction)
     }
 
-    private func renderRGB() {
+    private func renderRGB(withTransaction: Bool = false) {
+        rgbLayer.presentsWithTransaction = withTransaction
         guard let drawable = rgbLayer.nextDrawable() else { return }
         let renderPassDescriptor = MTLRenderPassDescriptor()
         renderPassDescriptor.colorAttachments[0].texture = drawable.texture
@@ -71,8 +74,14 @@ class CameraRenderer {
         renderEncoder.popDebugGroup()
         renderEncoder.endEncoding()
 
-        commandBuffer.present(drawable)
-        commandBuffer.commit()
+        if withTransaction {
+            commandBuffer.commit()
+            commandBuffer.waitUntilScheduled()
+            drawable.present()
+        } else {
+            commandBuffer.present(drawable)
+            commandBuffer.commit()
+        }
     }
 
     private func initMetal() {
