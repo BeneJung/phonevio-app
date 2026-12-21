@@ -57,6 +57,10 @@ let DotSizeUserDefaultsKey = "DotSize"
 let DotFadeInUserDefaultsKey = "DotFadeIn"
 var dotSize: Double { UserDefaults.standard.object(forKey: DotSizeUserDefaultsKey) as? Double ?? 0.65 }
 var dotsFadeIn: Bool { UserDefaults.standard.bool(forKey: DotFadeInUserDefaultsKey) }
+/// A point is drawn once the tracker has followed it in this many frames in a row (drawing
+/// only: points that come and go at once do not flicker on the screen; 21 Dec 2026).
+let DotMinFramesUserDefaultsKey = "DotMinFrames"
+var dotsMinFrames: Int { UserDefaults.standard.object(forKey: DotMinFramesUserDefaultsKey) as? Int ?? 3 }
 /// Whether the dots are moved with the gyro between two tracker results (Oscar's smoothing).
 let DotGyroUserDefaultsKey = "DotGyro"
 var dotsFollowGyro: Bool { UserDefaults.standard.object(forKey: DotGyroUserDefaultsKey) as? Bool ?? true }
@@ -220,6 +224,7 @@ final class LiveGuidance: NSObject {
     // stepped. In between, each shown frame moves them by the rotation the gyro measured since
     // their frame (x' = K R^T K^-1 x, rotation only): on a recording this halved the distance
     // to where the points really were three frames later (11 to 6 px median). Drawing only.
+    private var dotAge: [Int: Int] = [:]   // tracker frames in a row each point was followed; on `queue`
     private var dotsBase: (t: Double, seen: [CGPoint], other: [CGPoint], seenIDs: [Int], otherIDs: [Int])?   // main thread only
     private var dotGyro: [(t: Double, w: SIMD3<Double>)] = []   // camera axes, rad/s; under dotGyroLock
     private let dotGyroLock = NSLock()
@@ -549,8 +554,13 @@ final class LiveGuidance: NSObject {
                 let checks = stats.brightness < self.dimBelow ? self.tracker.trackChecks : nil
                 let inMap = self.currentLive?.inMap(tracks.map { $0.id }) ?? [Bool](repeating: false, count: tracks.count)
                 let w = CGFloat(image.width), h = CGFloat(image.height)
+                var age: [Int: Int] = [:]
+                for track in tracks { age[track.id] = (self.dotAge[track.id] ?? 0) + 1 }
+                self.dotAge = age
+                let least = dotsMinFrames
                 for (i, track) in tracks.enumerated() {
                     if let checks = checks, checks[i] != true { continue }
+                    if age[track.id, default: 0] < least { continue }
                     let place = CGPoint(x: (CGFloat(track.x) + 0.5) / w, y: (CGFloat(track.y) + 0.5) / h)
                     if inMap[i] { seen.append(place); seenIDs.append(track.id) } else { other.append(place); otherIDs.append(track.id) }
                 }

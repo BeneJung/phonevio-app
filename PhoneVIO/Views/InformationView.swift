@@ -15,12 +15,14 @@ struct SettingsPage: View {
 
     @AppStorage(DotFadeInUserDefaultsKey) private var fadeIn = false
     @AppStorage(DotGyroUserDefaultsKey) private var followGyro = true
+    @AppStorage(DotMinFramesUserDefaultsKey) private var minFrames = 3
 
     var body: some View {
         Form {
             Section(header: Text("Tracked points")) {
                 Toggle("Fade in new points", isOn: $fadeIn)
                 Toggle("Move points with the gyro", isOn: $followGyro)
+                Stepper("Show after \(minFrames) frame\(minFrames == 1 ? "" : "s")", value: $minFrames, in: 1...15)
             }
             Section(header: Text(MethodNames.own),
                     footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {
