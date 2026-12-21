@@ -44,6 +44,7 @@ struct StoryPage: View {
     @State private var dragStart: StoryViewOffset?
     @State private var resetFrom: (offset: StoryViewOffset, date: Date)?
     @State private var showingDetails = false
+    @State private var resumeAfterDetails = false   // the film was playing when the details opened
     @State private var scrubbing: Bool?          // while scrubbing: whether it played before
     @State private var opened = false
     /// The card's words (all chapters' tallest), and the transport, as laid out: the stage gives up
@@ -92,6 +93,16 @@ struct StoryPage: View {
         .navigationTitle("How \(OurVIOName.own) works")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingDetails) { StoryDetails(chapter: chapter) }
+        // The film waits while the details are read, and goes on when they close if it was playing.
+        .onChange(of: showingDetails) { _, showing in
+            if showing {
+                resumeAfterDetails = clock.isPlaying
+                clock.pause()
+            } else if resumeAfterDetails {
+                resumeAfterDetails = false
+                clock.play()
+            }
+        }
         .onAppear(perform: appear)
         .onDisappear { clock.pause() }
         .onChange(of: store.world != nil) { _, ready in if ready { startIfDue() } }
