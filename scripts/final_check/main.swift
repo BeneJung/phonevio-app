@@ -25,6 +25,7 @@ for a in args.dropFirst(3) {
     if kv[0] == "vocab" {   // the place vocabulary for relocalisation (scripts/vocab_train)
         cfg.localMap.vocabulary = try! PlaceVocabulary.load(from: URL(fileURLWithPath: String(kv[1]))); continue
     }
+    if setTrackerOption(&cfg.tracker, String(kv[0]), String(kv[1])) { continue }
     let v = Double(kv[1])!
     switch kv[0] {
     case "seed": cfg.odometry.seed = UInt64(v)

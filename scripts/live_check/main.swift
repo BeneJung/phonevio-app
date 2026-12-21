@@ -67,7 +67,9 @@ func undistortNormalised(_ xd: Double, _ yd: Double) -> (Double, Double) {
 var lag = 0.03      // s of IMU beyond a frame's time that is in when the frame is worked on
 for a in args.dropFirst(3) {
     let kv = a.split(separator: "=")
-    guard kv.count == 2, let v = Double(kv[1]) else { print("bad setting \(a)"); exit(1) }
+    guard kv.count == 2 else { print("bad setting \(a)"); exit(1) }
+    if setTrackerOption(&tcfg, String(kv[0]), String(kv[1])) { continue }
+    guard let v = Double(kv[1]) else { print("bad setting \(a)"); exit(1) }
     switch kv[0] {
     case "seed": cfg.odometry.seed = UInt64(v)
     case "lag": lag = v

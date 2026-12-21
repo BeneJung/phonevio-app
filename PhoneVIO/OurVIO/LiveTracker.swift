@@ -54,6 +54,37 @@ public struct LiveTrackerConfig {
     // The gyro is turned into the camera's axes with it (`addGyro`); the iPhone's by default.
     public var mounting = M3(V3(0, -1, 0), V3(-1, 0, 0), V3(0, 0, -1))
 
+    // Options of the front end (21 Dec 2026), all off by default: off, the tracker is the one before
+    // to the bit.
+    //
+    // Corner quota per tile: the picture is cut into `tileColumns` x `tileRows` tiles and each takes
+    // at most its share of `maxPoints` (the points it already has counted); the threshold is relative
+    // to the strongest free corner of the tile, but never below `tileFloor` of the picture's one.
+    // New corners are taken in turn from the tiles, strongest of each first.
+    public var tileColumns: Int = 0            // 0: no tiles
+    public var tileRows: Int = 0
+    public var tileFloor: Float = 0.1
+    // Settings that follow the picture: a larger Lucas-Kanade window (`wideWindow`) in a dark picture
+    // (mean below `darkBelow`, 0-255) or when the points' motion after the gyro spread by more than
+    // `wideAfter` px in the frame before; a gate for outliers that widens with that spread (3 robust
+    // standard deviations, from `outlier` up to twice it); and a corner threshold that halves (down
+    // to `qualityLeast`) while the picture holds fewer than half of `maxPoints`, and goes back
+    // towards `quality` once it holds most of them.
+    public var adaptiveWindow = false
+    public var adaptiveGate = false
+    public var adaptiveQuality = false
+    public var wideWindow: Int = 21
+    public var darkBelow: Float = 40
+    public var wideAfter: Float = 2.0
+    public var qualityLeast: Float = 0.001
+    // Self-mask: a point that stays put in the picture while the gyro turns the scene past it
+    // (the check of `trackChecks`) sits on something that moves with the phone, the user's hand,
+    // shadow or body, the phone case, or the sensor's own pattern in the dark. It is dropped, and
+    // no new corner is taken in its cell of a `maskCells` x `maskCells * 3 / 4` grid for `maskHold` s.
+    public var selfMask = false
+    public var maskCells: Int = 16
+    public var maskHold: Double = 2.0
+
     public init() {}
 }
 
@@ -225,6 +256,11 @@ public final class LiveTracker {
 
     /// Time markers of the steps (Instruments); none unless set.
     public var markers = OSSignposter.disabled
+    // State of the options (`adaptive...`, `selfMask`).
+    private var spread: Float = 0                 // median distance of the motions after the gyro from their median, last frame
+    private var quality: Float?                   // the corner threshold now (`adaptiveQuality`)
+    private var maskUntil: [Double] = []          // per cell of the self-mask: masked until then
+
     /// The points followed several at a time on the cores, and the corner strengths found
     /// meanwhile (the pass after a recording). Each point is followed on its own, so the results
     /// are the same to the bit; off while recording, to leave the cores to the recording.
@@ -249,6 +285,9 @@ public final class LiveTracker {
         points.removeAll()
         previous = nil
         attitude = matrix_identity_float3x3
+        spread = 0
+        quality = nil
+        maskUntil = []
     }
 
     /// Gyro sample in the device frame of CoreMotion [rad/s]. The back camera image of an
@@ -305,7 +344,19 @@ public final class LiveTracker {
 
     /// One frame. `image` is at working resolution; fx, fy, cx, cy refer to it.
     public func process(image: GrayImage, timestamp: Double, fx: Float, fy: Float, cx: Float, cy: Float) -> LiveTrackerStats {
-        let cfg = config
+        var cfg = config
+        if cfg.adaptiveWindow && (image.mean < cfg.darkBelow || spread > cfg.wideAfter * Float(image.height) / 240) {
+            cfg.window = cfg.wideWindow
+        }
+        if cfg.adaptiveQuality { cfg.quality = quality ?? cfg.quality }
+        // Self-mask grid, cells of the working picture.
+        let maskW = max(cfg.maskCells, 1), maskH = max(cfg.maskCells * 3 / 4, 1)
+        if cfg.selfMask && maskUntil.count != maskW * maskH { maskUntil = [Double](repeating: -.infinity, count: maskW * maskH) }
+        func maskCell(_ x: Float, _ y: Float) -> Int {
+            let i = min(max(Int(x * Float(maskW) / Float(image.width)), 0), maskW - 1)
+            let j = min(max(Int(y * Float(maskH) / Float(image.height)), 0), maskH - 1)
+            return j * maskW + i
+        }
         var stats = LiveTrackerStats()
         stats.timestamp = timestamp
         stats.brightness = image.mean
@@ -375,9 +426,16 @@ public final class LiveTracker {
             // Points that move unlike all others after the gyro prediction are wrong matches
             // or moving objects.
             let common = LiveTracker.median(motion)
+            var gate = cfg.outlier
+            if cfg.adaptiveGate || cfg.adaptiveWindow {
+                var d = motion.map { simd_distance($0, common) }
+                d.sort()
+                spread = d.isEmpty ? 0 : d[d.count / 2]
+                if cfg.adaptiveGate { gate = min(max(cfg.outlier, 3 * 1.4826 * spread), 2 * cfg.outlier) }
+            }
             var kept: [Point] = []
             var flows: [Float] = []
-            for (p, q, pred) in results where simd_distance(q - pred, common) < cfg.outlier {
+            for (p, q, pred) in results where simd_distance(q - pred, common) < gate {
                 var n = p
                 flows.append(simd_distance(q, SIMD2<Float>(p.x, p.y)))
                 n.x = q.x
@@ -389,6 +447,10 @@ public final class LiveTracker {
                 if should >= cfg.checkAfter * Float(image.height) / 240 {
                     n.check = simd_distance(q, n.checkedAt) >= cfg.checkShare * should
                     n.checkedAt = q; n.turned = SIMD2<Float>(0, 0)
+                    if cfg.selfMask && n.check == false {
+                        maskUntil[maskCell(q.x, q.y)] = timestamp + cfg.maskHold
+                        continue
+                    }
                 }
                 if !n.mappable {
                     // A point can be placed in 3D once it has been seen from two places:
@@ -414,8 +476,10 @@ public final class LiveTracker {
         if want > 0 {
             let limit = Int((Float(want) * cfg.detectOver).rounded(.up))
             let existing = points.map { SIMD2<Float>($0.x, $0.y) }
+            let masked: ((SIMD2<Float>) -> Bool)? = cfg.selfMask
+                ? { [maskUntil] c in maskUntil[maskCell(c.x, c.y)] > timestamp } : nil
             let (corners, found) = markers.withIntervalSignpost("tracker corners") {
-                LiveTracker.corners(in: image, existing: existing, limit: limit, cfg: cfg, scores: scores)
+                LiveTracker.corners(in: image, existing: existing, limit: limit, cfg: cfg, scores: scores, masked: masked)
             }
             stats.corners = found
             var base = SIMD2<Float>(0, 0)
@@ -458,6 +522,11 @@ public final class LiveTracker {
                 stats.added += 1
             }
             markers.endInterval("tracker check new", mark)
+        }
+        if cfg.adaptiveQuality {
+            let q = quality ?? config.quality
+            if points.count < cfg.maxPoints / 2 { quality = max(q * 0.5, cfg.qualityLeast) }
+            else if points.count >= cfg.maxPoints * 4 / 5 { quality = min(q * 1.5, config.quality) }
         }
         previous = current
         previousTime = timestamp
@@ -577,7 +646,8 @@ public final class LiveTracker {
     /// Returns the chosen corners and how many candidates passed the threshold.
     /// `scores`: `cornerScores(of:cfg:)` of the same picture, if already there.
     private static func corners(in image: GrayImage, existing: [SIMD2<Float>], limit: Int,
-                        cfg: LiveTrackerConfig, scores: ([Float], Float)? = nil) -> ([SIMD2<Float>], Int) {
+                        cfg: LiveTrackerConfig, scores: ([Float], Float)? = nil,
+                        masked: ((SIMD2<Float>) -> Bool)? = nil) -> ([SIMD2<Float>], Int) {
         let w = image.width, h = image.height
         let b = max(cfg.border, 2)
         let (score, best) = scores ?? cornerScores(of: image, cfg: cfg)
@@ -618,6 +688,10 @@ public final class LiveTracker {
             grid[gy * gw + gx].append(p)
         }
         for p in existing { put(p) }
+        if cfg.tileColumns > 0 && cfg.tileRows > 0 {
+            return tiled(candidates, width: w, height: h, existing: existing, limit: limit, cfg: cfg,
+                         free: free, put: put, masked: masked)
+        }
         // The threshold is relative to the strongest corner in the part of the image that is
         // still free. Relative to the whole image, one lamp in a dark room would rule out
         // every other corner.
@@ -627,6 +701,7 @@ public final class LiveTracker {
         for (v, i) in candidates {
             let p = SIMD2<Float>(Float(i % w), Float(i / w))
             if !free(p) { continue }
+            if let masked = masked, masked(p) { continue }
             if threshold < 0 { threshold = v * cfg.quality }
             if v < threshold { break }
             passed += 1
@@ -634,6 +709,52 @@ public final class LiveTracker {
                 put(p)
                 out.append(p)
             }
+        }
+        return (out, passed)
+    }
+
+    /// `corners` with a quota per tile (`tileColumns` x `tileRows`): each tile takes at most its share
+    /// of `maxPoints` less the points it has; the threshold is relative to the tile's strongest free
+    /// corner, at least `tileFloor` of the picture's. The corners come in turns over the tiles, the
+    /// strongest of each tile first, so the first ones taken are spread over the picture.
+    private static func tiled(_ candidates: [(Float, Int)], width w: Int, height h: Int, existing: [SIMD2<Float>],
+                              limit: Int, cfg: LiveTrackerConfig, free: (SIMD2<Float>) -> Bool,
+                              put: (SIMD2<Float>) -> Void, masked: ((SIMD2<Float>) -> Bool)?) -> ([SIMD2<Float>], Int) {
+        let tc = cfg.tileColumns, tr = cfg.tileRows
+        func tile(_ p: SIMD2<Float>) -> Int {
+            min(Int(p.x) * tc / w, tc - 1) + min(Int(p.y) * tr / h, tr - 1) * tc
+        }
+        let quota = (cfg.maxPoints + tc * tr - 1) / (tc * tr)
+        var room = [Int](repeating: quota, count: tc * tr)
+        for p in existing { room[tile(p)] -= 1 }
+        var global: Float = -1
+        var threshold = [Float](repeating: -1, count: tc * tr)
+        var picked = [[SIMD2<Float>]](repeating: [], count: tc * tr)
+        var passed = 0
+        for (v, i) in candidates {
+            let p = SIMD2<Float>(Float(i % w), Float(i / w))
+            let k = tile(p)
+            if room[k] <= 0 || !free(p) { continue }
+            if let masked = masked, masked(p) { continue }
+            if global < 0 { global = v * cfg.quality }
+            if threshold[k] < 0 { threshold[k] = max(v * cfg.quality, global * cfg.tileFloor) }
+            if v < threshold[k] { room[k] = 0; continue }   // the tile's other candidates are weaker still
+            passed += 1
+            put(p)
+            picked[k].append(p)
+            room[k] -= 1
+        }
+        var out: [SIMD2<Float>] = []
+        var rank = 0
+        while out.count < limit {
+            var any = false
+            for k in 0..<(tc * tr) where rank < picked[k].count {
+                any = true
+                out.append(picked[k][rank])
+                if out.count == limit { break }
+            }
+            if !any { break }
+            rank += 1
         }
         return (out, passed)
     }
