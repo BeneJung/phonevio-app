@@ -70,36 +70,81 @@ final class StoryTests: XCTestCase {
     func testScriptIsWhole() {
         let chapters = StoryScript.chapters()
         XCTAssertEqual(chapters.count, 9)
-        var start = -1.0, sum = 0.0
+        var sum = 0.0
         for c in chapters {
-            XCTAssertGreaterThan(c.start, start)
-            XCTAssertEqual(c.start, sum, accuracy: 1e-9)
-            start = c.start
+            XCTAssertEqual(c.start, sum, accuracy: 1e-9, "chapters follow each other")
             sum += c.duration
             XCTAssertGreaterThanOrEqual(c.still, 0)
             XCTAssertLessThan(c.still, c.duration)
-            XCTAssertLessThanOrEqual(c.chips.count, 4)
             XCTAssertFalse(c.title.isEmpty)
         }
         XCTAssertEqual(sum, StoryScript.length, accuracy: 1e-9)
-        XCTAssertEqual(StoryScript.length, 102, accuracy: 1e-9)
+
+        let steps = StoryScript.steps(baseline: 0.13, pathLength: 11.3, points: 1184, delay: 0.004)
+        XCTAssertEqual(steps.count, StoryScript.stepTiming.count)
+        XCTAssertGreaterThanOrEqual(steps.count, 30)
+        var t = 0.0
+        for (i, s) in steps.enumerated() {
+            XCTAssertEqual(s.id, i)
+            XCTAssertEqual(s.start, t, accuracy: 1e-9, "steps follow each other")
+            t += s.duration
+            XCTAssertGreaterThanOrEqual(s.duration, 4.5, "\(s.title)")
+            XCTAssertLessThanOrEqual(s.duration, 8, "\(s.title)")
+            XCTAssertGreaterThan(s.still, 0.5, "\(s.title)")
+            XCTAssertLessThan(s.still, s.duration, "\(s.title)")
+            XCTAssertFalse(s.title.isEmpty)
+            // Each step's words stand alone: at most two sentences, about 200 characters.
+            let plain = s.plain
+            XCTAssertLessThanOrEqual(plain.count, 200, "\(s.title): \(plain)")
+            XCTAssertLessThanOrEqual(StoryPage.sentences(s.text).count, 2)
+            XCTAssertFalse(plain.contains("{") || plain.contains("**") || plain.contains("[g:"), "\(s.title): markup left in \(plain)")
+            XCTAssertEqual(s.text.filter { $0 == "$" }.count % 2, 0, "\(s.title): formula closed")
+            // At most two coloured terms and two figures.
+            XCTAssertLessThanOrEqual(s.text.components(separatedBy: "[").count - 1, 2, "\(s.title)")
+            XCTAssertLessThanOrEqual(s.text.filter { $0 == "{" }.count - (s.text.contains("_{") ? s.text.components(separatedBy: "_{").count - 1 : 0), 2,
+                                     "\(s.title)")
+        }
+        XCTAssertEqual(t, StoryScript.length, accuracy: 1e-9)
+        // Within a chapter the steps play its beats without a gap; together they play all of them.
+        for c in 0..<StoryScript.beats.count {
+            let own = StoryScript.stepTiming.filter { $0.c == c }
+            XCTAssertFalse(own.isEmpty)
+            XCTAssertEqual(own.first!.from, 0, accuracy: 1e-9)
+            XCTAssertEqual(own.last!.to, StoryScript.beats[c].duration, accuracy: 1e-9, "chapter \(c + 1)")
+            for (a, b) in zip(own, own.dropFirst()) { XCTAssertEqual(a.to, b.from, accuracy: 1e-9, "chapter \(c + 1)") }
+            for s in own { XCTAssertLessThanOrEqual(s.from, s.to) }
+        }
+        print("story steps: \(steps.count), \(storyNumber(StoryScript.length)) s")
+        for s in steps {
+            print(String(format: "story step %d.%d %@ (%.0f s): %@", s.chapter + 1, s.number, s.title, s.duration, s.plain))
+        }
     }
 
-    func testChipsFollowTheCode() {
+    func testWordsFollowTheCode() {
         var pass = RecordingPassConfig()
-        XCTAssertTrue(StoryScript.chapters(pass: pass)[1].chips.contains("up to \(LiveTrackerConfig().maxPoints) points"))
+        XCTAssertTrue(StoryScript.steps(pass: pass)[4].plain.contains("Up to \(LiveTrackerConfig().maxPoints) points"))
         pass.tracker.maxPoints = 123
         pass.odometry.minPoseInliers = 17
         pass.loop.corners = 432
         pass.wholeFitConfig.rounds = 5
-        let changed = StoryScript.chapters(pass: pass)
-        XCTAssertTrue(changed[1].chips.contains("up to 123 points"))
-        XCTAssertTrue(changed[3].chips.contains("17 points must agree"))
-        XCTAssertTrue(changed[6].chips.contains("432 corners"))
-        XCTAssertTrue(changed[5].chips.contains("5 rounds"))
-        XCTAssertTrue(changed[5].chips.contains("sensors 10, 3, 1, 1, 1 × looser"))
+        let changed = StoryScript.steps(pass: pass)
+        func step(_ title: String) -> String { changed.first { $0.title == title }!.plain }
+        XCTAssertTrue(step("Spread over the picture").contains("Up to 123 points"))
+        XCTAssertTrue(step("Where is the camera?").contains("at least 17 points"))
+        XCTAssertTrue(step("Describing a picture").contains("432 corners"))
+        XCTAssertTrue(step("Everything at once").contains("5 rounds"))
+        XCTAssertTrue(step("Sensors, step by step").contains("first trusted 10 times less, then 3 times, then fully"))
+        XCTAssertNil(changed.first { $0.chapter == 6 }!.note)
         pass.loopClosing = false
-        XCTAssertEqual(StoryScript.chapters(pass: pass)[6].extra, "Off in Settings right now")
+        let off = StoryScript.steps(pass: pass).filter { $0.chapter == 6 }
+        XCTAssertEqual(off.filter { $0.note == "Off in Settings right now" }.count, off.count - 1)
+    }
+
+    func testMarkup() {
+        let s = "The [g:gyroscope] says {15 px}, a **corner**: $t_{imu} = !d$."
+        XCTAssertEqual(StoryWords.plain(s), "The gyroscope says 15 px, a corner: timu = d.")
+        XCTAssertEqual(String(StoryWords.attributed(s, size: 17).characters).replacingOccurrences(of: "\u{00A0}", with: " "), "The gyroscope says 15 px, a corner: timu = d.")
+        XCTAssertEqual(StoryPage.sentences("One {0.5 s}. Two $a.b$."), ["One {0.5 s}.", "Two $a.b$."])
     }
 
     func testClock() {
@@ -111,28 +156,45 @@ final class StoryTests: XCTestCase {
         clock.pause(at: d0.addingTimeInterval(5))
         XCTAssertFalse(clock.isPlaying)
         XCTAssertEqual(clock.time(at: d0.addingTimeInterval(50)), 5, accuracy: 1e-9)
-        clock.seek(to: 40, at: d0)
-        XCTAssertEqual(clock.time(at: d0), 40)
-        XCTAssertEqual(clock.chapterIndex, 3)
-        clock.seek(to: 500, at: d0)
+        let starts = StoryScript.stepStarts
+        clock.seek(to: starts[13] + 0.5, at: d0)
+        XCTAssertEqual(clock.stepIndex, 13)
+        XCTAssertEqual(clock.chapterIndex, StoryScript.stepTiming[13].c)
+        clock.seek(to: 5000, at: d0)
         XCTAssertEqual(clock.time(at: d0), clock.length)
         clock.seek(to: -3, at: d0)
         XCTAssertEqual(clock.time(at: d0), 0)
-        clock.seek(to: 100, at: d0)
+        clock.seek(to: clock.length - 2, at: d0)
         clock.play(at: d0)
         XCTAssertEqual(clock.time(at: d0.addingTimeInterval(10)), clock.length, "clamped at the end")
         clock.pause()
-        clock.seek(to: 30, at: d0)
+        clock.seek(to: starts[5] + 2, at: d0)
         clock.step(by: 1, at: d0)
-        XCTAssertEqual(clock.time(at: d0), 32)
+        XCTAssertEqual(clock.time(at: d0), starts[6])
+        clock.seek(to: starts[5] + 2, at: d0)
         clock.step(by: -1, at: d0)
-        XCTAssertEqual(clock.time(at: d0), 22)
-        for (i, c) in StoryScript.timing.enumerated() {
-            XCTAssertEqual(StoryScript.chapter(at: c.start), i)
-            XCTAssertEqual(StoryScript.chapter(at: c.start + c.duration - 1e-6), i)
+        XCTAssertEqual(clock.time(at: d0), starts[5], "back from inside a step: its start")
+        clock.step(by: -1, at: d0)
+        XCTAssertEqual(clock.time(at: d0), starts[4])
+        clock.step(by: 1, still: true, at: d0)
+        XCTAssertEqual(clock.time(at: d0), starts[5] + StoryScript.stepTiming[5].still, accuracy: 1e-9)
+        clock.seek(chapter: 3, at: d0)
+        XCTAssertEqual(clock.time(at: d0), StoryScript.chapterSpan(3).start)
+        XCTAssertEqual(clock.chapterIndex, 3)
+        for (i, s) in starts.enumerated() {
+            XCTAssertEqual(StoryScript.step(at: s), i)
+            XCTAssertEqual(StoryScript.step(at: s + StoryScript.stepTiming[i].duration - 1e-6), i)
+            // The beat time runs on without a jump at every step boundary.
+            if i > 0 {
+                XCTAssertEqual(StoryScript.place(at: s - 1e-9).beat, StoryScript.place(at: s).beat, accuracy: 1e-6, "step \(i)")
+            }
         }
-        XCTAssertEqual(StoryScript.chapter(at: -1), 0)
-        XCTAssertEqual(StoryScript.chapter(at: 1000), 8)
+        XCTAssertEqual(StoryScript.step(at: -1), 0)
+        XCTAssertEqual(StoryScript.chapter(at: 10_000), 8)
+        for (i, b) in StoryScript.beats.enumerated() {
+            XCTAssertEqual(StoryScript.beatChapter(at: b.start), i)
+            XCTAssertEqual(StoryScript.beatChapter(at: b.start + b.duration - 1e-6), i)
+        }
     }
 
     /// What a stage frame costs at each chapter's still, on this machine (the simulator, not a phone):
@@ -141,8 +203,8 @@ final class StoryTests: XCTestCase {
     func testFrameCost() throws {
         let w = StoryTests.world
         var lines: [String] = []
-        for c in StoryScript.chapters() {
-            let t = c.start + c.still
+        for s in StoryScript.steps() {
+            let t = s.start + s.still
             var recorded: [Double] = []
             let view = Canvas { context, size in
                 var g = context
@@ -163,9 +225,9 @@ final class StoryTests: XCTestCase {
             let whole = wholes[2]
             let drawing = recorded.dropFirst().sorted()
             let median = drawing.isEmpty ? 0 : drawing[drawing.count / 2]
-            lines.append(String(format: "%d: drawing %.1f ms, whole %.1f ms", c.id + 1, 1000 * median, 1000 * whole))
+            lines.append(String(format: "%d.%d: drawing %.1f ms, whole %.1f ms", s.chapter + 1, s.number, 1000 * median, 1000 * whole))
         }
-        print("story frame cost: " + lines.joined(separator: "; "))
+        for l in lines { print("story frame cost " + l) }
     }
 
     @MainActor
@@ -181,10 +243,10 @@ final class StoryTests: XCTestCase {
             r.scale = 1
             return r.uiImage?.pngData()
         }
-        for c in StoryScript.chapters() {
-            let t = c.start + c.still
+        for s in StoryScript.steps() {
+            let t = s.start + s.still
             let a = try XCTUnwrap(render(t)), b = try XCTUnwrap(render(t))
-            XCTAssertEqual(a, b, "chapter \(c.id + 1) at \(t) s")
+            XCTAssertEqual(a, b, "step \(s.chapter + 1).\(s.number) at \(t) s")
         }
     }
 }

@@ -2,7 +2,7 @@
 //  StoryScenes+Speed.swift
 //  PhoneVIO
 //
-//  Chapter 8, fast enough for a phone: four tiles, one playing at a time. The figures in the
+//  Chapter 8, fast enough for a phone: four shortcuts, one per step, each over the whole stage. The figures in the
 //  tags were measured (StoryTyped, with their source in code/docs/OWN_VIO.md).
 //
 
@@ -10,52 +10,45 @@ import SwiftUI
 import simd
 
 extension StoryStage {
+    /// One shortcut at a time, over the whole stage: each step of the chapter plays one tile
+    /// (2.5 s of its beats), the next fading in over the last one.
     static func drawSpeed(_ pen: StoryPen, _ f: StoryFrame) {
         let tau = f.tau
         let appear = StoryDraw.envelope(tau, 0, 10.0, fade: 0.4)
         guard appear > 0 else { return }
-        let m = 12.0, gap = 10.0
-        let titles = ["Tracking while you record", "Every core follows points", "A check without iterations", "Only the band of the matrix"]
-        // The playing tile grows: its column and its row take `big` of the grid, eased in and out.
-        let big = 0.64
-        let act = (0..<4).map { i -> Double in
+        let titles = ["Tracking while you record", "All cores at once", "A check without a loop", "Only the band of the matrix"]
+        let m = 14.0
+        let cell = CGRect(x: m, y: m, width: f.size.width - 2 * m, height: f.size.height - 2 * m)
+        // Drawn at a design size and scaled into the stage, so its layout holds on a small stage
+        // and with large text.
+        // About 0.62 of the stage, so what the tile draws shows larger; never smaller than 240 by 250 points.
+        let shrink = max(0.62, 240 * pen.textScale / cell.width, 250 * pen.textScale / cell.height)
+        let design = CGSize(width: cell.width * shrink, height: cell.height * shrink)
+        let current = min(3, Int(tau / 2.5))
+        for i in max(0, current - 1)...current {
             let start = 2.5 * Double(i)
-            return StoryDraw.ease(StoryDraw.envelope(tau, start - 0.2, start + 2.6, fade: 0.45))
-        }
-        let left = 0.5 + (big - 0.5) * (act[0] + act[2] - act[1] - act[3])
-        let top = 0.5 + (big - 0.5) * (act[0] + act[1] - act[2] - act[3])
-        let gw = f.size.width - 2 * m - gap, gh = f.size.height - 2 * m - gap
-        let cw = [gw * left, gw * (1 - left)], ch = [gh * top, gh * (1 - top)]
-        // Each tile is drawn at the playing size and scaled into its cell, so the small ones are
-        // the same picture, smaller (and its text never runs out of the tile).
-        // Never smaller than about 220 x 240 points (more with larger text): on a small stage the
-        // playing tile, too, is drawn at that size and scaled down, so its layout always holds.
-        let design = CGSize(width: max(gw * big, 220 * pen.textScale), height: max(gh * big, 240 * pen.textScale))
-        for i in 0..<4 {
-            let col = i % 2, row = i / 2
-            let cell = CGRect(x: m + (col == 0 ? 0 : cw[0] + gap), y: m + (row == 0 ? 0 : ch[0] + gap), width: cw[col], height: ch[row])
-            let start = 2.5 * Double(i)
-            let active = StoryDraw.envelope(tau, start, start + 2.5, fade: 0.25)
+            // The new tile fades in over the first 0.25 s of its beats; the old one out under it.
+            let o = i == current ? StoryDraw.clamp((tau - start) / 0.25 + (i == 0 ? 1 : 0)) : 1 - StoryDraw.clamp((tau - start - 2.5) / 0.25)
+            guard o > 0.003 else { continue }
             var p = pen
-            p.ctx.opacity = appear * (0.4 + 0.6 * act[i])
+            p.ctx.opacity = appear * o
             p.panel(cell, opacity: 1)
-            if active > 0.5 {
-                p.ctx.stroke(Path(roundedRect: cell, cornerRadius: 12), with: .color(Color.appAccentFill.opacity(0.7 * (active - 0.5) * 2)), lineWidth: 1.4)
-            }
             p.ctx.clip(to: Path(roundedRect: cell, cornerRadius: 12))
             let k = min(cell.width / design.width, cell.height / design.height)
-            p.ctx.translateBy(x: cell.minX, y: cell.minY)
+            p.ctx.translateBy(x: cell.minX + (cell.width - design.width * k) / 2, y: cell.minY)
             p.ctx.scaleBy(x: k, y: k)
-            let r = CGRect(x: 0, y: 0, width: cell.width / k, height: cell.height / k)
-            p.paragraph(titles[i], in: CGRect(x: 12, y: 8, width: r.width - 24, height: 22), size: 14, weight: .bold)
+            let r = CGRect(origin: .zero, size: CGSize(width: design.width, height: cell.height / k))
+            p.paragraph(titles[i], in: CGRect(x: 14, y: 10, width: r.width - 28, height: 22), size: 15, weight: .bold)
+            p.paragraph("✓ same result, digit for digit", in: CGRect(x: 14, y: 32, width: r.width - 28, height: 18), size: 11.5,
+                        colour: StoryColour.accel, opacity: StoryDraw.clamp((tau - start - 0.4) / 0.3))
             let local = StoryDraw.clamp((tau - start) / 2.5)
-            let inner = CGRect(x: 12, y: 36, width: r.width - 24, height: r.height - 46)
+            let inner = CGRect(x: 14, y: 60, width: r.width - 28, height: r.height - 72)
             switch i {
             case 0: tileDuring(p, inner, local, done: tau >= start + 2.5)
             case 1: tileCores(p, f, inner, local, done: tau >= start + 2.5)
             case 2: tileCheck(p, inner, local, tau: tau - start)
             default:
-                let side = min(inner.width, inner.height - 40)
+                let side = min(inner.width, inner.height - 44)
                 matrix(p, CGRect(x: inner.midX - side / 2, y: inner.minY, width: side, height: side),
                        sweep: tau >= start + 0.8 ? (tau - start - 0.8) / 1.6 : -1, opacity: 1, banded: StoryDraw.ease((tau - start - 0.2) / 0.6), tag: false)
                 tagIn(p, "points eliminated first; nothing outside the band is ever stored", inner, local)

@@ -15,12 +15,14 @@ extension StoryStage {
     /// Chapter 1: the walk at 0.43 of real speed, pictures 0 to 90 from 1 s to 8 s.
     static func walkPicture(_ tau: Double) -> Double { StoryDraw.clamp((tau - 1) * 30 * 0.43, 0, 90) }
 
-    /// Chapter 2's picture: still at 90, slow from 90 to 96, then real speed to 171 and 231.
+    /// Chapter 2's picture: still at 90, slow from 90 to 96, then faster to the slipping points
+    /// (150), slow while they turn red and go (to 168), and on to 231.
     static func followPicture(_ tau: Double) -> Double {
         if tau < 4.5 { return 90 }
         if tau < 9.5 { return 90 + (tau - 4.5) / (5.0 / 6.0) }
-        if tau < 12 { return 96 + (tau - 9.5) * 30 }
-        return min(231, 171 + (tau - 12) * 30)
+        if tau < 11 { return 96 + (tau - 9.5) * 36 }
+        if tau < 12.5 { return 150 + (tau - 11) * 12 }
+        return min(231, 168 + (tau - 12.5) * 42)
     }
 
     /// Chapter 3's pictures: the arrows between picture 231 and the one 66 ms later.
@@ -286,6 +288,12 @@ extension StoryStage {
             let since = Double(ki - Int(w.trackSince[ki][i])) / 30
             let e = StoryDraw.entrance(ki > 96 && Int(w.trackSince[ki][i]) > 96 ? since : 1)
             pen.glow(p, radius: (slipping ? 2.6 : 1.7) * e.scale, colour, opacity: e.opacity, halo: 2.4)
+            // Marked: the slipping points while red, and the new ones after the drop for a while.
+            if slipping && ki >= StoryWorld.slipFrom + 3 { pen.ring(p, radius: 8, StoryColour.danger, width: 1.4) }
+            let born = Int(w.trackSince[ki][i])
+            if born > StoryWorld.slipDrop && ki - born < 24 {
+                pen.ring(p, radius: 6, StoryColour.accel, width: 1.2, opacity: 1 - Double(ki - born) / 24)
+            }
         }
         // The dropped ones shrink away over the next pictures.
         if ki >= StoryWorld.slipDrop && ki < StoryWorld.slipDrop + 8 {
@@ -348,7 +356,7 @@ extension StoryStage {
             let k = Int(followPicture(tau))
             pen.tag("\(w.trackIDs[min(w.count - 1, k)].count) points · picture \(k)", at: CGPoint(x: rect.minX + 10, y: rect.minY + 10),
                     anchor: .topLeading, size: 11, opacity: fast)
-            let gate = StoryDraw.envelope(tau, 9.5 + Double(StoryWorld.slipFrom - 96) / 30, 9.5 + Double(StoryWorld.slipDrop + 10 - 96) / 30)
+            let gate = StoryDraw.envelope(tau, 11, 12.5)
             if gate > 0 {
                 pen.tag("more than \(storyNumber(Double(cfg.outlier))) px from the common motion: dropped",
                         at: CGPoint(x: rect.midX, y: rect.maxY - 10), anchor: .bottom, size: 11, colour: StoryColour.ink,
@@ -485,9 +493,9 @@ extension StoryStage {
             }
             let readout = StoryDraw.envelope(tau, 7.5, 11)
             if readout > 0 {
-                pen.tag("delay \(storyNumber(1000 * StoryWorld.delay)) ms", at: CGPoint(x: plot.minX + 4, y: plot.minY + 6), anchor: .topLeading,
+                pen.tag("delay $d$ = \(storyNumber(1000 * StoryWorld.delay)) ms", at: CGPoint(x: plot.minX + 4, y: plot.minY + 6), anchor: .topLeading,
                         size: 13, opacity: readout, edge: StoryColour.gyro)
-                pen.tag("$t_{imu} = t_{frame} + $delay", at: CGPoint(x: plot.maxX - 4, y: plot.minY + 6), anchor: .topTrailing, size: 12, opacity: readout)
+                pen.tag("$t_{imu} = t_{frame} + d$", at: CGPoint(x: plot.maxX - 4, y: plot.minY + 6), anchor: .topTrailing, size: 12, opacity: readout)
             }
             let biasTag = StoryDraw.envelope(tau, 6.9, 7.9)
             if biasTag > 0 {

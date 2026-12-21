@@ -99,8 +99,8 @@ extension StoryStage {
         }
         room(pen, pr, opacity: 0.55, points: nil, gridOpacity: 0.05)
         let s = spaceState(f)
-        if f.c == 4 { metreGrid(pen, pr, opacity: StoryDraw.clamp((f.tau - 5.4) / 1.2)) }
-        if f.c >= 5 { metreGrid(pen, pr, opacity: f.c == 8 ? 1 : 0.8) }
+        if f.c == 4 { metreGrid(pen, pr, opacity: StoryDraw.clamp((f.tau - 5.4) / 1.2), stage: f.size) }
+        if f.c >= 5 { metreGrid(pen, pr, opacity: f.c == 8 ? 1 : 0.8, stage: f.size) }
         mapPoints(pen, f, s)
         path(pen, f, s)
         switch f.c {
@@ -290,7 +290,8 @@ extension StoryStage {
                 rays.move(to: c0); rays.addLine(to: x); rays.move(to: c1); rays.addLine(to: x)
             }
             pen.ctx.stroke(rays, with: .color(StoryColour.ink.opacity(0.07 * cross)), lineWidth: 0.6)
-            pen.tag("$!d × (!X − !p) = !0$", at: CGPoint(x: f.size.width / 2, y: 18), anchor: .top, size: 13, opacity: cross)
+            // Left of the picture inset (top right), so the two never meet.
+            pen.tag("$!d × (!X − !p) = !0$", at: CGPoint(x: f.size.width * 0.31, y: 18), anchor: .top, size: 13, opacity: cross, within: f.bounds)
         }
         // The ruler on the first step.
         let ruler = StoryDraw.envelope(tau, 6.4, 16.0, fade: 0.4)
@@ -572,15 +573,16 @@ extension StoryStage {
             }
         }
         // The bias dials.
-        let dials = StoryDraw.envelope(tau, 0.3, 11.8)
+        let dials = StoryDraw.envelope(tau, 0.3, 11.8) * (f.stepInChapter == 4 ? 1 - StoryDraw.clamp(f.local / 0.4) : 1)
         let share = round < 0 ? 0 : (1 - s.drift) / (1 - StoryPathVersion.fitted.drift)
-        pen.gauge(centre: CGPoint(x: f.size.width - 110, y: 50), radius: 22, value: 0.3 + 0.35 * share, label: "gyro bias", colour: StoryColour.gyro, opacity: dials)
+        pen.gauge(centre: CGPoint(x: f.size.width - 44 - 66 * pen.textScale, y: 50), radius: 22, value: 0.3 + 0.35 * share, label: "gyro bias", colour: StoryColour.gyro, opacity: dials)
         pen.gauge(centre: CGPoint(x: f.size.width - 44, y: 50), radius: 22, value: 0.7 - 0.3 * share, label: "accel. bias", colour: StoryColour.accel, opacity: dials)
         if round >= 0 {
             pen.tag("fitting the whole recording, round \(round + 1) of \(wf.rounds)", at: CGPoint(x: f.size.width / 2, y: f.size.height - 14),
                     anchor: .bottom, size: 12, opacity: StoryDraw.envelope(tau, 2, 10.4))
         }
-        let m = StoryDraw.envelope(tau, 3, 9.2)
+        // Small in the corner; the step on solving shows it large instead (StoryScenes.swift).
+        let m = StoryDraw.envelope(tau, 3, 11.8) * (f.stepInChapter == 4 ? 1 - StoryDraw.clamp(f.local / 0.4) : 1)
         let side = min(110, f.size.width * 0.27)
         if m > 0 { matrix(pen, CGRect(x: 18, y: 18, width: side, height: side),
                           sweep: round < 0 ? -1 : (tau - 2 - 2 * Double(round)) / 2, opacity: m, banded: 1, tag: true) }
@@ -755,7 +757,8 @@ extension StoryStage {
               opacity: StoryDraw.clamp((tau - 2.6) / 0.3), edge: StoryColour.tie)
         // For one point: its description in each picture, the differing bits marked.
         let bits = Brief.pairs.count
-        let strip = StoryDraw.clamp((tau - 3.4) / 0.4)
+        // While the step on matching plays (2 to 3.4 s of the chapter), gone for the check after it.
+        let strip = StoryDraw.envelope(tau, 2.3, 3.45, fade: 0.25)
         if strip > 0 {
             let rows = 4, cols = bits / rows
             let cw = min(4.0, (2 * wdt + gap) / Double(cols))
@@ -782,7 +785,7 @@ extension StoryStage {
     static func resultBeats(_ pen: StoryPen, _ f: StoryFrame, _ s: SpaceState) {
         let w = f.world, pr = f.projector, tau = f.tau
         // The figures count up.
-        let count = StoryDraw.clamp((tau - 3.5) / 2)  // done by the still at 6 s, so the figures match the chips
+        let count = StoryDraw.clamp((tau - 3.5) / 2)  // done by the still at 6 s, so the figures match the card
         if count > 0 {
             let e = StoryDraw.ease(count)
             let length = String(format: "%.1f m", w.pathLength * e)

@@ -303,7 +303,7 @@ enum StoryMath {
         return out
     }
 
-    private static func maths(_ m: String, size: CGFloat) -> AttributedString {
+    static func maths(_ m: String, size: CGFloat) -> AttributedString {
         var out = AttributedString()
         func add(_ ch: Character, bold: Bool, level: Int, upright: Bool = false) {
             var a = AttributedString(String(ch))
@@ -338,6 +338,98 @@ enum StoryMath {
             bold = false
             i += 1
         }
+        return out
+    }
+}
+
+/// The card's words: plain sentences with a little markup, set so the eye finds what matters.
+///
+/// - `**term**`: a term, semibold;
+/// - `{figure}`: a number with its unit, semibold, tabular digits, in the accent colour;
+/// - `[g:…]`, `[a:…]`, `[p:…]`, `[r:…]`: words in the picture's colour for the gyroscope, the
+///   accelerometer, the path and what is dropped (a darker form on the white card in light mode);
+/// - `$…$`: a formula (StoryMath).
+///
+/// VoiceOver reads the sentence as written, without the marks.
+enum StoryWords {
+    enum Tone: Character { case gyro = "g", accel = "a", path = "p", reject = "r" }
+
+    static func colour(_ tone: Tone) -> Color {
+        switch tone {
+        case .gyro: return adaptive(light: UIColor(red: 0x00 / 255, green: 0x6C / 255, blue: 0xA6 / 255, alpha: 1), dark: UIColor(StoryColour.gyro))
+        case .accel: return adaptive(light: UIColor(red: 0x00 / 255, green: 0x7D / 255, blue: 0x5A / 255, alpha: 1), dark: UIColor(StoryColour.accel))
+        case .path: return adaptive(light: UIColor(red: 0xB4 / 255, green: 0x55 / 255, blue: 0x00 / 255, alpha: 1), dark: UIColor.systemOrange)
+        case .reject: return Color.appDanger
+        }
+    }
+
+    private static func adaptive(light: UIColor, dark: UIColor) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    /// The sentence without its marks; a formula's marks (`!`, `^`, `_`, braces) taken out too.
+    static func plain(_ s: String) -> String {
+        var out = ""
+        var inMaths = false
+        var chars = Array(s)[...]
+        while let ch = chars.first {
+            chars = chars.dropFirst()
+            if ch == "$" { inMaths.toggle(); continue }
+            if inMaths {
+                if "!^_{}".contains(ch) { continue }
+                out.append(ch); continue
+            }
+            if ch == "*" && chars.first == "*" { chars = chars.dropFirst(); continue }
+            if ch == "{" || ch == "}" || ch == "]" { continue }
+            if ch == "[", chars.count >= 2, Tone(rawValue: chars.first!) != nil, chars.dropFirst().first == ":" {
+                chars = chars.dropFirst(2); continue
+            }
+            out.append(ch)
+        }
+        return out
+    }
+
+    /// The sentence set for the card, at `size` points (the body size, for the formulas).
+    static func attributed(_ s: String, size: CGFloat) -> AttributedString {
+        var out = AttributedString()
+        var bold = false, figure = false
+        var tone: Tone? = nil
+        var run = ""
+        func flush() {
+            guard !run.isEmpty else { return }
+            // A figure stays on one line with its unit.
+            var a = AttributedString(figure ? run.replacingOccurrences(of: " ", with: "\u{00A0}") : run)
+            if figure {
+                a.font = Font.body.weight(.semibold).monospacedDigit()
+                a.foregroundColor = tone.map(colour) ?? Color.appAccent
+            } else {
+                if bold || tone != nil { a.font = Font.body.weight(.semibold) }
+                if let t = tone { a.foregroundColor = colour(t) }
+            }
+            out += a
+            run = ""
+        }
+        var chars = Array(s)[...]
+        while let ch = chars.first {
+            chars = chars.dropFirst()
+            switch ch {
+            case "$":
+                flush()
+                let end = chars.firstIndex(of: "$") ?? chars.endIndex
+                // A formula is not broken across lines: its spaces do not break.
+                out += StoryMath.maths(String(chars[chars.startIndex..<end]).replacingOccurrences(of: " ", with: "\u{00A0}"), size: size)
+                chars = end < chars.endIndex ? chars[(end + 1)...] : chars[end...]
+            case "*" where chars.first == "*":
+                chars = chars.dropFirst(); flush(); bold.toggle()
+            case "{": flush(); figure = true
+            case "}": flush(); figure = false
+            case "[" where chars.count >= 2 && Tone(rawValue: chars.first!) != nil && chars.dropFirst().first == ":":
+                flush(); tone = Tone(rawValue: chars.first!); chars = chars.dropFirst(2)
+            case "]" where tone != nil: flush(); tone = nil
+            default: run.append(ch)
+            }
+        }
+        flush()
         return out
     }
 }

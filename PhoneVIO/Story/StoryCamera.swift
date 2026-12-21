@@ -80,12 +80,12 @@ extension StoryCamera {
 
     /// The film's own camera at film time t, the last 0.6 s of a chapter blending into the next.
     static func film(_ t: Double, world: StoryWorld?) -> StoryCamera {
-        let c = StoryScript.chapter(at: t)
-        let timing = StoryScript.timing[c]
+        let c = StoryScript.beatChapter(at: t)
+        let timing = StoryScript.beats[c]
         let own = chapterCamera(c, t - timing.start, world: world)
         let blend = 0.6
         let end = timing.start + timing.duration
-        if c + 1 < StoryScript.timing.count && t > end - blend {
+        if c + 1 < StoryScript.beats.count && t > end - blend {
             let next = chapterCamera(c + 1, 0, world: world)
             return mix(own, next, StoryDraw.ease((t - (end - blend)) / blend))
         }

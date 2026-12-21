@@ -3,8 +3,9 @@
 //  PhoneVIO
 //
 //  The one clock of "How Our VIO works": everything on the stage is a function of the film
-//  time it gives. It publishes only whether it plays and the chapter, so the card redraws on a
-//  chapter change and not on every frame; the stage reads `time(at:)` in its TimelineView.
+//  time it gives. It publishes only whether it plays and the step (with its chapter), so the
+//  card redraws on a step change and not on every frame; the stage reads `time(at:)` in its
+//  TimelineView.
 //
 
 import Foundation
@@ -12,6 +13,7 @@ import Combine
 
 final class StoryClock: ObservableObject {
     @Published private(set) var isPlaying = false
+    @Published private(set) var stepIndex = 0
     @Published private(set) var chapterIndex = 0
     /// Called when playing crosses into a new chapter (the haptic tick).
     var onChapterBoundary: ((Int) -> Void)?
@@ -24,7 +26,7 @@ final class StoryClock: ObservableObject {
     private(set) var endedAt: Date?
     private var boundaryTimer: Timer?
 
-    init(length: Double = StoryScript.length, boundaries: [Double] = StoryScript.timing.map(\.start)) {
+    init(length: Double = StoryScript.length, boundaries: [Double] = StoryScript.stepStarts) {
         self.length = length
         self.boundaries = boundaries
     }
@@ -71,22 +73,31 @@ final class StoryClock: ObservableObject {
         if isPlaying { schedule() }
     }
 
-    /// To the start of the chapter `by` chapters on (or back); back from inside a chapter goes to its start first.
-    func step(by delta: Int, at date: Date = Date()) {
+    /// To the start of the step `by` steps on (or back); back from more than 1 s into a step goes to its start first.
+    /// `still`: to the step's still instead of its start (Reduce Motion).
+    func step(by delta: Int, still: Bool = false, at date: Date = Date()) {
         let now = time(at: date)
-        let c = StoryScript.chapter(at: now)
-        var target = c + delta
-        if delta < 0 && now - boundaries[c] > 1.0 { target = c + delta + 1 }
+        let s = StoryScript.step(at: now)
+        var target = s + delta
+        if delta < 0 && !still && now - boundaries[s] > 1.0 { target = s + delta + 1 }
         target = max(0, min(boundaries.count - 1, target))
-        seek(to: boundaries[target], at: date)
+        seek(to: boundaries[target] + (still ? StoryScript.stepTiming[target].still : 0), at: date)
+    }
+
+    /// To a chapter's first step (its still with `still`).
+    func seek(chapter c: Int, still: Bool = false, at date: Date = Date()) {
+        let first = StoryScript.chapterSpan(c).first
+        seek(to: boundaries[first] + (still ? StoryScript.stepTiming[first].still : 0), at: date)
     }
 
     private func updateChapter() {
-        let c = StoryScript.chapter(at: anchorTime)
+        let s = StoryScript.step(at: anchorTime)
+        if s != stepIndex { stepIndex = s }
+        let c = StoryScript.stepTiming[s].c
         if c != chapterIndex { chapterIndex = c }
     }
 
-    /// A timer for the next chapter boundary or the end, so the card changes without a per-frame publish.
+    /// A timer for the next step boundary or the end, so the card changes without a per-frame publish.
     private func schedule() {
         boundaryTimer?.invalidate()
         guard isPlaying else { return }
