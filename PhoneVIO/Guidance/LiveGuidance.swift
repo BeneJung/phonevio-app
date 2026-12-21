@@ -153,6 +153,10 @@ final class LiveGuidance: NSObject {
     // It lets the person see the reserve shrink before any message is due.
     private let meter = UIProgressView(progressViewStyle: .bar)
     private let meterFull: Float = 100  // mappable points shown as a full bar (Peter Lehmann, 20 Dec 2026; was 120)
+    // The bar moves smoothly (21 Dec 2026): new corners come in batches, and the bar jumped by
+    // them. Each tracker frame (30 a second) it goes a quarter of the way to the new value, so a
+    // jump is spread over about a fifth of a second; a drop to red still shows within that.
+    private var meterShown: Float?
     // Below this mean image value (0-255) only points that have been seen to move with the
     // scene are drawn: in a dark picture many sit on the sensor's own pattern (LiveTracker,
     // `stuckBelow`). Drawing only; the odometry gets every point (docs/OWN_VIO.md, "The size
@@ -539,10 +543,14 @@ final class LiveGuidance: NSObject {
     private func showMeter(_ mappable: Int?, _ level: GuidanceLevel, _ stats: LiveTrackerStats) {
         guard let mappable = mappable else {
             meter.isHidden = true
+            meterShown = nil
             return
         }
         meter.isHidden = false
-        meter.progress = min(Float(mappable) / meterFull, 1)
+        let target = min(Float(mappable) / meterFull, 1)
+        let shown = meterShown.map { $0 + 0.25 * (target - $0) } ?? target
+        meterShown = shown
+        meter.progress = shown
         switch level {
         case .ok: meter.progressTintColor = .systemGreen
         case .warning: meter.progressTintColor = .systemYellow
