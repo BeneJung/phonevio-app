@@ -12,7 +12,7 @@ import simd
 extension StoryStage {
     static func drawSpeed(_ pen: StoryPen, _ f: StoryFrame) {
         let tau = f.tau
-        let appear = StoryDraw.envelope(tau, 0, 10.5, fade: 0.4)
+        let appear = StoryDraw.envelope(tau, 0, 10.0, fade: 0.4)
         guard appear > 0 else { return }
         let m = 12.0, gap = 10.0
         let wide = f.size.width > f.size.height * 1.1
@@ -156,7 +156,7 @@ extension StoryStage {
         pen.text("Jacobi sweeps", at: CGPoint(x: spinC.x, y: spinC.y + 14), anchor: .top, size: 9, opacity: 0.7)
         let lit = StoryDraw.clamp((local - 0.25) / 0.1)
         // `pairTooFlat`, Odometry.swift: the smallest eigenvalue of 2I - a a^T - b b^T from |a|^2, |b|^2 and a.b.
-        pen.paragraph("2 − m₊ from |a|², |b|², a·b", in: CGRect(x: r.minX + r.width * 0.38, y: spinC.y - 14, width: r.width * 0.62, height: 30),
+        pen.paragraph("2 − m₊ from\n|a|², |b|², a·b", in: CGRect(x: r.minX + r.width * 0.38, y: spinC.y - 14, width: r.width * 0.62, height: 30),
                       size: 10, colour: StoryColour.accel, opacity: 0.35 + 0.65 * lit)
         pen.text("one line, same answer", at: CGPoint(x: r.minX + r.width * 0.69, y: spinC.y + 16), anchor: .top, size: 9, opacity: 0.7 * lit)
         tagIn(pen, "\(StoryTyped.flatCheckBefore) to \(StoryTyped.flatCheckAfter), the same answer in \(StoryTyped.flatCheckPairs) pairs", r, local)

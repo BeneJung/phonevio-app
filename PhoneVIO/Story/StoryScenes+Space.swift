@@ -229,12 +229,12 @@ extension StoryStage {
         let kfs = w.keyframes.filter { $0 >= w.k0 && $0 <= k }
         for (i, kf) in kfs.enumerated() {
             let recent = i >= kfs.count - od.window
-            pen.frustum(cameraPlace(kf, w, s), w.rotation[kf], size: 0.12, projector: pr, colour: StoryColour.ink,
-                        opacity: recent ? 0.75 : 0.22, filled: true, width: 0.8)
+            pen.frustum(cameraPlace(kf, w, s), w.rotation[kf], size: tau < 6 ? 0.03 : 0.1, projector: pr, colour: StoryColour.ink,
+                        opacity: recent ? 0.7 : 0.1, filled: recent, width: 0.7)
         }
         // The current camera.
         let pk = cameraPlace(k, w, s)
-        pen.frustum(pk, w.rotation[k], size: tau < 6 ? 0.09 : 0.22, projector: pr, colour: StoryColour.ink, opacity: 1, width: 1.3)
+        pen.frustum(pk, w.rotation[k], size: tau < 6 ? 0.04 : 0.2, projector: pr, colour: StoryColour.ink, opacity: 1, width: 1.3)
 
         // 0 to 3 s: turning on the spot, as the gyro says; twelve rays; the parallax gauge.
         let fan = StoryDraw.envelope(tau, 0.3, 3.4)
@@ -276,7 +276,7 @@ extension StoryStage {
                 pen.arrow(c0, e, StoryColour.gyro, width: 2, opacity: tri * StoryDraw.clamp((tau - 3.4) / 0.4), head: 8)
             }
             let second = StoryDraw.clamp((tau - 3.9) / 0.3)
-            pen.frustum(p1, w.rotation[w.k0], size: 0.09, projector: pr, colour: StoryColour.ink, opacity: second, width: 1.3)
+            pen.frustum(p1, w.rotation[w.k0], size: 0.04, projector: pr, colour: StoryColour.ink, opacity: second, width: 1.3)
             pen.tag("first step = 1 unit", at: CGPoint(x: (c0.x + c1.x) / 2, y: max(c0.y, c1.y) + 22), anchor: .top, size: 11,
                     opacity: tri * StoryDraw.clamp((tau - 4.1) / 0.3), within: f.bounds)
         }
@@ -291,7 +291,7 @@ extension StoryStage {
             pen.tag("d × (X − p) = 0", at: CGPoint(x: f.size.width / 2, y: 18), anchor: .top, size: 13, opacity: cross)
         }
         // The ruler on the first step.
-        let ruler = StoryDraw.envelope(tau, 6.4, 16.5)
+        let ruler = StoryDraw.envelope(tau, 6.4, 16.0, fade: 0.4)
         if ruler > 0, let c0 = pr.point(p0), let c1 = pr.point(p1) {
             pen.line(c0, c1, StoryColour.ink, width: 2.5, opacity: ruler)
             let unknown = StoryDraw.clamp((tau - 14.5) / 0.4)
@@ -317,7 +317,7 @@ extension StoryStage {
             pen.gauge(centre: CGPoint(x: 52, y: 60), radius: 28, value: v, label: "gyro bias", colour: StoryColour.gyro, opacity: bias)
         }
         // 14.5 to 16: the end does not meet the start.
-        let gap = StoryDraw.clamp((tau - 14.5) / 0.3)
+        let gap = StoryDraw.clamp((tau - 14.5) / 0.3) * StoryDraw.clamp((16 - tau) / 0.4)
         if gap > 0, let e = pr.point(cameraPlace(w.count - 1, w, s)), let b = pr.point(cameraPlace(w.loopPairs.first?.a ?? 0, w, s)) {
             let pulse = 0.55 + 0.45 * sin(2 * .pi * (tau - 14.5) * 1.5)
             pen.line(e, b, StoryColour.danger, width: 2, opacity: gap * pulse, dash: [4, 3])
@@ -380,7 +380,7 @@ extension StoryStage {
             let spans = align.spans
             let span = tau < 1.25 || spans.count < 2 ? spans[0] : spans[1]
             let h = Int((span * 30).rounded())
-            let gain = 8.0
+            let gain = 4.0
             let dial = StoryDraw.ease((tau - 2.5) / 2.3)
             let drawnScale = StoryWorld.unitScale + (1 - StoryWorld.unitScale) * dial
             for j in 0..<3 {
@@ -404,7 +404,7 @@ extension StoryStage {
             }
             let g = StoryDraw.envelope(tau, 2.5, 5.4)
             if g > 0 {
-                pen.gauge(centre: CGPoint(x: 52, y: 60), radius: 28, value: dial, label: "scale", colour: StoryColour.accel, opacity: g)
+                pen.gauge(centre: CGPoint(x: 46, y: 88), radius: 26, value: dial, label: "scale", colour: StoryColour.accel, opacity: g)
             }
             pen.tag("stencils of three pictures, \(storyNumber(span)) s apart", at: CGPoint(x: f.size.width / 2, y: 18), anchor: .top, size: 11,
                     opacity: StoryDraw.envelope(tau, 0.2, 2.5))
@@ -412,13 +412,13 @@ extension StoryStage {
                     size: 11, opacity: StoryDraw.envelope(tau, 2.6, 5.1), edge: StoryColour.accel)
         }
         // 5 to 7.5 s: to its true size; the ruler; gravity.
-        let ruler = StoryDraw.envelope(tau, 5.3, 12.5)
+        let ruler = StoryDraw.envelope(tau, 5.3, 9.9)
         if ruler > 0, let c0 = pr.point(cameraPlace(0, w, s)), let c1 = pr.point(cameraPlace(w.k0, w, s)) {
             pen.line(c0, c1, StoryColour.ink, width: 2.5, opacity: ruler)
             pen.tag(String(format: "1 unit = %.2f m", w.baseline), at: CGPoint(x: (c0.x + c1.x) / 2, y: (c0.y + c1.y) / 2 - 10), anchor: .bottom,
                     size: 11, opacity: ruler, edge: StoryColour.accel, within: f.bounds)
         }
-        let grav = StoryDraw.envelope(tau, 5.6, 12.5)
+        let grav = StoryDraw.envelope(tau, 5.6, 9.9)
         if grav > 0, let c = pr.point(pk) {
             let settle = StoryDraw.spring(tau - 6.0, w: 6)
             let tilt = (1 - settle) * 0.6
@@ -429,7 +429,7 @@ extension StoryStage {
             }
         }
         // 10 to 12 s: the lever arm, in a close-up of the phone.
-        let lever = StoryDraw.envelope(tau, 10, 12.1, fade: 0.3)
+        let lever = StoryDraw.envelope(tau, 10, 11.95, fade: 0.3)
         if lever > 0 { leverArm(pen, f, opacity: lever) }
     }
 
@@ -530,7 +530,7 @@ extension StoryStage {
         let pass = RecordingPassConfig()
         let wf = pass.wholeFitConfig
         let every = pass.wholeFitEvery
-        let o = StoryDraw.envelope(tau, 0, 12.6, fade: 0.6)
+        let o = StoryDraw.envelope(tau, 0, 12.0, fade: 0.6)
         let nodes = Array(stride(from: w.k0, to: w.count, by: every))
         let round = s.round
         // How loose the motion sensors are in this round (10, 3, 1, 1 times), drawn as sag.
@@ -680,7 +680,7 @@ extension StoryStage {
                 if let p = pr.point(cameraPlace(k - back, w, s)) { pen.glow(p, radius: 3.2 * (1 - Double(back) / 45), StoryColour.ink, opacity: o * (1 - Double(back) / 40)) }
             }
             pen.tag("loop closed", at: CGPoint(x: f.size.width / 2, y: f.size.height - 14), anchor: .bottom, size: 12,
-                    opacity: StoryDraw.envelope(tau, 10.6, 12.6), edge: StoryColour.tie)
+                    opacity: StoryDraw.envelope(tau, 10.6, 12.0), edge: StoryColour.tie)
         }
     }
 
@@ -734,8 +734,9 @@ extension StoryStage {
             }
         }
         let shown = Int(Double(found.count) * StoryDraw.clamp((tau - 2.6) / 1.6))
-        for (a, b) in found.prefix(shown) {
-            p.line(a, b, StoryColour.tie, width: 0.6, opacity: 0.45)
+        // Every match marked in the later picture; a line across for every fifth, so the two can be read.
+        for (n, (a, b)) in found.prefix(shown).enumerated() {
+            if n % 5 == 0 { p.line(a, b, StoryColour.tie, width: 0.6, opacity: 0.35) }
             p.dot(b, radius: 1.6, StoryColour.tie)
         }
         p.tag("\(shown) matches (\(lp.minMatches) needed)", at: CGPoint(x: f.size.width / 2, y: left.maxY + 8), anchor: .top, size: 11,
@@ -748,6 +749,7 @@ extension StoryStage {
             let cw = min(4.0, (2 * wdt + gap) / Double(cols))
             let x0 = f.size.width / 2 - cw * Double(cols) / 2
             let y0 = left.maxY + 36
+            p.panel(CGRect(x: x0 - 8, y: y0 - 8, width: cw * Double(cols) + 16, height: Double(2 * rows + 1) * (cw + 0.5) + 44), opacity: 1, radius: 8)
             var differ = 0
             for b in 0..<bits {
                 let one = StoryDraw.hash(b, 61) < 0.5
@@ -758,8 +760,8 @@ extension StoryStage {
                     p.ctx.fill(Path(r), with: .color((flip ? StoryColour.tie : StoryColour.ink).opacity(strip * (value ? 0.9 : 0.18))))
                 }
             }
-            p.text("\(bits) comparisons around one point, in each picture: \(differ) differ (at most \(lp.maxHamming))",
-                   at: CGPoint(x: f.size.width / 2, y: y0 + Double(2 * rows + 1) * (cw + 0.5) + 4), anchor: .top, size: 10, weight: .semibold, opacity: strip)
+            p.paragraph("\(bits) comparisons around one point in each picture: \(differ) differ (at most \(lp.maxHamming))",
+                        in: CGRect(x: x0, y: y0 + Double(2 * rows + 1) * (cw + 0.5) + 2, width: cw * Double(cols), height: 30), size: 10, opacity: strip)
         }
     }
 
@@ -781,7 +783,7 @@ extension StoryStage {
             p.text("ARKit (reference)", at: CGPoint(x: legend.x + 24, y: legend.y + 18), anchor: .leading, size: 12, weight: .semibold)
         }
         // The figures count up.
-        let count = StoryDraw.clamp((tau - 4) / 2.5)
+        let count = StoryDraw.clamp((tau - 3.5) / 2)  // done by the still at 6 s, so the figures match the chips
         if count > 0 {
             let e = StoryDraw.ease(count)
             let length = String(format: "%.1f m", w.pathLength * e)

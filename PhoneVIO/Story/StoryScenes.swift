@@ -110,11 +110,11 @@ enum StoryStage {
                                curve: bottom, curveOpacity: 0, space: 1 - StoryDraw.ease(tau / 0.8))
         case 2:
             return StoryLayout(picture: fit43(unit(0.03, 0.03, 0.94, 0.45, s)), pictureOpacity: 1,
-                               curve: unit(0.03, 0.51, 0.94, 0.46, s), curveOpacity: 1, space: 0)
+                               curve: unit(0.03, 0.51, 0.94, 0.46, s), curveOpacity: StoryDraw.clamp(tau / 0.4), space: 0)
         case 3:
             return StoryLayout(picture: fit43(unit(0.62, 0.03, 0.35, 0.24, s), alignX: 1, alignY: 0),
-                               pictureOpacity: 1 - StoryDraw.ease((tau - 10) / 1),
-                               curve: unit(0.03, 0.51, 0.94, 0.46, s), curveOpacity: 0, space: StoryDraw.ease(tau / 0.8))
+                               pictureOpacity: StoryDraw.clamp((tau - 0.3) / 0.6) * (1 - StoryDraw.ease((tau - 10) / 1)),
+                               curve: unit(0.03, 0.51, 0.94, 0.46, s), curveOpacity: 0, space: 1)
         case 4:
             return StoryLayout(picture: fit43(unit(0.62, 0.03, 0.35, 0.24, s), alignX: 1, alignY: 0), pictureOpacity: 0,
                                curve: unit(0.03, 0.70, 0.94, 0.27, s), curveOpacity: StoryDraw.envelope(tau, 0, 10.2, fade: 0.5), space: 1)

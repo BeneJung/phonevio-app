@@ -344,7 +344,7 @@ extension StoryStage {
             pen.tag(text, at: CGPoint(x: rect.midX, y: rect.maxY - 10), anchor: .bottom, size: 11, opacity: slow, edge: StoryColour.gyro)
             pen.tag("picture \(k0) → \(k0 + 1)", at: CGPoint(x: rect.minX + 10, y: rect.minY + 10), anchor: .topLeading, size: 11, opacity: slow)
         }
-        let fast = StoryDraw.envelope(tau, 9.6, 14.5)
+        let fast = StoryDraw.envelope(tau, 9.6, 14.0)
         if fast > 0 {
             let k = Int(followPicture(tau))
             pen.tag("\(w.trackIDs[min(w.count - 1, k)].count) points · picture \(k)", at: CGPoint(x: rect.minX + 10, y: rect.minY + 10),
