@@ -79,8 +79,17 @@ struct SessionList: View {
         NavigationStack {
             Group {
                 if viewModel.sessions.isEmpty {
-                    ContentUnavailableView("No recordings yet", systemImage: "video",
-                                           description: Text("Tap New recording to make the first one. It will appear here with its path and map."))
+                    ContentUnavailableView {
+                        Label("No recordings yet", systemImage: "video")
+                    } description: {
+                        Text("Tap New recording to make the first one. It will appear here with its path and map.")
+                    } actions: {
+                        // Nothing to look at yet: the film of the method is the thing to open.
+                        NavigationLink { StoryPage() } label: {
+                            Label("Inside \(MethodNames.own)", systemImage: "play.circle.fill")
+                        }
+                        .tint(Color.appAccent)
+                    }
                 } else {
                     List {
                         ForEach(viewModel.sessions, id: \.objectID) { recording in
@@ -124,6 +133,14 @@ struct SessionList: View {
             // Back from a recording's page: its trim and path may have changed.
             .onAppear { rowsRefresh += 1 }
             .toolbar {
+                // The film of the method: opposite the gear, on the app's first page.
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { StoryPage() } label: {
+                        Text("Inside \(MethodNames.own)")
+                    }
+                    .accessibilityLabel("Inside \(MethodNames.own)")
+                    .tint(Color.appText)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
