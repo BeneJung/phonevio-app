@@ -66,9 +66,20 @@ final class ArkitCamera: NSObject, ARSessionDelegate {
 
     /// Maps normalised picture coordinates (0...1, sensor orientation) to normalised coordinates
     /// of a view of `viewportSize` on a screen turned as `orientation`, filling the view.
+    ///
+    /// It depends only on the turn, the view's size and the picture's size, so it is kept once
+    /// known: `lastFrame` is weak and ARKit may have let the frame go by the time a picture is
+    /// drawn (with the preview in step with the points a few ms later). The identity in its place
+    /// showed the sensor's picture unturned, stretched over the view, for a frame (21 Dec 2026).
     func displayTransform(for orientation: UIInterfaceOrientation, viewportSize: CGSize) -> CGAffineTransform {
-        lastFrame?.displayTransform(for: orientation == .unknown ? .portrait : orientation, viewportSize: viewportSize) ?? .identity
+        let turn = orientation == .unknown ? .portrait : orientation
+        if let known = knownTransform, known.turn == turn, known.size == viewportSize { return known.transform }
+        guard let frame = lastFrame else { return knownTransform?.transform ?? .identity }
+        let transform = frame.displayTransform(for: turn, viewportSize: viewportSize)
+        knownTransform = (turn, viewportSize, transform)
+        return transform
     }
+    private var knownTransform: (turn: UIInterfaceOrientation, size: CGSize, transform: CGAffineTransform)?   // main thread
 
     /// On the main thread (the session's delegate queue is not set), in ARKit's order.
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
