@@ -15,7 +15,7 @@ import SwiftUI
 import simd
 import os
 
-final class MapView: UIView {
+final class MapView: UIView, UIGestureRecognizerDelegate {
     /// Called on a single tap. Set, a tap answers at once: the double tap that resets the view is
     /// switched off, since it would hold every single tap back until it is sure no second follows.
     var onTap: (() -> Void)? { didSet { arrangeTaps() } }
@@ -30,7 +30,12 @@ final class MapView: UIView {
     /// Other paths in the same world, drawn thinner under the one shown (other engines' results).
     var others: [(path: [SIMD3<Float>], colour: UIColor)] = [] { didSet { setNeedsDisplay() } }
     /// A place on the path that is marked: where the camera was at the moment the video shows.
-    var marker: SIMD3<Float>? { didSet { setNeedsDisplay() } }
+    /// Drawn on layers of its own over the map, so that following the video frame by frame does
+    /// not draw the map's points again.
+    var marker: SIMD3<Float>? { didSet { if marker != oldValue { updateMarker() } } }
+    /// The camera's viewing direction at the marker: drawn as a frustum there, else as a dot.
+    var markerForward: SIMD3<Float>? { didSet { if markerForward != oldValue { updateMarker() } } }
+    private let markerFill = CAShapeLayer(), markerLines = CAShapeLayer(), markerTop = CAShapeLayer()
     /// The camera's viewing direction at the start of the path, for its frustum there (a result's
     /// first pose). Live, the direction of the first picture of the map with a path is taken.
     var startForward: SIMD3<Float>? { didSet { setNeedsDisplay() } }
@@ -45,11 +50,16 @@ final class MapView: UIView {
     private var yaw: Float = 0.5
     private var pitch: Float = 0.6
     private var zoom: Float = 1
+    /// How far the view is moved by two fingers: in the map's units along the screen's right and down,
+    /// so that zooming keeps what is under the fingers in place.
+    private var shift = SIMD2<Float>(0, 0)
     private var reference: SIMD3<Float>?   // a horizontal direction that stays, so the view does not turn with the camera
     private var centre = SIMD3<Float>(0, 0, 0)
     private var radius: Float = 1
     private var hasExtent = false
-    private var maxDrawn: Int { large ? 3000 : 600 }   // the small map has 150 points of side: more cannot be told apart (fewer since 17 Dec 2026: less drawing on the main thread)
+    /// Points drawn at most instead of the view's own number (the result page's map filled in from the mesh).
+    var pointLimit: Int? { didSet { setNeedsDisplay() } }
+    private var maxDrawn: Int { pointLimit ?? (large ? 3000 : 600) }   // the small map has 150 points of side: more cannot be told apart (fewer since 17 Dec 2026: less drawing on the main thread)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -60,8 +70,24 @@ final class MapView: UIView {
         layer.masksToBounds = true
         isAccessibilityElement = true
         accessibilityLabel = "Map of the recording so far"
-        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(panned)))
-        addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+        // One finger turns the view, two move it; two also pinch, at the same time.
+        let turn = UIPanGestureRecognizer(target: self, action: #selector(panned))
+        turn.maximumNumberOfTouches = 1
+        addGestureRecognizer(turn)
+        let move = UIPanGestureRecognizer(target: self, action: #selector(moved))
+        move.minimumNumberOfTouches = 2
+        move.delegate = self
+        addGestureRecognizer(move)
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        pinch.delegate = self
+        addGestureRecognizer(pinch)
+        for l in [markerFill, markerLines, markerTop] {
+            l.lineJoin = .round
+            l.fillColor = nil
+            l.strokeColor = UIColor.systemYellow.cgColor
+            layer.addSublayer(l)
+        }
+        markerFill.strokeColor = nil
         doubleTap.addTarget(self, action: #selector(doubleTapped))
         doubleTap.numberOfTapsRequired = 2
         arrangeTaps()
@@ -82,7 +108,11 @@ final class MapView: UIView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// Back to the standard view: not turned, not zoomed.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        (g is UIPinchGestureRecognizer && other is UIPanGestureRecognizer) || (g is UIPanGestureRecognizer && other is UIPinchGestureRecognizer)
+    }
+
+    /// Back to the standard view: not turned, not zoomed, not moved, the map in the middle.
     func resetView() {
         doubleTapped()
     }
@@ -92,7 +122,7 @@ final class MapView: UIView {
         liveStart = nil
         reference = nil
         hasExtent = false
-        yaw = 0.5; pitch = 0.6; zoom = 1
+        yaw = 0.5; pitch = 0.6; zoom = 1; shift = .zero
         setNeedsDisplay()
     }
 
@@ -130,14 +160,29 @@ final class MapView: UIView {
         setNeedsDisplay()
     }
 
+    @objc private func moved(_ g: UIPanGestureRecognizer) {
+        guard let k = projection()?.k, k > 0 else { return }
+        let d = g.translation(in: self)
+        g.setTranslation(.zero, in: self)
+        shift += SIMD2<Float>(Float(d.x), Float(d.y)) / k
+        setNeedsDisplay()
+    }
+
     @objc private func pinched(_ g: UIPinchGestureRecognizer) {
-        zoom = min(max(zoom * Float(g.scale), 0.3), 12)
+        let before = projection()?.k ?? 0
+        zoom = min(max(zoom * Float(g.scale), 0.3), 40)
         g.scale = 1
+        // What is between the fingers stays there.
+        if before > 0, let after = projection()?.k, after > 0, g.numberOfTouches >= 2 {
+            let at = g.location(in: self)
+            let from = SIMD2<Float>(Float(at.x - bounds.width / 2), Float(at.y - bounds.height / 2))
+            shift += from / after - from / before
+        }
         setNeedsDisplay()
     }
 
     @objc private func doubleTapped() {
-        yaw = 0.5; pitch = 0.6; zoom = 1
+        yaw = 0.5; pitch = 0.6; zoom = 1; shift = .zero
         setNeedsDisplay()
     }
 
@@ -174,11 +219,72 @@ final class MapView: UIView {
         let above = simd_cross(right, into)
         let w = Float(bounds.width), h = Float(bounds.height)
         let k = min(w, h) / (2.3 * radius) * zoom
-        let centre = self.centre
+        let centre = self.centre, shift = self.shift
         return ({ q in
             let d = q - centre
-            return CGPoint(x: CGFloat(w / 2 + k * simd_dot(d, right)), y: CGFloat(h / 2 - k * simd_dot(d, above)))
+            return CGPoint(x: CGFloat(w / 2 + k * (simd_dot(d, right) + shift.x)), y: CGFloat(h / 2 + k * (shift.y - simd_dot(d, above))))
         }, k)
+    }
+
+    /// A camera as a frustum on the screen: its tip and the four corners of its image plane, the
+    /// top edge last two (the pyramid SLAM viewers draw, as ORB-SLAM3's DrawCurrentCamera: image
+    /// plane w x 0.75 w at 0.6 w ahead). Only the viewing direction and gravity are known, not the
+    /// roll: the image plane is level.
+    private func frustumOnScreen(at position: SIMD3<Float>, looking forward: SIMD3<Float>, shot s: LiveMapSnapshot,
+                                 view: (place: (SIMD3<Float>) -> CGPoint, k: Float)) -> (CGPoint, [CGPoint]) {
+        let ahead = simd_normalize(forward)
+        var side = simd_cross(ahead, simd_normalize(s.up))
+        if simd_length(side) < 1e-3 { side = abs(ahead.x) < 0.9 ? SIMD3<Float>(1, 0, 0) : SIMD3<Float>(0, 1, 0) }
+        side = simd_normalize(side)
+        let lift = simd_cross(side, ahead)
+        // A size in the room, so that it zooms with the map: 20 cm wide once there is a scale,
+        // else a share of the map's extent; kept between 10 and 24 points on the screen
+        // (36 on the large map), so that it neither vanishes nor covers the map.
+        let world = s.metric ? Float(0.2) : 0.08 * radius
+        let onScreen = min(max(world * view.k, 10), large ? 36 : 24)
+        let halfW = onScreen / view.k / 2, halfH = 0.75 * halfW
+        let depth = 0.6 * 2 * halfW
+        let signs: [(Float, Float)] = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        return (view.place(position), signs.map { view.place(position + depth * ahead + $0.0 * halfW * side + $0.1 * halfH * lift) })
+    }
+
+    /// The marker's layers: a yellow frustum where the camera was at the video's frame, or a dot
+    /// without its direction. Only these layers change when the video moves on.
+    private func updateMarker() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let marker = marker, let s = shot, let view = projection() else {
+            for l in [markerFill, markerLines, markerTop] { l.path = nil }
+            return
+        }
+        if let forward = markerForward {
+            let (apex, corners) = frustumOnScreen(at: marker, looking: forward, shot: s, view: view)
+            let plane = CGMutablePath()
+            plane.addLines(between: corners)
+            plane.closeSubpath()
+            markerFill.path = plane
+            markerFill.fillColor = UIColor.systemYellow.withAlphaComponent(0.25).cgColor
+            let lines = CGMutablePath()
+            lines.addPath(plane)
+            for c in corners { lines.move(to: apex); lines.addLine(to: c) }
+            markerLines.path = lines
+            markerLines.lineWidth = large ? 2 : 1.5
+            markerLines.strokeColor = UIColor.systemYellow.cgColor
+            let top = CGMutablePath()
+            top.addLines(between: [corners[2], corners[3]])
+            markerTop.path = top
+            markerTop.lineWidth = large ? 3.5 : 2.5
+        } else {
+            let c = view.place(marker)
+            let dot = CGPath(ellipseIn: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12), transform: nil)
+            markerFill.path = dot
+            markerFill.fillColor = UIColor.systemYellow.cgColor
+            markerLines.path = dot
+            markerLines.lineWidth = 1.5
+            markerLines.strokeColor = UIColor.black.cgColor
+            markerTop.path = nil
+        }
     }
 
     /// Middle and size of what is shown: medians, so that a few far points do not shrink
@@ -204,6 +310,8 @@ final class MapView: UIView {
     }
 
     override func draw(_ rect: CGRect) {
+        // Where the camera was at the video's frame: on its own layers, over what is drawn here.
+        updateMarker()
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         let lost = shot.map { $0.maps > 0 && !$0.located } ?? false
         ctx.setFillColor(UIColor.black.withAlphaComponent(0.62).cgColor)
@@ -260,21 +368,7 @@ final class MapView: UIView {
         // image plane w x 0.75 w at 0.6 w ahead). Only the viewing direction and gravity are known,
         // not the roll: the image plane is drawn level. Its top edge is thicker.
         func frustum(at position: SIMD3<Float>, looking forward: SIMD3<Float>, colour: UIColor, fill: Bool) {
-            let ahead = simd_normalize(forward)
-            var side = simd_cross(ahead, simd_normalize(s.up))
-            if simd_length(side) < 1e-3 { side = abs(ahead.x) < 0.9 ? SIMD3<Float>(1, 0, 0) : SIMD3<Float>(0, 1, 0) }
-            side = simd_normalize(side)
-            let lift = simd_cross(side, ahead)
-            // A size in the room, so that it zooms with the map: 20 cm wide once there is a scale,
-            // else a share of the map's extent; kept between 10 and 24 points on the screen
-            // (36 on the large map), so that it neither vanishes nor covers the map.
-            let world = s.metric ? Float(0.2) : 0.08 * radius
-            let onScreen = min(max(world * view.k, 10), large ? 36 : 24)
-            let halfW = onScreen / view.k / 2, halfH = 0.75 * halfW
-            let depth = 0.6 * 2 * halfW
-            let apex = place(position)
-            let signs: [(Float, Float)] = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
-            let corners = signs.map { place(position + depth * ahead + $0.0 * halfW * side + $0.1 * halfH * lift) }
+            let (apex, corners) = frustumOnScreen(at: position, looking: forward, shot: s, view: view)
             ctx.setLineJoin(.round)
             if fill {
                 ctx.setFillColor(colour.withAlphaComponent(0.25).cgColor)
@@ -313,15 +407,6 @@ final class MapView: UIView {
         // The camera now as a frustum, green (red while lost); the start as one in white.
         frustum(at: s.position, looking: s.forward, colour: lost ? .systemRed : .systemGreen, fill: true)
 
-        // Where the camera was at the moment the video shows.
-        if let marker = marker {
-            let c = place(marker)
-            ctx.setFillColor(UIColor.systemYellow.cgColor)
-            ctx.fillEllipse(in: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12))
-            ctx.setStrokeColor(UIColor.black.cgColor)
-            ctx.setLineWidth(1.5)
-            ctx.strokeEllipse(in: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12))
-        }
 
         // Texts.
         if lost {

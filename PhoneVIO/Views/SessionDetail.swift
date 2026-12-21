@@ -49,6 +49,12 @@ final class ResultModel: ObservableObject, ResultDisplay {
     @Published private(set) var trim: RecordingTrim?
     /// Engines to compute once what is stored has been read (after a new trim).
     private var computeAfterLoad: [ResultEngine] = []
+    /// The map filled in from the mesh between its points (Guidance/DenseCloud.swift), per
+    /// engine, for the result it was made from (its revision). Only for display and map_dense.ply.
+    @Published private(set) var dense: [ResultEngine: (revision: Int, cloud: DenseCloud.Result)] = [:]
+    private var densifying: Set<ResultEngine> = []
+    /// The revision of the result each engine's stored path was read for.
+    private var trackRevision: [ResultEngine: Int] = [:]
 
     init(directory: URL, afterRecording: Bool = false) {
         self.directory = directory
@@ -109,6 +115,7 @@ final class ResultModel: ObservableObject, ResultDisplay {
         computeAfterLoad = new == nil ? [] : Array(Set(had + [.own])).sorted { $0.rawValue < $1.rawValue }.filter { engines.contains($0) }
         states = [:]
         tracks = [:]
+        dense = [:]
         loaded = false
         loading = false
         load()
@@ -146,11 +153,45 @@ final class ResultModel: ObservableObject, ResultDisplay {
     }
 
     /// An engine's path as stored, with its times.
+    /// Fills in the map of `engine`'s full result from the mesh between its points, once per
+    /// result, away from the main thread; ours is also written as map_dense.ply beside map.ply.
+    /// Needs the stored path and the frames' intrinsics. Nothing of the result changes.
+    func densify(_ engine: ResultEngine) {
+        let now = state(engine)
+        guard now.full, let shot = now.summary?.shot, shot.points.count >= 3, let track = tracks[engine],
+              trackRevision[engine] == now.revision,
+              let frames = frames, !densifying.contains(engine), dense[engine]?.revision != now.revision else { return }
+        densifying.insert(engine)
+        let revision = now.revision, directory = self.directory
+        DispatchQueue.global(qos: .utility).async {
+            var views: [DenseCloud.View] = []
+            for k in track.t.indices {
+                let f = frames.index(at: track.t[k])
+                views.append(DenseCloud.View(p: track.p[k], q: track.q[k], fx: frames.fx[f], fy: frames.fy[f], cx: frames.cx[f], cy: frames.cy[f]))
+            }
+            let cloud = DenseCloud.build(points: shot.points, colors: shot.colors, views: views, metric: shot.metric)
+            if engine == .own && !cloud.points.isEmpty {
+                try? plyText(cloud.points.map { V3($0) }, colors: cloud.colors)
+                    .write(to: resultsFolder(directory).appendingPathComponent("map_dense.ply"), atomically: true, encoding: .utf8)
+            }
+            DispatchQueue.main.async {
+                self.densifying.remove(engine)
+                // A newer result came meanwhile: that one is filled when asked for.
+                if self.state(engine).revision == revision { self.dense[engine] = (revision, cloud) }
+            }
+        }
+    }
+
     private func readTrack(_ engine: ResultEngine) {
-        let directory = self.directory
+        let directory = self.directory, revision = state(engine).revision
         DispatchQueue.global(qos: .userInitiated).async {
             let track = PathTrack(directory: directory, engine: engine)
-            DispatchQueue.main.async { self.tracks[engine] = track }
+            DispatchQueue.main.async {
+                self.tracks[engine] = track
+                self.trackRevision[engine] = revision
+                // Ours is filled in at once, so that map_dense.ply is there and the switch is quick.
+                if engine == .own { self.densify(engine) }
+            }
         }
     }
 
@@ -173,12 +214,34 @@ final class ResultModel: ObservableObject, ResultDisplay {
         return out
     }
 
-    /// The moment the video shows, on the clock of the frames and paths. Video seconds are camera
-    /// frames / 60 (VideoEncoder), which is the recording's time: ARKit delivers 60 frames a second.
-    func recordingTime(video seconds: Double) -> Double? { frames?.t.first.map { $0 + seconds } }
+    /// The moment the video shows, on the clock of the frames and paths: the time of the row of
+    /// the picture shown, picture k being row k (Guidance/VideoFrameClock.swift, `VideoPictureTimes`),
+    /// and the rest of the moment past that picture. Until the pictures' times are read, or if they
+    /// do not pair with the rows, video seconds are taken as seconds since the first row.
+    func recordingTime(video seconds: Double) -> Double? {
+        guard let frames = frames, let first = frames.t.first else { return nil }
+        guard let pictures = video.pictureTimes, pictures.count == frames.t.count else { return first + seconds }
+        let k = nearest(pictures, seconds)
+        return frames.t[k] + seconds - pictures[k]
+    }
 
     /// The other way: where in the video a moment of the recording is.
-    func videoTime(recording t: Double) -> Double? { frames?.t.first.map { t - $0 } }
+    func videoTime(recording t: Double) -> Double? {
+        guard let frames = frames, let first = frames.t.first else { return nil }
+        guard let pictures = video.pictureTimes, pictures.count == frames.t.count else { return t - first }
+        let k = frames.index(at: t)
+        return pictures[k] + t - frames.t[k]
+    }
+
+    /// The index of the value in `sorted` nearest to `x`.
+    private func nearest(_ sorted: [Double], _ x: Double) -> Int {
+        var lo = 0, hi = sorted.count - 1
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if sorted[mid] <= x { lo = mid } else { hi = mid }
+        }
+        return abs(sorted[lo] - x) <= abs(sorted[hi] - x) ? lo : hi
+    }
 
     // MARK: ResultDisplay
 
@@ -334,6 +397,19 @@ struct FrameTable {
 final class VideoLink: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var time = 0.0          // s into the video
+    /// The frame shown, for what is drawn over the video (Guidance/VideoFrameClock.swift).
+    let frames = VideoFrameClock()
+    /// When each picture is shown, s into the video, in order; nil until read.
+    @Published private(set) var pictureTimes: [Double]?
+
+    /// Reads when each picture of the recording's video is shown, away from the main thread.
+    func readPictureTimes(_ directory: URL) {
+        guard pictureTimes == nil else { return }
+        Task.detached(priority: .utility) {
+            let times = await VideoPictureTimes.read(directory.appendingPathComponent("rgb.mp4"))
+            await MainActor.run { self.pictureTimes = times }
+        }
+    }
     private(set) var shown = CGSize(width: 4, height: 3)    // the picture as shown, upright
     private(set) var sensor = CGSize(width: 4, height: 3)   // ... and as stored
     private(set) var held = HoldOrientation.portrait
@@ -349,6 +425,7 @@ final class VideoLink: ObservableObject {
             if seconds.isFinite, let self = self, abs(seconds - self.time) > 0.01 { self.time = seconds }
         }
         self.player = player
+        frames.attach(to: player.currentItem)
     }
 
     /// Plays only `range` (s into the video), or the whole video (nil), and moves to its start.
@@ -431,11 +508,19 @@ struct RecordingPage: View {
         ScrollView {
             Group {
                 if twoColumns {
-                    HStack(alignment: .top, spacing: 20) {
-                        VStack(alignment: .leading, spacing: 14) { pictures }
-                            .frame(maxWidth: .infinity)
-                        VStack(alignment: .leading, spacing: 14) { figures }
-                            .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
+                        // Map and video side by side on a wide screen (21 Dec 2026), the picture fitted
+                        // into the map's height; under them the figures.
+                        HStack(alignment: .top, spacing: 20) {
+                            MapPanel(model: model, video: model.video)
+                                .frame(maxWidth: .infinity)
+                            if !RecordingPage.previewWithoutVideo {
+                                VideoCard(model: model, video: model.video, heightShare: MapPanel.heightShare)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        figures
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 14) {
@@ -479,19 +564,15 @@ struct RecordingPage: View {
         .onDisappear { if onDone == nil { model.cancel() } }
     }
 
-    /// The verdict, the map and the video: the left column where there are two.
+    /// The verdict and the map, on a tall screen (on a wide one the page lays them out itself).
     @ViewBuilder private var pictures: some View {
         // No switch to a page of ARKit's own (21 Dec 2026): ARKit is the blue path on the map, shown
         // or hidden from the legend, and its comparison is in the details.
         if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
         MapPanel(model: model, video: model.video)
-        if twoColumns && !RecordingPage.previewWithoutVideo {
-            PageHeading("Video")
-            VideoCard(model: model, video: model.video)
-        }
     }
 
-    /// The figures, the computing and the details: the right column where there are two.
+    /// The figures, the computing and the details: under the map (and the video on a wide screen).
     @ViewBuilder private var figures: some View {
         if let summary = state.summary {
             ResultTiles(summary: summary)
@@ -509,7 +590,7 @@ struct RecordingPage: View {
         if !RecordingPage.previewWithoutVideo {
             if !twoColumns {
                 PageHeading("Video")
-                VideoCard(model: model, video: model.video)
+                VideoCard(model: model, video: model.video, heightShare: MapPanel.heightShare)
             }
             PageHeading("Recording")
             details
@@ -660,65 +741,155 @@ private struct MapPanel: View {
     @ObservedObject var model: ResultModel
     @ObservedObject var video: VideoLink
     @State private var hidden: Set<Int> = []   // engines whose path is not laid over, by raw value
+    /// Whether the map is shown filled in from the mesh (Guidance/DenseCloud.swift); only for display.
+    @AppStorage("resultDenseCloud") private var showsDense = false
+    /// Counts the taps on Center: each puts the map view back to its start.
+    /// Share of the page's height the map takes, at least 240 points; the video's picture takes the same.
+    static let heightShare: CGFloat = 0.46
+    @State private var recentre = 0
+    @State private var fullScreen = false
+    /// Whether the full-screen map shows the video beside it.
+    @AppStorage("resultFullScreenVideo") private var fullScreenVideo = false
 
     private var engine: ResultEngine { model.selected }
     private var state: ResultModel.State { model.state(model.selected) }
     /// The engines that have a path to draw, the one shown first.
     private var drawn: [ResultEngine] { model.engines.filter { model.tracks[$0] != nil } }
 
-    var body: some View {
+    /// The places on the path a tap can go to: indices into the path.
+    private var picks: [Int] {
+        guard state.summary != nil, let track = model.tracks[engine], video.player != nil else { return [] }
+        return Array(stride(from: 0, to: track.t.count, by: max(1, track.t.count / 400)))
+    }
+
+    /// The map filled in from the mesh, if asked for and made for this result.
+    private var filled: DenseCloud.Result? {
+        showsDense ? model.dense[engine].flatMap { $0.revision == state.revision ? $0.cloud : nil } : nil
+    }
+
+    /// The map with the other paths, the mark of the video's moment and the taps that seek it.
+    private func card(recentre: Int) -> some View {
+        // The camera's mark follows the frame the video shows, as the points over the video do
+        // (Guidance/VideoFrameClock.swift): only the mark's layers change with it.
+        FrameClockReader(clock: video.frames) { shown in card(recentre: recentre, at: shown ?? video.time) }
+    }
+
+    private func card(recentre: Int, at videoTime: Double) -> MapCard {
         let track = model.tracks[engine]
         let others: [(path: [SIMD3<Float>], colour: UIColor)] = state.summary == nil ? [] : drawn.compactMap { other in
             guard other != engine, !hidden.contains(other.rawValue), let path = model.path(of: other, on: engine) else { return nil }
             return (path, other.colour)
         }
-        // Where the camera was at the moment the video shows, and the places a tap can go to.
-        var marker: SIMD3<Float>?
-        var picks: [Int] = []
-        if state.summary != nil, let track = track, video.player != nil {
-            if let now = model.recordingTime(video: video.time), let k = track.index(at: now, within: 0.5) { marker = SIMD3<Float>(track.p[k]) }
-            picks = Array(stride(from: 0, to: track.t.count, by: max(1, track.t.count / 400)))
+        // Where the camera was at the moment the video shows.
+        var marker: SIMD3<Float>?, markerForward: SIMD3<Float>?
+        let picks = self.picks
+        if !picks.isEmpty, let track = track, let now = model.recordingTime(video: videoTime), let k = track.index(at: now, within: 0.5) {
+            marker = SIMD3<Float>(track.p[k])
+            let f = track.q[k].act(SIMD3<Double>(0, 0, 1))
+            markerForward = SIMD3<Float>(Float(f.x), Float(f.y), Float(f.z))
         }
-        return VStack(alignment: .leading, spacing: 8) {
-            ZStack {
+        let filled = self.filled
+        var shot = state.summary?.shot
+        if let filled = filled, !filled.points.isEmpty {
+            shot?.points = filled.points
+            shot?.colors = filled.colors
+        }
+        return MapCard(shot: shot, token: "\(engine.rawValue)-\(state.revision)-\(filled == nil ? "map" : "dense")", colour: engine.colour,
+                       pointLimit: filled == nil ? nil : 10_000, recentre: recentre,
+                       others: others, othersToken: "\(engine.rawValue)-\(others.count)-\(hidden.sorted())-\(model.tracks.count)",
+                       marker: marker, markerForward: markerForward,
+                       startForward: track?.q.first.map { q in let f = q.act(SIMD3<Double>(0, 0, 1)); return SIMD3<Float>(Float(f.x), Float(f.y), Float(f.z)) },
+                       pickable: track.map { whole in picks.map { SIMD3<Float>(whole.p[$0]) } } ?? [],
+                       onPick: { index in
+                           guard let track = track, picks.indices.contains(index), let at = model.videoTime(recording: track.t[picks[index]]) else { return }
+                           video.seek(to: at)
+                       })
+    }
+
+    /// Center and full screen, over the map's top right corner.
+    private func mapButtons(full: Bool) -> some View {
+        HStack(spacing: 8) {
+            if full && video.player != nil {
+                Button { fullScreenVideo.toggle() } label: { Image(systemName: fullScreenVideo ? "play.rectangle.fill" : "play.rectangle") }
+                    .accessibilityLabel(fullScreenVideo ? "Hide the video" : "Show the video beside the map")
+            }
+            Button { recentre += 1 } label: { Image(systemName: "scope") }
+                .accessibilityLabel("Center the map")
+            Button { fullScreen.toggle() } label: {
+                Image(systemName: full ? "xmark" : "arrow.up.left.and.arrow.down.right")
+            }
+            .accessibilityLabel(full ? "Close the full screen map" : "Show the map full screen")
+        }
+        .buttonStyle(MapButtonStyle())
+        .padding(8)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .topTrailing) {
                 Color.black
                 // Without a result the map view is hidden: empty, it asks to move the phone, as on the recording screen.
-                MapCard(shot: state.summary?.shot, token: "\(engine.rawValue)-\(state.revision)", colour: engine.colour,
-                        others: others, othersToken: "\(engine.rawValue)-\(others.count)-\(hidden.sorted())-\(model.tracks.count)",
-                        marker: marker,
-                        startForward: track?.q.first.map { q in let f = q.act(SIMD3<Double>(0, 0, 1)); return SIMD3<Float>(Float(f.x), Float(f.y), Float(f.z)) },
-                        pickable: track.map { whole in picks.map { SIMD3<Float>(whole.p[$0]) } } ?? [],
-                        onPick: { index in
-                            guard let track = track, picks.indices.contains(index), let at = model.videoTime(recording: track.t[picks[index]]) else { return }
-                            video.seek(to: at)
-                        })
+                card(recentre: recentre)
                     .opacity(state.summary == nil ? 0 : 1)
+                if state.summary != nil { mapButtons(full: false) }
                 if state.summary == nil {
-                    if state.progress != nil || !model.loaded {
-                        ProgressView().controlSize(.large).tint(.white)
-                    } else {
-                        VStack(spacing: 8) {
-                            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up").textFont(.hero)
-                            Text(state.failure == nil ? "No path and map yet" : "No result")
+                    Group {
+                        if state.progress != nil || !model.loaded {
+                            ProgressView().controlSize(.large).tint(.white)
+                        } else {
+                            VStack(spacing: 8) {
+                                Image(systemName: "point.topleft.down.curvedto.point.bottomright.up").textFont(.hero)
+                                Text(state.failure == nil ? "No path and map yet" : "No result")
+                            }
+                            .textTone(.onDarkSecondary)
                         }
-                        .textTone(.onDarkSecondary)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             // Under half the screen, so the page can always be moved by what is below the map:
             // a finger on the map turns the map.
-            .containerRelativeFrame(.vertical) { length, _ in max(240, length * 0.46) }
+            .containerRelativeFrame(.vertical) { length, _ in max(240, length * Self.heightShare) }
             .clipShape(RoundedRectangle(cornerRadius: 14))
             if state.summary != nil {
                 legend
-                if !picks.isEmpty {
-                    Text("Drag to turn, pinch to zoom, tap the path to seek the video.")
-                        .textStyle(.caption, .secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
+                if canFill { denseSwitch }
+                // How to move the map is for the tutorials (docs/tutorial_notes.md), not said here.
             }
         }
+        .fullScreenCover(isPresented: $fullScreen) {
+            // The same map, the whole screen large; its view starts afresh.
+            // With the video: beside the map on a wide screen, under it on a tall one.
+            GeometryReader { space in
+                let wide = space.size.width > space.size.height
+                let layout = wide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+                layout {
+                    ZStack(alignment: .topTrailing) {
+                        Color.black
+                        card(recentre: recentre)
+                        mapButtons(full: true)
+                    }
+                    if fullScreenVideo && video.player != nil {
+                        VideoCard(model: model, video: video, fills: true)
+                    }
+                }
+            }
+            .background(Color.black.ignoresSafeArea())
+            .statusBarHidden()
+        }
+    }
+
+    /// Whether this result's map can be filled in: a full result with points and its path.
+    private var canFill: Bool { state.full && (state.summary?.shot.points.count ?? 0) >= 3 && model.tracks[engine] != nil }
+
+    /// The switch between the map's own points and the map filled in from the mesh (points on the
+    /// triangles between the measured ones, not measured; what they are is for the tutorials).
+    private var denseSwitch: some View {
+        Toggle("Dense points", isOn: $showsDense)
+            .accessibilityHint("Fills the map in between its points; these are not measured")
+            .task(id: "\(engine.rawValue)-\(state.revision)-\(model.tracks[engine] != nil)-\(model.frames != nil)-\(showsDense)") {
+                if showsDense || engine == .own { model.densify(engine) }
+            }
     }
 
     /// Which colour is whose. A tap takes another engine's path out of the map or puts it back.
@@ -762,24 +933,71 @@ private struct MapPanel: View {
     /// start (white) and the end (green), a dot where the video is.
     @ViewBuilder
     private var legendMarks: some View {
-        HStack(spacing: 4) { FrustumIcon().stroke(Color.primary, lineWidth: 1.5).frame(width: 12, height: 10); Text("camera at start") }
-        HStack(spacing: 4) { FrustumIcon().stroke(Color.green, lineWidth: 1.5).frame(width: 12, height: 10); Text("camera at end") }
-        if video.player != nil {
-            HStack(spacing: 4) { Circle().fill(Color.yellow).frame(width: 9, height: 9); Text("camera in video") }
+        legendCamera(.primary, filled: false, "Start")
+        legendCamera(.green, filled: true, "End")
+        if video.player != nil { legendCamera(.yellow, filled: true, "Video") }
+    }
+
+    /// A camera of the map, drawn as there (a frustum seen from the side and a little above), and its word.
+    private func legendCamera(_ colour: Color, filled: Bool, _ word: String) -> some View {
+        HStack(spacing: 4) {
+            ZStack {
+                if filled { FrustumIcon(plane: true).fill(colour.opacity(0.3)) }
+                FrustumIcon().stroke(colour, style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+            }
+            .frame(width: 17, height: 13)
+            Text(word)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Camera at \(word.lowercased())")
+    }
+}
+
+/// The video card's shape from its picture's, or none when it fills the room it is given.
+private struct CardShape: ViewModifier {
+    let aspect: CGFloat?
+    var heightShare: CGFloat? = nil
+    func body(content: Content) -> some View {
+        if let share = heightShare {
+            content.containerRelativeFrame(.vertical) { length, _ in max(240, length * share) }
+        } else if let aspect = aspect {
+            content.aspectRatio(aspect, contentMode: .fit)
+        } else {
+            content
+        }
+    }
+}
+
+/// A small round button over the map.
+private struct MapButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(Color.black.opacity(configuration.isPressed ? 0.75 : 0.5)))
+            .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+            .contentShape(Circle())
     }
 }
 
 /// The camera as the map draws it (MapView's frustum), small: the image plane seen from the
 /// side, with lines to the tip.
 private struct FrustumIcon: Shape {
+    /// Only the image plane, to fill it.
+    var plane = false
+
+    /// The pyramid seen from the side and a little above: the tip on the left, the image plane on
+    /// the right as a slanted four-sided face, its near edge lower and to the left of its far one.
     func path(in r: CGRect) -> Path {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
+        let tip = at(0, 0.55)
+        let corners = [at(0.6, 0.22), at(1, 0.02), at(1, 0.74), at(0.6, 0.98)]
         var p = Path()
-        let tip = CGPoint(x: r.minX, y: r.midY)
-        let top = CGPoint(x: r.maxX, y: r.minY), bottom = CGPoint(x: r.maxX, y: r.maxY)
-        p.move(to: top); p.addLine(to: bottom)
-        p.move(to: tip); p.addLine(to: top)
-        p.move(to: tip); p.addLine(to: bottom)
+        p.addLines(corners)
+        p.closeSubpath()
+        if plane { return p }
+        for c in corners { p.move(to: tip); p.addLine(to: c) }
         return p
     }
 }
@@ -789,9 +1007,14 @@ private struct MapCard: UIViewRepresentable {
     let shot: LiveMapSnapshot?
     let token: String
     let colour: UIColor
+    /// Points drawn at most, if more than the map view's own (the map filled in from the mesh).
+    var pointLimit: Int? = nil
+    /// Changed, the view goes back to its start (the Center button).
+    var recentre = 0
     let others: [(path: [SIMD3<Float>], colour: UIColor)]
     let othersToken: String
     let marker: SIMD3<Float>?
+    var markerForward: SIMD3<Float>? = nil
     var startForward: SIMD3<Float>? = nil
     let pickable: [SIMD3<Float>]
     let onPick: (Int) -> Void
@@ -799,6 +1022,7 @@ private struct MapCard: UIViewRepresentable {
     final class Coordinator {
         var token: String?
         var othersToken: String?
+        var recentre: Int?
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -815,6 +1039,7 @@ private struct MapCard: UIViewRepresentable {
         if context.coordinator.token != token {
             context.coordinator.token = token
             map.pathColour = colour
+            map.pointLimit = pointLimit
             // From one engine to the next the view stays as the person turned it, to compare.
             if let shot = shot { map.show(shot) } else { map.reset() }
         }
@@ -822,9 +1047,14 @@ private struct MapCard: UIViewRepresentable {
             context.coordinator.othersToken = othersToken
             map.others = others
         }
+        if context.coordinator.recentre != recentre {
+            if context.coordinator.recentre != nil { map.resetView() }
+            context.coordinator.recentre = recentre
+        }
         map.pickable = pickable
         map.onPick = pickable.isEmpty ? nil : onPick
         if map.marker != marker { map.marker = marker }
+        if map.markerForward != markerForward { map.markerForward = markerForward }
         if map.startForward != startForward { map.startForward = startForward }
     }
 }
@@ -836,6 +1066,12 @@ private struct VideoCard: View {
     @ObservedObject var video: VideoLink
     @State private var aspect: CGFloat = 4.0 / 3.0
     @State private var missing = false
+    /// Takes all the room it is given, the picture fitted into it (the full-screen map), instead of
+    /// a height from the video's shape.
+    var fills = false
+    /// The picture as high as the map (this share of the page's height, at least 240 points), the
+    /// video fitted into it (21 Dec 2026: map and video the same height).
+    var heightShare: CGFloat? = nil
 
     var body: some View {
         ZStack {
@@ -844,15 +1080,18 @@ private struct VideoCard: View {
                 VideoPlayer(player: player)
                     .aspectRatio(aspect, contentMode: .fit)
                     .overlay {
-                        let places = seen()
+                      FrameClockReader(clock: video.frames) { shown in
+                        let places = seen(at: shown ?? video.time)
                         Canvas { context, size in
-                            for place in places {
-                                let dot = CGRect(x: place.x * size.width - 2, y: place.y * size.height - 2, width: 4, height: 4)
+                            let at = places.map { CGPoint(x: $0.place.x * size.width, y: $0.place.y * size.height) }
+                            for p in at {
+                                let dot = CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)
                                 context.fill(Path(ellipseIn: dot), with: .color(.green))
                             }
                         }
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
+                      }
                     }
             } else if missing {
                 Text("No video in this recording").textTone(.onDarkSecondary)
@@ -863,10 +1102,15 @@ private struct VideoCard: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity)
-        .aspectRatio(max(aspect, 0.85), contentMode: .fit)   // a portrait video is not taller than the screen is wide
+        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
+        .modifier(CardShape(aspect: fills || heightShare != nil ? nil : max(aspect, 0.85), heightShare: heightShare))   // a portrait video is not taller than the screen is wide
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .task {
+            // A second view of the same video (the full-screen map) plays the player there is.
+            if video.player != nil {
+                aspect = video.shown.width / max(video.shown.height, 1)
+                return
+            }
             // Right after a recording the file is still being closed: keeps looking for a while.
             let directory = model.directory
             for attempt in 0..<(model.afterRecording ? 40 : 1) {
@@ -875,6 +1119,7 @@ private struct VideoCard: View {
                 if let found = await UprightVideo.asset(of: directory) {
                     aspect = found.size.width / found.size.height
                     video.attach(found, held: UprightVideo.hold(of: directory))
+                    video.readPictureTimes(directory)
                     limitToTrim()
                     return
                 }
@@ -894,30 +1139,42 @@ private struct VideoCard: View {
         video.limit(to: range)
     }
 
-    /// The points of the map shown, where the camera saw them at the moment the video shows:
+    /// The points of the map shown, where the camera saw them in the frame the video shows
+    /// (`videoTime`, s into the video):
     /// places in the upright picture, each from 0 to 1. The map's points are put through the
     /// camera's pose and focal length of that moment. Points behind a wall are drawn too: the
     /// map does not know what hides what.
-    private func seen() -> [CGPoint] {
+    private func seen(at videoTime: Double) -> [(place: CGPoint, depth: Double)] {
         let engine = model.selected
         guard let points = model.state(engine).summary?.shot.points, !points.isEmpty,
               let track = model.tracks[engine], let frames = model.frames,
-              let now = model.recordingTime(video: video.time), let k = track.index(at: now, within: 0.1) else { return [] }
+              let now = model.recordingTime(video: videoTime), let k = track.index(at: now, within: 0.1) else { return [] }
         let f = frames.index(at: now)
         let fx = frames.fx[f], fy = frames.fy[f], cx = frames.cx[f], cy = frames.cy[f]
         guard fx > 0, fy > 0 else { return [] }
-        let back = track.q[k].inverse, p = track.p[k]
+        // Between two poses (our path has one for every second picture or so) the camera is put
+        // where it was at that moment, the rotation and the place taken in between.
+        var q = track.q[k], p = track.p[k]
+        let j = track.t[k] <= now ? k + 1 : k - 1
+        if track.t.indices.contains(j), abs(track.t[j] - track.t[k]) <= 0.1, track.t[j] != track.t[k] {
+            let a = min(k, j), b = max(k, j), share = (now - track.t[a]) / (track.t[b] - track.t[a])
+            if share >= 0 && share <= 1 {
+                q = simd_slerp(track.q[a], track.q[b], share)
+                p = track.p[a] + (track.p[b] - track.p[a]) * share
+            }
+        }
+        let back = q.inverse
         let w = Double(video.sensor.width), h = Double(video.sensor.height)
-        var out: [CGPoint] = []
+        var out: [(place: CGPoint, depth: Double)] = []
         for index in stride(from: 0, to: points.count, by: max(1, points.count / 4000)) {
             let c = back.act(V3(points[index]) - p)
             if c.z < 0.05 { continue }
             let u = (fx * c.x / c.z + cx) / w, v = (fy * c.y / c.z + cy) / h
             if u < 0 || u > 1 || v < 0 || v > 1 { continue }
             switch video.held {
-            case .landscape: out.append(CGPoint(x: u, y: v))
-            case .landscapeFlipped: out.append(CGPoint(x: 1 - u, y: 1 - v))
-            case .portrait: out.append(CGPoint(x: 1 - v, y: u))
+            case .landscape: out.append((CGPoint(x: u, y: v), c.z))
+            case .landscapeFlipped: out.append((CGPoint(x: 1 - u, y: 1 - v), c.z))
+            case .portrait: out.append((CGPoint(x: 1 - v, y: u), c.z))
             }
             if out.count >= 600 { break }
         }
