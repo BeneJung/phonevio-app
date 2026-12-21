@@ -2,7 +2,7 @@
 //  StoryDraw.swift
 //  PhoneVIO
 //
-//  Drawing helpers of "How Our VIO works": the stage's colours, easing and springs, an
+//  Drawing helpers of "Inside Our VIO": the stage's colours, easing and springs, an
 //  element's opacity over time, and dots, lines, frusta, arrows, plots and tags on a
 //  GraphicsContext. Glow comes from pre-made round images, never from a live blur.
 //

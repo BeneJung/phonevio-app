@@ -2,7 +2,7 @@
 //  StoryPage.swift
 //  PhoneVIO
 //
-//  "How Our VIO works": a film of about four minutes in nine chapters of small steps that
+//  "Inside Our VIO": a film of about four minutes in nine chapters of small steps that
 //  follows one made-up walk through a room from the raw pictures to the finished path in metres,
 //  in the order the pass after a recording runs (`finishRecordingPass`). A dark stage shows, a
 //  card under it names: the step's title and one or two sentences (their numbers read from the
@@ -105,7 +105,7 @@ struct StoryPage: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .background(Color.appBackground.ignoresSafeArea())
-        .navigationTitle("How \(OurVIOName.own) works")
+        .navigationTitle("Inside \(OurVIOName.own)")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingDetails) { StoryDetails(chapter: chapter) }
         // The film waits while the details are read, and goes on when they close if it was playing.

@@ -2,7 +2,7 @@
 //  StoryScript.swift
 //  PhoneVIO
 //
-//  The nine chapters of "How Our VIO works" (titles and details) and their small steps (titles and words),
+//  The nine chapters of "Inside Our VIO" (titles and details) and their small steps (titles and words),
 //  in the order `finishRecordingPass` (OurVIO/RecordingPass.swift) runs the steps. Every number
 //  is formatted here from the method's own settings, read fresh (`RecordingPassConfig()` and the
 //  structs it holds), so the page cannot fall behind the code. The few numbers that are not a

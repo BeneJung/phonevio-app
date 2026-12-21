@@ -2,7 +2,7 @@
 //  StoryScenes.swift
 //  PhoneVIO
 //
-//  The stage of "How Our VIO works": everything drawn is a pure function of the film time, so
+//  The stage of "Inside Our VIO": everything drawn is a pure function of the film time, so
 //  scrubbing back shows exactly what playing forward showed. Three areas share the stage: the
 //  3D view (filling it), the picture panel (the camera's 4:3 picture, drawn as its points) and
 //  the curve panel (sensor curves). This file holds the frame, the layout and the 3D room; the

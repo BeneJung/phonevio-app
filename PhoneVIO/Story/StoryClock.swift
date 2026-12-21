@@ -2,7 +2,7 @@
 //  StoryClock.swift
 //  PhoneVIO
 //
-//  The one clock of "How Our VIO works": everything on the stage is a function of the film
+//  The one clock of "Inside Our VIO": everything on the stage is a function of the film
 //  time it gives. It publishes only whether it plays and the step (with its chapter), so the
 //  card redraws on a step change and not on every frame; the stage reads `time(at:)` in its
 //  TimelineView.

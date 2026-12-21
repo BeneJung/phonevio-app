@@ -2,7 +2,7 @@
 //  StoryWorld.swift
 //  PhoneVIO
 //
-//  The made-up room and walk of the page "How Our VIO works" (StoryPage.swift), computed once.
+//  The made-up room and walk of the page "Inside Our VIO" (StoryPage.swift), computed once.
 //  Nothing here draws. The room's points, the walk, the motion sensors, and what the rules of
 //  Our VIO make of them: which points the tracker follows in each picture
 //  (`LiveTrackerConfig`), when the map starts, when a point gets its place and which pictures

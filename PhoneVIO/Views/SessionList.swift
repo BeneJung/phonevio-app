@@ -86,7 +86,7 @@ struct SessionList: View {
                     } actions: {
                         // Nothing to look at yet: the film of the method is the thing to open.
                         NavigationLink { StoryPage() } label: {
-                            Label("How \(MethodNames.own) works", systemImage: "play.circle.fill")
+                            Label("Inside \(MethodNames.own)", systemImage: "play.circle.fill")
                         }
                         .tint(Color.appAccent)
                     }
@@ -136,9 +136,9 @@ struct SessionList: View {
                 // The film of the method: opposite the gear, on the app's first page.
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink { StoryPage() } label: {
-                        Text("How it works")
+                        Text("Inside \(MethodNames.own)")
                     }
-                    .accessibilityLabel("How \(MethodNames.own) works")
+                    .accessibilityLabel("Inside \(MethodNames.own)")
                     .tint(Color.appText)
                 }
                 ToolbarItem(placement: .topBarTrailing) {

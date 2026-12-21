@@ -2,7 +2,7 @@
 //  StoryTests.swift
 //  PhoneVIOTests
 //
-//  Checks of the page "How Our VIO works" (PhoneVIO/Story): the made-up world is the same on
+//  Checks of the page "Inside Our VIO" (PhoneVIO/Story): the made-up world is the same on
 //  every run and keeps the method's rules, the script is whole and follows the settings, the
 //  clock behaves, and the stage is a pure function of time.
 //

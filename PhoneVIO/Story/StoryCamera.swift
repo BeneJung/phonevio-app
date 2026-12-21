@@ -2,7 +2,7 @@
 //  StoryCamera.swift
 //  PhoneVIO
 //
-//  The 3D view of "How Our VIO works": an orbit camera around a target, projected by hand with
+//  The 3D view of "Inside Our VIO": an orbit camera around a target, projected by hand with
 //  simd, the film's own camera per chapter, and the turn and zoom the person adds with a finger.
 //
 
