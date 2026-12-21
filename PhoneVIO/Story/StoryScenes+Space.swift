@@ -781,22 +781,6 @@ extension StoryStage {
 
     static func resultBeats(_ pen: StoryPen, _ f: StoryFrame, _ s: SpaceState) {
         let w = f.world, pr = f.projector, tau = f.tau
-        // ARKit's reference path beside it.
-        let ref = StoryDraw.clamp((tau - 2) / 1.2)
-        if ref > 0 {
-            let pts = (0..<w.count).compactMap { pr.point(w.position[$0]) }
-            pen.polyline(pts, StoryColour.reference, width: 1.6, opacity: 0.85 * ref)
-            let ts = pen.textScale
-            let legend = CGPoint(x: 18, y: 10 + 10 * ts)
-            var p = pen
-            p.ctx.opacity = ref
-            // On a panel, so the paths passing under it do not run through the words.
-            p.panel(CGRect(x: 8, y: 6, width: 24 + 118 * ts + 14, height: 8 + 18 + 18 * ts + 6), opacity: 0.8, radius: 10)
-            p.line(legend, CGPoint(x: legend.x + 18, y: legend.y), StoryColour.own, width: 3)
-            p.text(OurVIOName.own, at: CGPoint(x: legend.x + 24, y: legend.y), anchor: .leading, size: 12, weight: .semibold)
-            p.line(CGPoint(x: legend.x, y: legend.y + 18 * ts), CGPoint(x: legend.x + 18, y: legend.y + 18 * ts), StoryColour.reference, width: 2)
-            p.text("ARKit (reference)", at: CGPoint(x: legend.x + 24, y: legend.y + 18 * ts), anchor: .leading, size: 12, weight: .semibold)
-        }
         // The figures count up.
         let count = StoryDraw.clamp((tau - 3.5) / 2)  // done by the still at 6 s, so the figures match the chips
         if count > 0 {
