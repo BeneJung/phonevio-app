@@ -14,7 +14,7 @@ struct SettingsPage: View {
     @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
     @AppStorage(DotGyroUserDefaultsKey) private var followGyro = true
-    @AppStorage(PreviewInStepUserDefaultsKey) private var inStep = false
+    @AppStorage(PreviewInStepUserDefaultsKey) private var inStep = true
 
     var body: some View {
         Form {

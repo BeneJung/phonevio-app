@@ -49,7 +49,10 @@ var dotSize: Double { UserDefaults.standard.object(forKey: DotSizeUserDefaultsKe
 /// offset between picture and dots, at the tracker's 30 a second; the recording keeps every
 /// picture). A setting to compare, 21 Dec 2026.
 let PreviewInStepUserDefaultsKey = "PreviewInStep"
-var previewInStep: Bool { UserDefaults.standard.bool(forKey: PreviewInStepUserDefaultsKey) }
+/// On unless switched off (21 Dec 2026: the best-looking preview on the iPhone).
+var previewInStep: Bool {
+    UserDefaults.standard.object(forKey: PreviewInStepUserDefaultsKey) == nil ? true : UserDefaults.standard.bool(forKey: PreviewInStepUserDefaultsKey)
+}
 /// Whether the dots are moved with the gyro between two tracker results (Oscar's smoothing).
 let DotGyroUserDefaultsKey = "DotGyro"
 var dotsFollowGyro: Bool { UserDefaults.standard.object(forKey: DotGyroUserDefaultsKey) as? Bool ?? true }
