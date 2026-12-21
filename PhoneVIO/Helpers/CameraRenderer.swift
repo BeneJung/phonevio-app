@@ -51,19 +51,20 @@ class CameraRenderer {
         initMetal()
     }
 
-    /// `withTransaction`: the picture appears with the current Core Animation transaction (for
-    /// dots drawn over it at the same time; LiveGuidance.onTrackedFrame), not on its own.
-    func render(frame: CameraFrame, camera: ArkitCamera, withTransaction: Bool = false) {
+    /// Every picture appears with the current Core Animation transaction, so together with the
+    /// dots drawn over it at the same time (LiveGuidance.onTrackedFrame). Always this one way:
+    /// mixed with pictures presented on their own, the two kinds reached the screen out of
+    /// order and an older picture flashed up for a frame (21 Dec 2026).
+    func render(frame: CameraFrame, camera: ArkitCamera) {
         // Back in time would show a picture already gone by for a frame.
         guard frame.timestamp > lastShown else { return }
         lastShown = frame.timestamp
         updateVertices(camera: camera)
         updateRGBTexture(frame: frame)
-        renderRGB(withTransaction: withTransaction)
+        renderRGB()
     }
 
-    private func renderRGB(withTransaction: Bool = false) {
-        rgbLayer.presentsWithTransaction = withTransaction
+    private func renderRGB() {
         guard let drawable = rgbLayer.nextDrawable() else { return }
         let renderPassDescriptor = MTLRenderPassDescriptor()
         renderPassDescriptor.colorAttachments[0].texture = drawable.texture
@@ -86,18 +87,14 @@ class CameraRenderer {
         renderEncoder.popDebugGroup()
         renderEncoder.endEncoding()
 
-        if withTransaction {
-            commandBuffer.commit()
-            commandBuffer.waitUntilScheduled()
-            drawable.present()
-        } else {
-            commandBuffer.present(drawable)
-            commandBuffer.commit()
-        }
+        commandBuffer.commit()
+        commandBuffer.waitUntilScheduled()
+        drawable.present()
     }
 
     private func initMetal() {
         device = MTLCreateSystemDefaultDevice()
+        rgbLayer.presentsWithTransaction = true
         rgbLayer.device = device
         rgbLayer.pixelFormat = .bgra8Unorm
         rgbLayer.framebufferOnly = true

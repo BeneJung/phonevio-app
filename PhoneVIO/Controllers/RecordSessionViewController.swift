@@ -101,7 +101,7 @@ class RecordSessionViewController : UIViewController {
         installViewButton()
         guidance.onTrackedFrame = { [weak self] frame in
             guard let self = self else { return }
-            self.renderer?.render(frame: frame, camera: self.source, withTransaction: true)
+            self.renderer?.render(frame: frame, camera: self.source)
             self.lastStepPicture = CACurrentMediaTime()
         }
         // The time label hugs its text.
