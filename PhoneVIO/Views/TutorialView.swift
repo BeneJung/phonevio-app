@@ -514,10 +514,10 @@ struct TutorialWelcome: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 18) {
-                    Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                        .font(.system(size: 56, weight: .regular))
-                        .foregroundStyle(Color.appAccentFill)
-                        .frame(height: 84)
+                    // The app's icon, exported from PhoneVIO.icon (its corners are already round).
+                    Image("AppLogo")
+                        .resizable()
+                        .frame(width: 96, height: 96)
                         .accessibilityHidden(true)
                     Text("Welcome to PhoneVIO")
                         .textStyle(.pageTitle)
