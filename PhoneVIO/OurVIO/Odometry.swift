@@ -58,10 +58,9 @@ public struct OdometryConfig {
     // `triParallaxDeg`. 0: off.
     // 40 since 21 Dec 2026, measured together with `LiveTrackerConfig.recoverBelow` (three seeds):
     // live, over eight phone recordings, 4.3 to 2.0 losses of the map per run. After the pass, both
-    // against neither: 7.3 to 2.3 breaks per run on the phone recordings, and against ground truth
-    // (TUM-VI room2-6) 2.90 cm both ways. Against ARKit 74f9907916 had gone from 11.9 to 19.1 cm
-    // (one seed, 17 Dec 2026); not measured again. `minPoseInliers` 8 on top: half the breaks on
-    // the rooms, none fewer on the phone, 3.00 cm; left at 12.
+    // against neither: 7.3 to 2.3 breaks per run on the phone recordings; against ground truth see
+    // `holdDeg`. Against ARKit 74f9907916 had gone from 11.9 to 19.1 cm (one seed, 17 Dec 2026);
+    // not measured again. `minPoseInliers` 8 on top: none fewer on the phone; left at 12.
     public var lowAngleBelow = 40
     public var lowAngleDeg = 1.0
     // Turning on the spot: the map's points leave the picture and no new ones can be placed, but
@@ -70,7 +69,8 @@ public struct OdometryConfig {
     // taken out), the position is held and the map kept. 0: off. The value is `initParallaxDeg`:
     // from there on a new map can be started. On since 21 Dec 2026, three seeds: on 360535cea7 (fast
     // turns within 25 cm) 16 s without a map to none, and the path after the pass 65 to 2 cm from
-    // ARKit; against ground truth (TUM-VI room2-6) 2.90 to 2.81 cm. Not measured in dim light,
+    // ARKit. Against ground truth, with the two settings above and without all three: TUM-VI
+    // room2-6 2.64 to 2.54 cm, five EuRoC flights 5.23 to 5.06 cm. Not measured in dim light,
     // where an earlier version of this had cost accuracy (docs/OWN_VIO.md).
     public var holdDeg = 1.5
     public var holdMinTracks = 20

@@ -29,7 +29,8 @@ for a in args.dropFirst(3) {
     case "assumed": cfg.assumedDelay = v                  // s
     case "estimate": cfg.estimateDelay = v > 0
     case "loop": cfg.loopClosing = v > 0
-    case "loopWeight": cfg.wholeFitConfig.loopWeight = v   // 0: a loop is a tie on the position
+    case "loopWeight": cfg.wholeFitConfig.loopWeight = v
+    case "windowDeg": cfg.loop.windowDeg = v
     case "wholeFit": cfg.wholeFit = v > 0
     case "recoverBelow": cfg.tracker.recoverBelow = Float(v)
     case "lowAngleBelow": cfg.odometry.lowAngleBelow = Int(v)

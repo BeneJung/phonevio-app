@@ -207,7 +207,7 @@ final class LiveGuidance: NSObject {
     // s between two pictures for the tracker (a fifth less, as pictures come a little unevenly): all
     // 60 a second since 21 Dec 2026, 30 where the picture is dim (`dimBelow`), as there more pictures
     // had made the path worse. Live over ten phone recordings, three seeds: 3.3 to 2.0 losses of the
-    // map per run, path 56 to 44 cm from ARKit; an iPhone 16 takes 4 to 5 ms a picture, 15 at most.
+    // map per run, path 56 to 44 cm from ARKit; an iPhone 16 takes 3 ms a picture, 10 at most.
     private var frameSpacing: Double { 0.8 / (dimPicture ? 30 : 60) }
     private var dimPicture = false         // main thread only
     // If the tracker cannot keep up (an unoptimised build is about 45 times slower), frames are

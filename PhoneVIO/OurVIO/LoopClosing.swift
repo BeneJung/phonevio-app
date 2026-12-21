@@ -40,8 +40,8 @@ public struct LoopConfig {
     public var maxHamming = 60        // of 256 comparisons
     public var corners = 500          // corners described per frame
     public var cornerDistance = 4     // px between them
-    // How far from where the path expects it a point is looked for. TUM-VI room2-6, 3 seeds: 2.10 cm
-    // at 10, 1.97 at 14; 12 to 20 much the same, 5 far worse (2.65). No difference on the phone recordings.
+    // How far from where the path expects it a point is looked for. TUM-VI room2-6, 3 seeds:
+    // 1.69 cm at 10, 1.63 at 14 (four of the five rooms better). No difference on the phone recordings.
     public var windowDeg = 14.0
     public var ratio = 0.8            // best against second best
     public var minMatches = 20

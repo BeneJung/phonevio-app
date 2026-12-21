@@ -49,7 +49,7 @@ enum StoryTyped {
     static let pairSpan = 0.066
     /// "a system over the frames (9 unknowns each) and the bias (6)", OurVIO/WholeFit.swift, header.
     static let unknownsPerPicture = 9, unknownsBias = 6
-    /// `again.rounds = 2` in `finishRecordingPass`, OurVIO/RecordingPass.swift: the second fit with the loop ties.
+    /// `again.rounds = 2` in `finishRecordingPass`, OurVIO/RecordingPass.swift: the second fit with the places seen again.
     static let secondFitRounds = 2
     /// `fitPiecewise(... core: Double = 60, margin: Double = 15 ...)`, OurVIO/Pipeline.swift: default arguments.
     static let pieceCore = 60.0, pieceMargin = 15.0
@@ -213,7 +213,7 @@ enum StoryScript {
                   ("A point seen", "to \(n(wf.pixelSigma)) px"), ("Track at least", "\(wf.minLength) pictures"), ("Unknowns", "\(StoryTyped.unknownsPerPicture) per picture, \(StoryTyped.unknownsBias) for the biases")],
                  "WholeFit.swift"),
             make(6, "Seen this place before",
-                 "Every \(n(lp.every)) s a picture is described: \(lp.corners) corners, each by \(bits) brightness comparisons around it. A later picture is compared with earlier ones the path says were taken nearby, at least \(n(lp.minGap)) s before and at most \(n(lp.maxAngleDeg))° apart in direction. The earlier picture's points are looked for among the later one's corners, near where the path expects them: at most \(lp.maxHamming) of \(bits) comparisons may differ, and the best match must be clearly better than the second (\(n(lp.ratio))). With \(lp.minMatches) matches, of which \(lp.minInliers) agree on one position, the two visits are tied: only positions. The tie is held to \(n(1000 * wf.loopSigma)) mm, far tighter than the pictures locate it, because the many observations claim more than they know.",
+                 "Every \(n(lp.every)) s a picture is described: \(lp.corners) corners, each by \(bits) brightness comparisons around it. A later picture is compared with earlier ones the path says were taken nearby, at least \(n(lp.minGap)) s before and at most \(n(lp.maxAngleDeg))° apart in direction. The earlier picture's points are looked for among the later one's corners, near where the path expects them: at most \(lp.maxHamming) of \(bits) comparisons may differ, and the best match must be clearly better than the second (\(n(lp.ratio))). With \(lp.minMatches) matches, of which \(lp.minInliers) agree on one position, those points go into a second fit as seen once more on the second visit. That corrects position and direction. They count \(n(wf.loopWeight)) times as exact as other observations, because the many others claim more than they know.",
                  [("Described", "every \(n(lp.every)) s, \(lp.corners) corners"), ("Visits apart", "at least \(n(lp.minGap)) s"),
                   ("Matches", "\(lp.minMatches), \(lp.minInliers) agreeing"), ("Bits differing", "at most \(lp.maxHamming) of \(bits)"),
                   ("Second fit", "\(StoryTyped.secondFitRounds) rounds"), ("Loop closing", pass.loopClosing && loopClosingOn ? "on" : "off")],
@@ -352,7 +352,7 @@ enum StoryScript {
             ("The drift shows",
              "The same place now sits in two spots of the map. That gap is the [r:drift] collected since the first visit."),
             ("Closing the loop",
-             "The two visits are tied together and the whole fit runs again, {\(StoryTyped.secondFitRounds) rounds}. The [p:path] closes, and most of the drift is gone."),
+             "The points found again join the whole fit as seen from both visits, and it runs again, {\(StoryTyped.secondFitRounds) rounds}. The [p:path] closes, and most of the drift is gone."),
             // 8 Fast enough for a phone
             ("Tracking while you record",
              "Points are followed during the recording, in pieces of \(n(pieceSeconds)) s. The same result is ready {\(n(StoryTyped.resultAfterStop)) s} after the stop instead of \(n(StoryTyped.resultAfterStopBefore)) s."),

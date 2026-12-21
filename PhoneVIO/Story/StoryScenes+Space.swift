@@ -671,7 +671,7 @@ extension StoryStage {
                         opacity: ghost, edge: StoryColour.tie, within: f.bounds)
             }
         }
-        // 7 to 10.5 s: ties on all pairs pull; the second, short fit.
+        // 7 to 10.5 s: the places seen again pull the path; the second, short fit.
         let ties = StoryDraw.envelope(tau, 6.8, 10.8)
         if ties > 0 {
             for p in w.loopPairs {
