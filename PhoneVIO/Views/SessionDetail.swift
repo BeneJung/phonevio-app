@@ -116,7 +116,6 @@ final class ResultModel: ObservableObject, ResultDisplay {
 
     /// Turns to an engine's page. Nothing is computed by looking: a page with nothing to
     /// show has its "Compute now" button.
-    func pick(_ engine: ResultEngine) { selected = engine }
 
     func compute(_ engine: ResultEngine) {
         if coordinator == nil { coordinator = ResultCoordinator(view: self, directory: directory, waitForVideo: afterRecording ? 20 : 0) }
@@ -483,14 +482,10 @@ struct RecordingPage: View {
         .onDisappear { if onDone == nil { model.cancel() } }
     }
 
-    /// The engine picker, the verdict, the map and the video: the left column where there are two.
+    /// The verdict, the map and the video: the left column where there are two.
     @ViewBuilder private var pictures: some View {
-        if model.engines.count > 1 {
-            Picker("Computed by", selection: Binding(get: { model.selected }, set: { model.pick($0) })) {
-                ForEach(model.engines, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-        }
+        // No switch to a page of ARKit's own (21 Dec 2026): ARKit is the blue path on the map, shown
+        // or hidden from the legend, and its comparison is in the details.
         if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
         MapPanel(model: model, video: model.video)
         if twoColumns && !RecordingPage.previewWithoutVideo {
