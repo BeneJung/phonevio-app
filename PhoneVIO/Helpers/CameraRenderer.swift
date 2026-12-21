@@ -42,9 +42,20 @@ class CameraRenderer {
     private var vertices: [Float] = vertexData
 
     func show(orientation: UIInterfaceOrientation, viewport: CGSize) {
+        let changed = orientation != self.orientation || viewport != self.viewport
         self.orientation = orientation
         self.viewport = viewport
+        // The last picture again, at once in the new shape. Otherwise the layer stretches the
+        // old one, drawn for the old shape and turn, into the new frame until the next picture
+        // comes (up to 1/30 s with the preview in step with the points): an older picture,
+        // turned by 90 degrees and stretched, for a frame (21 Dec 2026).
+        if changed, let last = last {
+            updateVertices(camera: last.camera)
+            updateRGBTexture(frame: last.frame)
+            renderRGB()
+        }
     }
+    private var last: (frame: CameraFrame, camera: ArkitCamera)?   // the newest picture drawn
 
     init(layer: CAMetalLayer) {
         self.rgbLayer = layer
@@ -59,6 +70,7 @@ class CameraRenderer {
         // Back in time would show a picture already gone by for a frame.
         guard frame.timestamp > lastShown else { return }
         lastShown = frame.timestamp
+        last = (frame, camera)
         updateVertices(camera: camera)
         updateRGBTexture(frame: frame)
         renderRGB()
