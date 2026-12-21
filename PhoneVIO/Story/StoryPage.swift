@@ -73,7 +73,8 @@ struct StoryPage: View {
                 // With large text the card's column widens a little, so fewer of its words scroll.
                 let cardShare: CGFloat = textUnit > 1.2 ? 0.48 : 0.4
                 HStack(spacing: 0) {
-                    stage(chapter).frame(width: g.size.width * (1 - cardShare))
+                    framed(stage(chapter)).padding(.vertical, colorScheme == .dark ? 0 : 12)
+                        .frame(width: g.size.width * (1 - cardShare))
                     card(chapter, wordsRoom: g.size.height - 24 - 32 - 8 - transportHeight)
                         .padding(.vertical, 12)
                         .frame(width: g.size.width * cardShare)
@@ -83,7 +84,7 @@ struct StoryPage: View {
                 let chrome = 24 + 32 + 8 + transportHeight
                 let room = g.size.height * (1 - StoryPage.stageMin) - chrome
                 VStack(spacing: 0) {
-                    stage(chapter)
+                    framed(stage(chapter))
                     card(chapter, wordsRoom: room).padding(.vertical, 12)
                 }
             }
@@ -112,6 +113,16 @@ struct StoryPage: View {
 
     private var animating: Bool {
         clock.isPlaying || (clock.atEnd && clock.endedAt != nil && !reduceMotion) || resetFrom != nil || dragStart != nil
+    }
+
+    /// In light mode the dark stage is a picture set into the page, with the card's corners and
+    /// margins; in dark mode it runs into the page, which has its colour.
+    @ViewBuilder private func framed(_ stage: some View) -> some View {
+        if colorScheme == .dark {
+            stage
+        } else {
+            stage.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.horizontal, 12)
+        }
     }
 
     @ViewBuilder private func stage(_ chapter: StoryChapter) -> some View {
@@ -206,30 +217,29 @@ struct StoryPage: View {
         })
     }
 
-    /// Glass: the app's see-through navy, a little lighter in dark mode (where the page is navy
-    /// too), with a hairline edge in both.
+    /// The app's surface, as its lists and sheets have it (white in light mode, the lighter navy
+    /// in dark), with a hairline edge.
     private var cardSurface: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return shape.fill(Color(uiColor: .appGlass))
-            .overlay(shape.fill(Color.white.opacity(colorScheme == .dark ? 0.07 : 0)))
-            .overlay(shape.strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.16 : 0.22), lineWidth: 0.75))
+        return shape.fill(Color.appSurface)
+            .overlay(shape.strokeBorder(Color.appText.opacity(colorScheme == .dark ? 0.12 : 0.07), lineWidth: 0.75))
     }
 
     /// Counter, title, sentence, chips and the note: all wrap, none is cut.
     private func words(_ chapter: StoryChapter) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(chapter.id + 1) of \(StoryScript.timing.count)").textStyle(.captionStrong, .onDarkSecondary)
+                Text("\(chapter.id + 1) of \(StoryScript.timing.count)").textStyle(.captionStrong, .secondary)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
                 Button { showingDetails = true } label: {
-                    Image(systemName: "info.circle").font(.body.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9))
+                    Image(systemName: "info.circle").font(.body.weight(.semibold)).foregroundStyle(Color.appAccent)
                         .frame(minWidth: 36, minHeight: 30)
                 }
                 .accessibilityLabel("Details of this chapter")
             }
-            Text(chapter.title).textStyle(.title, .onDark).fixedSize(horizontal: false, vertical: true)
-            Text(chapter.sentence).textStyle(.label, .onDark).fixedSize(horizontal: false, vertical: true)
+            Text(chapter.title).textStyle(.title, .primary).fixedSize(horizontal: false, vertical: true)
+            Text(chapter.sentence).textStyle(.label, .primary).fixedSize(horizontal: false, vertical: true)
             StoryChips(chips: chapter.chips)
             if let extra = chapter.extra {
                 Text(extra).textStyle(.caption, .warning).fixedSize(horizontal: false, vertical: true)
@@ -272,15 +282,15 @@ struct StoryPage: View {
                 let recordingEnd = usable * CGFloat(recordingShare) + gap
                 ZStack(alignment: .topLeading) {
                     // A thin line over each span.
-                    Rectangle().fill(Color.white.opacity(0.3)).frame(width: recordingEnd - gap, height: 1)
-                    Rectangle().fill(Color.white.opacity(0.3)).frame(width: w - recordingEnd, height: 1).offset(x: recordingEnd)
+                    Rectangle().fill(Color.appText.opacity(0.25)).frame(width: recordingEnd - gap, height: 1)
+                    Rectangle().fill(Color.appText.opacity(0.25)).frame(width: w - recordingEnd, height: 1).offset(x: recordingEnd)
                     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !clock.isPlaying)) { tl in
                         let t = clock.time(at: tl.date)
                         ZStack(alignment: .leading) {
                             ForEach(timing.indices, id: \.self) { i in
                                 let share = min(1, max(0, (t - timing[i].start) / timing[i].duration))
                                 ZStack(alignment: .leading) {
-                                    Capsule().fill(Color.white.opacity(0.18))
+                                    Capsule().fill(Color.appText.opacity(0.14))
                                     Capsule().fill(Color.appAccentFill).frame(width: ws[i] * CGFloat(share))
                                 }
                                 .frame(width: ws[i], height: i == clock.chapterIndex ? 7 : 5)
@@ -328,7 +338,7 @@ struct StoryPage: View {
             Spacer(minLength: 8)
             Text(b).lineLimit(1)
         }
-        .textStyle(.tiny, .onDarkSecondary)
+        .textStyle(.tiny, .secondary)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
@@ -382,9 +392,9 @@ struct StoryChips: View {
     var body: some View {
         StoryFlow(spacing: 6) {
             ForEach(chips, id: \.self) { chip in
-                Text(chip).textStyle(.captionStrong, .onDark).fixedSize(horizontal: false, vertical: true)
+                Text(chip).textStyle(.captionStrong, .primary).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Capsule().fill(Color.white.opacity(0.13)))
+                    .background(Capsule().fill(Color.appBackground))
             }
         }
         .accessibilityElement(children: .combine)
