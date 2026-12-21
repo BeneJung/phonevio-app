@@ -68,6 +68,17 @@ public struct LocalMapConfig {
     // `relocMaxTurnDeg` of the gyro's), and the frame located from the best one's
     // (`relocMinMatches` at least). `relocHoldSeconds`: no new map for this long meanwhile.
     public var relocate = false
+    // Joining a new map to the one before it (own switch, needs `vocabulary`): at the new map's
+    // keyframes from the `joinAfter`-th on, for `joinTries` keyframes, the old map's keyframes
+    // that share its words are matched by the descriptors of their map points; a scale and
+    // shift (the gyro gives both the same orientation) from `joinMinInliers` agreeing pairs or
+    // more, within `joinTolerance` of the points' distance, takes the new map into the old one.
+    public var join = false
+    public var joinAfter = 2
+    public var joinTries = 20
+    public var joinMinInliers = 10
+    public var joinTolerance = 0.15
+    public var joinMaxScale = 2.0        // a new map is started at the old one's size, so a join with a larger change is refused
     public var vocabulary: PlaceVocabulary?
     public var relocSeconds = 5.0
     public var relocHoldSeconds = 0.0
@@ -147,6 +158,12 @@ public final class LocalMapSearch {
     public var runDescribe: (@escaping () -> Void) -> Void = { $0() }
     private let lock = NSLock()
     public private(set) var places: PlaceDatabase?
+    private var previousSeen: [Int: Seen] = [:]   // the map before the current one (`join`)
+    private var joinKeyframes = 0
+    public private(set) var joinTried = 0, joinAccepted = 0
+    private var joinStats = [0, 0, 0, 0, 0, 0]   // candidates, keyframes with points, candidates with points, most matches, with enough, most inliers
+    /// Pairs of map points found to be the same (new id -> old id), for the pass's whole fit.
+    public private(set) var sameAs: [Int: Int] = [:]
     private var searchCentre: V3?            // relocalisation: look from a candidate keyframe's place
     public private(set) var relocQueries = 0, relocWithCandidates = 0, relocMatched = 0
     public private(set) var relocSecondsUsed: [Double] = []
@@ -154,6 +171,7 @@ public final class LocalMapSearch {
     // Figures.
     public private(set) var searched = 0, candidates = 0, found = 0, keyframes = 0, adopted = 0, rescued = 0
     public private(set) var recoverWanted = 0, recoverFound = 0
+    public private(set) var repeatDistance: [Int] = []   // a tracked point's descriptor at two keyframes
     public private(set) var searchSeconds: [Double] = []
     public private(set) var describeSeconds: [Double] = []
     public private(set) var foundPerFrame: [Int] = []
@@ -184,8 +202,8 @@ public final class LocalMapSearch {
         odo.onKeyframe = { [unowned self] k in self.keyframe(k) }
         odo.recoverSeconds = cfg.recover ? cfg.recoverSeconds : 0
         odo.recoverMinInliers = cfg.recoverMinInliers
-        if cfg.relocate, let v = cfg.vocabulary {
-            places = PlaceDatabase(vocabulary: v)
+        if (cfg.relocate || cfg.join), let v = cfg.vocabulary { places = PlaceDatabase(vocabulary: v) }
+        if cfg.relocate, cfg.vocabulary != nil {
             odo.relocate = { [unowned self] k in self.relocalise(k) }
             odo.relocSeconds = cfg.relocSeconds
             odo.relocHoldSeconds = cfg.relocHoldSeconds
@@ -233,10 +251,14 @@ public final class LocalMapSearch {
             let p = pic.levels(self.cfg.levels, self.cfg.scaleFactor)
             let described = SteeredBrief.describe(pic.image, smooth: pic.smoothed(0, p), points)
             self.lock.lock()
-            if seg != self.segment { self.seen = [:]; self.segment = seg }
+            if seg != self.segment {
+                if seg == self.segment + 1 { self.previousSeen = self.seen } else { self.previousSeen = [:] }
+                self.seen = [:]; self.segment = seg; self.joinKeyframes = 0
+            }
             for (i, d) in described.enumerated() {
                 guard let d = d else { continue }
                 var s = self.seen[ids[i]] ?? Seen()
+                if let last = s.desc.last { self.repeatDistance.append(Brief.distance(last, d.desc)) }
                 s.desc.append(d.desc); s.centre.append(centre); s.segment.append(seg)
                 s.patch.append(LocalMapSearch.sample(pic.image, points[i].x, points[i].y, self.cfg.patchRadius))
                 s.summary = nil
@@ -256,6 +278,12 @@ public final class LocalMapSearch {
                                            ids: kept.map { $0.0 }, desc: kept.map { $0.1 }, R: orientation))
             }
             self.lock.unlock()
+            if self.cfg.join, let db = self.places, let v = db.entries.last?.vector, seg >= 1, odo.isMapped, seg == odo.currentSegment {
+                self.joinKeyframes += 1
+                if self.joinKeyframes >= self.cfg.joinAfter && self.joinKeyframes < self.cfg.joinAfter + self.cfg.joinTries {
+                    self.tryJoin(odo, seg: seg, frame: k, vector: v, ids: ids, described: described.map { $0?.desc }, orientation: orientation)
+                }
+            }
             self.describeSeconds.append(Date().timeIntervalSince(tic))
         }
     }
@@ -465,6 +493,100 @@ public final class LocalMapSearch {
         return (x, y, ncc)
     }
 
+    // MARK: joining maps
+
+    /// The current map's keyframe against the map before it (Elvira et al. IROS 2019: place
+    /// recognition, then a similarity; here with the rotation known from the gyro, so a scale and
+    /// a shift, Horn JOSA 1987 without the rotation).
+    private func tryJoin(_ odo: Odometry, seg: Int, frame: Int, vector: [Int: Float], ids: [Int], described: [Descriptor256?], orientation: Rot) {
+        guard let db = places else { return }
+        joinTried += 1
+        let cosTurn = cos(cfg.relocMaxTurnDeg * .pi / 180)
+        let candidates = db.query(vector, count: cfg.relocCandidates) { e in
+            guard e.segment == seg - 1 else { return false }
+            let c = abs(simd_dot(e.R.vector, orientation.vector))
+            return 2 * c * c - 1 >= cosTurn
+        }
+        var mine: [(id: Int, d: Descriptor256, X: V3)] = []
+        for (i, d) in described.enumerated() {
+            guard let d = d, let X = odo.currentPoint(ids[i]) else { continue }
+            mine.append((ids[i], d, X))
+        }
+        joinStats[0] += candidates.count
+        if mine.count < cfg.joinMinInliers { return }
+        joinStats[1] += 1
+        var best: (s: Double, t: V3, pairs: [(Int, Int)])?
+        var rng = SeededGenerator(seed: UInt64(frame) &* 0x9E37_79B9 &+ 17)
+        for c in candidates {
+            let e = db.entries[c.entry]
+            var old: [(id: Int, d: Descriptor256, X: V3)] = []
+            for (j, id) in e.ids.enumerated() { if let X = odo.anyPoint(id) { old.append((id, e.desc[j], X)) } }
+            if old.count < cfg.joinMinInliers { continue }
+            joinStats[2] += 1
+            // Descriptor matches, nearest under the ratio, each old point once.
+            var pairs: [(new: Int, old: Int, dist: Int)] = []
+            for (i, m) in mine.enumerated() {
+                var d1 = Int.max, d2 = Int.max, arg = -1
+                for (j, o) in old.enumerated() {
+                    let h = Brief.distance(m.d, o.d)
+                    if h < d1 { d2 = d1; d1 = h; arg = j } else if h < d2 { d2 = h }
+                }
+                guard arg >= 0, d1 <= cfg.maxHamming, d2 == Int.max || Float(d1) < cfg.ratio * Float(d2) else { continue }
+                pairs.append((i, arg, d1))
+            }
+            var used: [Int: Int] = [:]
+            for (k, pr) in pairs.enumerated() { if let o = used[pr.old], pairs[o].dist <= pr.dist { continue }; used[pr.old] = k }
+            let kept = used.values.sorted().map { pairs[$0] }
+            joinStats[3] = max(joinStats[3], kept.count)
+            if kept.count < cfg.joinMinInliers { continue }
+            joinStats[4] += 1
+            let A = kept.map { mine[$0.new].X }, B = kept.map { old[$0.old].X }
+            let centre = odo.p[e.frame]
+            let depth = B.map { simd_length($0 - centre) }.sorted()[B.count / 2]
+            let tol = cfg.joinTolerance * depth
+            func inliers(_ s: Double, _ t: V3) -> [Int] { (0..<A.count).filter { simd_length(s * A[$0] + t - B[$0]) < tol } }
+            var bestHere: [Int] = []
+            for _ in 0..<200 {
+                let (a, b) = rng.pair(A.count)
+                let da = simd_length(A[a] - A[b])
+                if da < 1e-9 { continue }
+                let s = simd_length(B[a] - B[b]) / da
+                if !(s > 0.05 && s < 20) { continue }
+                let t = B[a] - s * A[a]
+                let inl = inliers(s, t)
+                if inl.count > bestHere.count { bestHere = inl }
+            }
+            joinStats[5] = max(joinStats[5], bestHere.count)
+            if bestHere.count < cfg.joinMinInliers || 2 * bestHere.count < kept.count { continue }
+            // Least squares on the inliers, then the inliers once more.
+            func fit(_ inl: [Int]) -> (Double, V3) {
+                let ca = inl.reduce(V3(0, 0, 0)) { $0 + A[$1] } / Double(inl.count)
+                let cb = inl.reduce(V3(0, 0, 0)) { $0 + B[$1] } / Double(inl.count)
+                var num = 0.0, den = 0.0
+                for i in inl { num += simd_dot(A[i] - ca, B[i] - cb); den += simd_length_squared(A[i] - ca) }
+                let s = den > 0 ? num / den : 1
+                return (s, cb - s * ca)
+            }
+            var (s, t) = fit(bestHere)
+            let again = inliers(s, t)
+            if again.count >= cfg.joinMinInliers { (s, t) = fit(again); bestHere = again }
+            if max(s, 1 / s) > cfg.joinMaxScale { continue }
+            if best == nil || bestHere.count > best!.pairs.count {
+                best = (s, t, bestHere.map { (mine[kept[$0].new].id, old[kept[$0].old].id) })
+            }
+        }
+        guard let b = best else { return }
+        joinAccepted += 1
+        for (n, o) in b.pairs { sameAs[n] = o }
+        odo.joinRequest = (seg, b.s, b.t)
+        // The old map's points become searchable again, beside the new ones.
+        lock.lock()
+        for (id, s) in previousSeen where seen[id] == nil { seen[id] = s }
+        segment = seg - 1
+        joinKeyframes = cfg.joinAfter + cfg.joinTries
+        lock.unlock()
+    }
+
     // MARK: relocalisation
 
     /// Matches of the frame's corners to map points of the lost map's keyframes that look like
@@ -536,16 +658,23 @@ public final class LocalMapSearch {
         func q(_ a: [Double], _ f: Double) -> Double { a.isEmpty ? 0 : a[min(Int(f * Double(a.count)), a.count - 1)] }
         let withHits = foundPerFrame.filter { $0 > 0 }.count
         let errs = hitErrors.map { $0.0 }.sorted()
+        let rep = repeatDistance.sorted()
         return [String(format: "local map: %d frames searched, %.1f points looked for and %.2f found per frame (%.1f %% of those looked for), in %d frames at least one; %d frames failed by their tracks had some; %d tracks took a point's id; %d matches refused by their pixels",
                        searched, Double(candidates) / Double(max(searched, 1)), Double(found) / Double(max(foundPerFrame.count, 1)),
                        100 * Double(found) / Double(max(candidates, 1)), withHits, rescued, adopted, refused),
                 String(format: "local map: search median %.2f ms, p95 %.2f ms per frame; %d keyframes described, median %.2f ms",
                        q(s, 0.5), q(s, 0.95), keyframes, q(d, 0.5)),
+                String(format: "local map: a tracked point's descriptor at two keyframes differs by %d bits (median), %d (p90), %.0f %% within 50",
+                       rep.isEmpty ? 0 : rep[rep.count / 2], rep.isEmpty ? 0 : rep[rep.count * 9 / 10],
+                       rep.isEmpty ? 0 : 100 * Double(rep.filter { $0 <= 50 }.count) / Double(rep.count)),
                 String(format: "local map: points found sit %.2f px (median), %.2f px (p90) from where the located frame puts them",
                        errs.isEmpty ? 0 : errs[errs.count / 2], errs.isEmpty ? 0 : errs[errs.count * 9 / 10]),
                 String(format: "local map: %d frames located only with the points found; the lost map looked for in %d frames (%d points looked for, %d found), found again %d times",
                        odometry?.rescued ?? 0, odometry?.recoverTried ?? 0, recoverWanted, recoverFound, odometry?.recovered ?? 0)]
-            + (places == nil ? [] : [String(format: "relocalisation: %d keyframes in the database, %d frames tried, %d with candidates, %d with enough matches, %d relocalised; median %.1f ms",
+            + (!cfg.join ? [] : [String(format: "joining maps: tried at %d keyframes, %d joins found, %d applied, %d points found twice; candidates %d, keyframes with points %d, candidates with points %d, most matches %d, with enough %d, most agreeing %d",
+                                         joinTried, joinAccepted, odometry?.joined ?? 0, sameAs.count,
+                                         joinStats[0], joinStats[1], joinStats[2], joinStats[3], joinStats[4], joinStats[5])])
+            + (!cfg.relocate || places == nil ? [] : [String(format: "relocalisation: %d keyframes in the database, %d frames tried, %d with candidates, %d with enough matches, %d relocalised; median %.1f ms",
                                             places!.entries.count, relocQueries, relocWithCandidates, relocMatched, odometry?.relocated ?? 0,
                                             relocSecondsUsed.isEmpty ? 0 : relocSecondsUsed.sorted()[relocSecondsUsed.count / 2] * 1000)])
     }
@@ -633,6 +762,15 @@ func withFound(_ ids: [[Int32]], _ rays: [[SIMD3<Float>]], _ t: [Double], _ sear
         let have = Set(i[k]), kept = Set(odo.input.ids[k])   // those the odometry kept
         for (id, ray) in zip(h.ids, h.rays) where kept.contains(id) && !have.contains(Int32(truncatingIfNeeded: id)) {
             i[k].append(Int32(truncatingIfNeeded: id)); r[k].append(SIMD3<Float>(ray))
+        }
+    }
+    // Points of two maps found to be the same (`join`) become one track: the new id takes the
+    // old one where the old one is not seen in the same frame.
+    if !search.sameAs.isEmpty {
+        let same = Dictionary(uniqueKeysWithValues: search.sameAs.map { (Int32(truncatingIfNeeded: $0.key), Int32(truncatingIfNeeded: $0.value)) })
+        for k in 0..<i.count {
+            let have = Set(i[k])
+            for j in 0..<i[k].count { if let o = same[i[k][j]], !have.contains(o) { i[k][j] = o } }
         }
     }
     return (i, r)

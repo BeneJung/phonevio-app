@@ -365,6 +365,13 @@ public final class Odometry {
     private var provisional = Set<Int>()
     public private(set) var meshSeeded = 0, meshConfirmed = 0, meshDropped = 0, meshPruned = 0
     private var extent = (lo: SIMD2<Double>(repeating: .infinity), hi: SIMD2<Double>(repeating: -.infinity))
+    /// Joining the current map to the one before it (LocalMapSearch, `join`): the new map's
+    /// points and positions taken into the old map's frame, X_old = scale * X_new + shift (the
+    /// gyro gives both maps the same orientation), and the two go on as one. Set by the search
+    /// at a keyframe, applied at the start of the next frame.
+    public var joinRequest: (segment: Int, scale: Double, shift: V3)?
+    public private(set) var joined = 0
+    private var segmentStarts: [Int] = []
 
     /// Frames arrive one at a time (`addGyro`, then `add`).
     public init(config: OdometryConfig = OdometryConfig(), focal: Double) {
@@ -434,6 +441,7 @@ public final class Odometry {
         holdFrom = holdFrom.map { max($0 - m, 0) }
         held = held.filter { $0.a >= m }.map { HeldPair(a: $0.a - m, b: $0.b - m, reach: $0.reach) }
         mapStart = max(mapStart - m, 0)
+        segmentStarts = segmentStarts.map { max($0 - m, 0) }
         released = max(released - m, 0)
         gyro.drop(before: input.t[0])
         dropped += m
@@ -487,6 +495,10 @@ public final class Odometry {
     private func step(_ k: Int) {
         let thr = cfg.reprojPx / input.focal
         let t = input.t
+        if let j = joinRequest {
+            joinRequest = nil
+            if mapped && j.segment == seg && seg >= 1 && seg - 1 < segmentStarts.count { joinPrevious(scale: j.scale, shift: j.shift) }
+        }
         propagate(k - 1, k)
         if mapped {
             let found = search != nil ? localiseWithSearch(k, thr) : localise(k, thr)
@@ -577,6 +589,7 @@ public final class Odometry {
             seg += 1
             mapped = true
             mapStart = anchor
+            while segmentStarts.count <= seg { segmentStarts.append(anchor) }
             located += t[k] - t[anchor]
             for j in anchor...k { segment[j] = seg }
             log.append(String(format: "frame %d (%.2f s): map segment %d started from frame %d with %d points",
@@ -651,6 +664,21 @@ public final class Odometry {
         grow(b, thr)
         onKeyframe?(b)
         return new.count
+    }
+
+    /// A point in 3D, of any map still kept, or nil.
+    public func anyPoint(_ id: Int) -> V3? { X[id] }
+
+    private func joinPrevious(scale s: Double, shift t: V3) {
+        let from = mapStart
+        for j in from..<n { p[j] = s * p[j] + t; if segment[j] == seg { segment[j] = seg - 1 } }
+        for (id, x) in X where (born[id] ?? 0) >= from { X[id] = s * x + t }
+        speed *= s; holdDepth *= s
+        log.append(String(format: "frame %d (%.2f s): map segment %d joined to segment %d (scale %.3f)", n - 1, input.t[n - 1], seg, seg - 1, s))
+        seg -= 1
+        mapStart = segmentStarts[seg]
+        segmentStarts.removeLast(segmentStarts.count - seg - 1)
+        joined += 1
     }
 
     /// A point of the current map (placed since the map began), or nil.

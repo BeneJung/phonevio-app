@@ -47,6 +47,11 @@ for a in args.dropFirst(3) {
     case "recoverMinInliers": cfg.localMap.recoverMinInliers = Int(v)
     case "mapRows": cfg.localMap.detailRows = Int(v)
     case "reloc": cfg.localMap.relocate = v > 0
+    case "join": cfg.localMap.join = v > 0
+    case "joinAfter": cfg.localMap.joinAfter = Int(v)
+    case "joinMinInliers": cfg.localMap.joinMinInliers = Int(v)
+    case "joinTolerance": cfg.localMap.joinTolerance = v
+    case "joinMaxScale": cfg.localMap.joinMaxScale = v
     case "relocSeconds": cfg.localMap.relocSeconds = v
     case "relocHold": cfg.localMap.relocHoldSeconds = v
     case "relocMinMatches": cfg.localMap.relocMinMatches = Int(v)

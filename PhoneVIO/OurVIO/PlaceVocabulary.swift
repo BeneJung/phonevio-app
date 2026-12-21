@@ -248,13 +248,17 @@ public final class PlaceDatabase {
     public func query(_ vector: [Int: Float], count: Int = 3, minShare: Float = 0.8,
                       accept: (Entry) -> Bool) -> [(entry: Int, score: Float)] {
         var shared: [Int32: Int] = [:]
-        for w in vector.keys { for e in inverted[w] ?? [] { shared[e, default: 0] += 1 } }
+        var allowed: [Int32: Bool] = [:]
+        for w in vector.keys {
+            for e in inverted[w] ?? [] {
+                if allowed[e] == nil { allowed[e] = accept(entries[Int(e)]) }
+                if allowed[e]! { shared[e, default: 0] += 1 }
+            }
+        }
         guard let most = shared.values.max(), most > 0 else { return [] }
         var scored: [(Int, Float)] = []
         for (e, n) in shared where Float(n) >= minShare * Float(most) {
-            let entry = entries[Int(e)]
-            if !accept(entry) { continue }
-            scored.append((Int(e), PlaceVocabulary.score(vector, entry.vector)))
+            scored.append((Int(e), PlaceVocabulary.score(vector, entries[Int(e)].vector)))
         }
         if scored.isEmpty { return [] }
         let byEntry = Dictionary(uniqueKeysWithValues: scored)
