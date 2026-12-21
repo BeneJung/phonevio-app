@@ -45,17 +45,6 @@ var showsMapPoints: Bool {
 /// on the recording screen (21 Dec 2026).
 let DotSizeUserDefaultsKey = "DotSize"
 var dotSize: Double { UserDefaults.standard.object(forKey: DotSizeUserDefaultsKey) as? Double ?? 1 }
-/// The preview shows only the pictures the tracker worked on, each together with its dots (no
-/// offset between picture and dots, at the tracker's 30 a second; the recording keeps every
-/// picture). A setting to compare, 21 Dec 2026.
-let PreviewInStepUserDefaultsKey = "PreviewInStep"
-/// On unless switched off (21 Dec 2026: the best-looking preview on the iPhone).
-var previewInStep: Bool {
-    UserDefaults.standard.object(forKey: PreviewInStepUserDefaultsKey) == nil ? true : UserDefaults.standard.bool(forKey: PreviewInStepUserDefaultsKey)
-}
-/// Whether the dots are moved with the gyro between two tracker results (Oscar's smoothing).
-let DotGyroUserDefaultsKey = "DotGyro"
-var dotsFollowGyro: Bool { UserDefaults.standard.object(forKey: DotGyroUserDefaultsKey) as? Bool ?? true }
 
 /// The points the tracker follows right now, drawn where they are in the camera picture. A point
 /// is drawn from its second tracker frame on, small and white, and grows and turns green the
@@ -187,15 +176,7 @@ final class LiveGuidance: NSObject {
     private let fitQueue = DispatchQueue(label: "scaleFitQueue", qos: .utility)
     private let map = MapView()
     private let mapPoints = MapPointsView()
-    // The dots between two pictures of the tracker (17 Dec 2026). The tracker gives new
-    // positions only for the frames it gets to (often 10-20 a second, and late), so the dots
-    // stepped. In between, each shown frame moves them by the rotation the gyro measured since
-    // their frame (x' = K R^T K^-1 x, rotation only): on a recording this halved the distance
-    // to where the points really were three frames later (11 to 6 px median). Drawing only.
     private var dotAge: [Int: Int] = [:]   // tracker frames in a row each point was followed; on `queue`
-    private var dotsBase: (t: Double, points: [CGPoint], ages: [Int])?   // main thread only
-    private var dotGyro: [(t: Double, w: SIMD3<Double>)] = []   // camera axes, rad/s; under dotGyroLock
-    private let dotGyroLock = NSLock()
     private var mapLarge = false
     private var mapConstraints: [NSLayoutConstraint] = []
     /// The setting button.
@@ -206,6 +187,7 @@ final class LiveGuidance: NSObject {
     /// The dots' size, set live on the recording screen (21 Dec 2026): a slider left of the
     /// switches, right of the small map, turned with the picture.
     private let sizeSlider = UISlider()
+    private let sizeLabel = UILabel()   // the size as a number, to remember a good one
 
     func installSizeSlider() {
         sizeSlider.translatesAutoresizingMaskIntoConstraints = false
@@ -216,20 +198,33 @@ final class LiveGuidance: NSObject {
         sizeSlider.accessibilityLabel = "Size of the tracked points"
         sizeSlider.addTarget(self, action: #selector(sizeChanged), for: .valueChanged)
         overlay.addSubview(sizeSlider)
+        sizeLabel.translatesAutoresizingMaskIntoConstraints = false
+        sizeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        sizeLabel.textColor = .white
+        sizeLabel.shadowColor = UIColor.black.withAlphaComponent(0.6)
+        sizeLabel.shadowOffset = CGSize(width: 0, height: 1)
+        overlay.addSubview(sizeLabel)
+        showSize()
         NSLayoutConstraint.activate([
             sizeSlider.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
+            sizeLabel.centerXAnchor.constraint(equalTo: sizeSlider.centerXAnchor),
+            sizeLabel.bottomAnchor.constraint(equalTo: sizeSlider.topAnchor, constant: -2),
             sizeSlider.trailingAnchor.constraint(equalTo: toggle.leadingAnchor, constant: -12),
             sizeSlider.leadingAnchor.constraint(greaterThanOrEqualTo: overlay.leadingAnchor, constant: 170),
             sizeSlider.widthAnchor.constraint(lessThanOrEqualToConstant: 160),
             { let c = sizeSlider.widthAnchor.constraint(equalToConstant: 160); c.priority = .defaultHigh; return c }(),
         ])
         sizeSlider.isHidden = !showsMapPoints
+        sizeLabel.isHidden = sizeSlider.isHidden
     }
 
-    func showSizeSlider(_ on: Bool) { sizeSlider.isHidden = !on }
+    func showSizeSlider(_ on: Bool) { sizeSlider.isHidden = !on; sizeLabel.isHidden = !on }
+
+    private func showSize() { sizeLabel.text = String(format: "Size %.2f", sizeSlider.value) }
 
     @objc private func sizeChanged() {
         UserDefaults.standard.set(Double(sizeSlider.value), forKey: DotSizeUserDefaultsKey)
+        showSize()
         mapPoints.setNeedsLayout()
     }
 
@@ -242,7 +237,7 @@ final class LiveGuidance: NSObject {
         ])
     }
     /// On the main thread with each picture the tracker worked on, just before its dots are drawn
-    /// (for `previewInStep`).
+    /// (the preview shows only these).
     var onTrackedFrame: ((CameraFrame) -> Void)?
     private let holdLock = NSLock()
     private var hold: HoldOrientation = .portrait  // under holdLock
@@ -435,12 +430,6 @@ final class LiveGuidance: NSObject {
     }
 
     func add(gyro data: CMGyroData) {
-        // The iPhone's back camera: x along -y of the device, y along -x, z along -z (as LiveTracker.addGyro).
-        let r = data.rotationRate
-        dotGyroLock.lock()
-        dotGyro.append((data.timestamp, SIMD3<Double>(-r.y, -r.x, -r.z)))
-        if dotGyro.count > 400 { dotGyro.removeFirst(dotGyro.count - 200) }
-        dotGyroLock.unlock()
         tracker.addGyro(timestamp: data.timestamp, x: data.rotationRate.x, y: data.rotationRate.y, z: data.rotationRate.z)
         currentLive?.addGyro(t: data.timestamp, x: data.rotationRate.x, y: data.rotationRate.y, z: data.rotationRate.z)
     }
@@ -448,7 +437,6 @@ final class LiveGuidance: NSObject {
     /// Call for every camera frame, on the main thread. Frames are skipped while the
     /// previous one is still being worked on, so the camera view never waits for this.
     func add(frame: CameraFrame) {
-        if dotsFollowGyro && !previewInStep { moveDots(to: frame) }
         // Always: the odometry runs from the moment the screen opens, hints on or off.
         guard frame.timestamp - lastProcessed >= frameSpacing else { return }
         busyLock.lock()
@@ -537,10 +525,11 @@ final class LiveGuidance: NSObject {
             self.busyLock.unlock()
             DispatchQueue.main.async {
                 if let shot = shot { self.map.show(shot) }
-                let inStep = previewInStep
-                if inStep { self.onTrackedFrame?(frame) }   // the picture, in the same transaction as its dots
-                self.dotsBase = drawPoints ? (t, drawn, drawnAges) : nil
-                if drawPoints && dotsFollowGyro && !inStep, let shown = self.lastShownFrame { self.moveDots(to: shown) } else { self.mapPoints.show(drawn, ages: drawnAges) }
+                // The picture the tracker worked on, in the same transaction as its dots: no
+                // offset between them (21 Dec 2026; until then every picture was shown at once
+                // and the dots, a frame or two older, were moved with the gyro in between).
+                self.onTrackedFrame?(frame)
+                self.mapPoints.show(drawn, ages: drawnAges)
                 self.slowFrames = took > self.slowLimit ? self.slowFrames + 1 : 0
                 if self.slowFrames >= 30 && !self.tooSlow {
                     self.tooSlow = true
@@ -590,49 +579,6 @@ final class LiveGuidance: NSObject {
             mapsBefore = shot.maps
         }
         return now < lossUntil ? GuidanceState(level: wasLocated ? .warning : .error, code: "map_lost", message: lossText) : nil
-    }
-
-    private var lastShownFrame: CameraFrame?   // main thread only
-
-    /// Draws the tracker's last dots where they are in `frame`: moved by the camera's rotation
-    /// since their own frame. Main thread.
-    private func moveDots(to frame: CameraFrame) {
-        lastShownFrame = frame
-        guard let base = dotsBase else { return }
-        let dt = frame.timestamp - base.t
-        guard dt > 0.001, dt < 0.3 else {   // the same frame, or too long ago to trust the gyro alone
-            if abs(dt) <= 0.001 { mapPoints.show(base.points, ages: base.ages) }
-            return
-        }
-        // The camera's turn from base.t to frame.timestamp, in its own axes (rate at each step's middle).
-        dotGyroLock.lock()
-        let samples = dotGyro
-        dotGyroLock.unlock()
-        guard samples.count >= 2, samples.first!.t <= base.t, samples.last!.t >= frame.timestamp - 0.02 else { return }
-        var R = matrix_identity_double3x3
-        let steps = 6
-        var i = 0
-        for k in 0..<steps {
-            let mid = base.t + (Double(k) + 0.5) / Double(steps) * dt
-            while i + 2 < samples.count && samples[i + 1].t <= mid { i += 1 }
-            let a = samples[i], b = samples[i + 1]
-            let u = b.t > a.t ? min(max((mid - a.t) / (b.t - a.t), 0), 1) : 0
-            let w = a.w + u * (b.w - a.w)
-            let th = w * (dt / Double(steps))
-            let angle = simd_length(th)
-            if angle > 1e-12 { R = R * simd_double3x3(simd_quatd(angle: angle, axis: th / angle)) }
-        }
-        let Rt = R.transpose   // a fixed point's ray turns against the camera
-        let K = frame.intrinsics
-        let fx = Double(K.columns.0.x), fy = Double(K.columns.1.y), cx = Double(K.columns.2.x), cy = Double(K.columns.2.y)
-        let W = Double(CVPixelBufferGetWidth(frame.image)), H = Double(CVPixelBufferGetHeight(frame.image))
-        func move(_ p: CGPoint) -> CGPoint {
-            let ray = SIMD3<Double>((Double(p.x) * W - cx) / fx, (Double(p.y) * H - cy) / fy, 1)
-            let q = Rt * ray
-            guard q.z > 1e-6 else { return p }
-            return CGPoint(x: (fx * q.x / q.z + cx) / W, y: (fy * q.y / q.z + cy) / H)
-        }
-        mapPoints.show(base.points.map(move), ages: base.ages)
     }
 
     private func showMeter(_ mappable: Int?, _ level: GuidanceLevel, _ stats: LiveTrackerStats) {
@@ -830,7 +776,6 @@ final class LiveGuidance: NSObject {
         let live = self.live
         self.live = nil
         liveLock.unlock()
-        dotsBase = nil
         mapPoints.show([])
         // After the frames still being worked on.
         queue.async {

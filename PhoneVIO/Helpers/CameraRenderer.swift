@@ -45,7 +45,7 @@ class CameraRenderer {
     }
 
     /// `withTransaction`: the picture appears with the current Core Animation transaction (for
-    /// dots drawn over it at the same time; `previewInStep`), not on its own.
+    /// dots drawn over it at the same time; LiveGuidance.onTrackedFrame), not on its own.
     func render(frame: CameraFrame, camera: ArkitCamera, withTransaction: Bool = false) {
         updateVertices(camera: camera)
         updateRGBTexture(frame: frame)

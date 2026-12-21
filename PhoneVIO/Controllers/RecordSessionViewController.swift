@@ -583,7 +583,7 @@ class RecordSessionViewController : UIViewController {
     private func add(_ frame: CameraFrame) {
         // In step with the points the tracker's pictures are drawn (`onTrackedFrame`); this one
         // only if none came for a while (the tracker held up), so the preview never stands still.
-        if !previewInStep || CACurrentMediaTime() - lastStepPicture > 0.15 {
+        if CACurrentMediaTime() - lastStepPicture > 0.15 {
             renderer?.render(frame: frame, camera: source)
         }
         guidance.add(frame: frame)
