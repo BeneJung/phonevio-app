@@ -152,7 +152,11 @@ final class LiveGuidance: NSObject {
     // Always visible while hints are on: how much the odometry has to hold on to right now.
     // It lets the person see the reserve shrink before any message is due.
     private let meter = UIProgressView(progressViewStyle: .bar)
-    private let meterFull: Float = 120  // mappable points shown as a full bar (twice the warning level)
+    private let meterFull: Float = 100  // mappable points shown as a full bar (Peter Lehmann, 20 Dec 2026; was 120)
+    // The bar moves smoothly (21 Dec 2026): new corners come in batches, and the bar jumped by
+    // them. Each tracker frame (30 a second) it goes a quarter of the way to the new value, so a
+    // jump is spread over about a fifth of a second; a drop to red still shows within that.
+    private var meterShown: Float?
     // Below this mean image value (0-255) only points that have been seen to move with the
     // scene are drawn: in a dark picture many sit on the sensor's own pattern (LiveTracker,
     // `stuckBelow`). Drawing only; the odometry gets every point (docs/OWN_VIO.md, "The size
@@ -522,11 +526,11 @@ final class LiveGuidance: NSObject {
                 if recording { losses += 1 }
                 // Why, from the rules' last warning, and what to do; else what always helps.
                 let cause = lastCause.flatMap { now - $0.at < 2 ? $0.code : nil } ?? ""
-                lossText = "Map lost: " + (LiveGuidance.lostTexts.first { cause.contains($0.key) }?.text
-                                          ?? "move sideways slowly to start a new one.")
+                lossText = "Tracking lost: " + (LiveGuidance.lostTexts.first { cause.contains($0.key) }?.text
+                                          ?? "move sideways slowly.")
                 lossUntil = now + 3
-            } else if shot.maps > mapsBefore && mapsBefore >= 1 && shot.located {
-                lossText = "New map started."
+            } else if recording && shot.maps > mapsBefore && mapsBefore >= 1 && shot.located {   // before recording there is no map for the person (Peter Lehmann, 20 Dec 2026)
+                lossText = "Tracking back."
                     + (recording && losses > 0 ? " Lost \(losses) time\(losses == 1 ? "" : "s") so far." : "")
                 lossUntil = now + 2.5
             }
@@ -539,10 +543,14 @@ final class LiveGuidance: NSObject {
     private func showMeter(_ mappable: Int?, _ level: GuidanceLevel, _ stats: LiveTrackerStats) {
         guard let mappable = mappable else {
             meter.isHidden = true
+            meterShown = nil
             return
         }
         meter.isHidden = false
-        meter.progress = min(Float(mappable) / meterFull, 1)
+        let target = min(Float(mappable) / meterFull, 1)
+        let shown = meterShown.map { $0 + 0.25 * (target - $0) } ?? target
+        meterShown = shown
+        meter.progress = shown
         switch level {
         case .ok: meter.progressTintColor = .systemGreen
         case .warning: meter.progressTintColor = .systemYellow
@@ -641,7 +649,7 @@ final class LiveGuidance: NSObject {
         "lost_spot": "Tracking lost: only turned. Move sideways slowly.",
         "lost_dark": "Tracking lost: too dark. Find more light.",
     ]
-    /// Why the map was lost (a part of the rules' code) and what to do, after "Map lost: ".
+    /// Why tracking was lost (a part of the rules' code) and what to do, after "Tracking lost: ".
     static let lostTexts: [(key: String, text: String)] = [
         ("turn", "turned too fast. Move sideways slowly."),
         ("dark", "too dark. Find more light."),

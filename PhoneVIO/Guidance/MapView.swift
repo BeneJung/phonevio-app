@@ -31,6 +31,10 @@ final class MapView: UIView {
     var others: [(path: [SIMD3<Float>], colour: UIColor)] = [] { didSet { setNeedsDisplay() } }
     /// A place on the path that is marked: where the camera was at the moment the video shows.
     var marker: SIMD3<Float>? { didSet { setNeedsDisplay() } }
+    /// The camera's viewing direction at the start of the path, for its frustum there (a result's
+    /// first pose). Live, the direction of the first picture of the map with a path is taken.
+    var startForward: SIMD3<Float>? { didSet { setNeedsDisplay() } }
+    private var liveStart: SIMD3<Float>?
     /// Places a tap can choose from; `onPick` is called with the index of the one nearest to a tap.
     var pickable: [SIMD3<Float>] = []
     var onPick: ((Int) -> Void)?
@@ -85,6 +89,7 @@ final class MapView: UIView {
 
     func reset() {
         shot = nil
+        liveStart = nil
         reference = nil
         hasExtent = false
         yaw = 0.5; pitch = 0.6; zoom = 1
@@ -92,6 +97,7 @@ final class MapView: UIView {
     }
 
     func show(_ new: LiveMapSnapshot) {
+        if new.path.isEmpty { liveStart = nil } else if liveStart == nil { liveStart = new.forward }
         shot = new
         updateExtent(new)
         accessibilityValue = new.metric ? String(format: "%.1f metres, %d points", new.pathLength, new.points.count)
@@ -250,6 +256,43 @@ final class MapView: UIView {
             for q in other.path.dropFirst() { ctx.addLine(to: place(q)) }
             ctx.strokePath()
         }
+        // A camera as a frustum (the pyramid SLAM viewers draw, as ORB-SLAM3's DrawCurrentCamera:
+        // image plane w x 0.75 w at 0.6 w ahead). Only the viewing direction and gravity are known,
+        // not the roll: the image plane is drawn level. Its top edge is thicker.
+        func frustum(at position: SIMD3<Float>, looking forward: SIMD3<Float>, colour: UIColor, fill: Bool) {
+            let ahead = simd_normalize(forward)
+            var side = simd_cross(ahead, simd_normalize(s.up))
+            if simd_length(side) < 1e-3 { side = abs(ahead.x) < 0.9 ? SIMD3<Float>(1, 0, 0) : SIMD3<Float>(0, 1, 0) }
+            side = simd_normalize(side)
+            let lift = simd_cross(side, ahead)
+            // A size in the room, so that it zooms with the map: 20 cm wide once there is a scale,
+            // else a share of the map's extent; kept between 10 and 24 points on the screen
+            // (36 on the large map), so that it neither vanishes nor covers the map.
+            let world = s.metric ? Float(0.2) : 0.08 * radius
+            let onScreen = min(max(world * view.k, 10), large ? 36 : 24)
+            let halfW = onScreen / view.k / 2, halfH = 0.75 * halfW
+            let depth = 0.6 * 2 * halfW
+            let apex = place(position)
+            let signs: [(Float, Float)] = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+            let corners = signs.map { place(position + depth * ahead + $0.0 * halfW * side + $0.1 * halfH * lift) }
+            ctx.setLineJoin(.round)
+            if fill {
+                ctx.setFillColor(colour.withAlphaComponent(0.25).cgColor)
+                ctx.addLines(between: corners)
+                ctx.closePath()
+                ctx.fillPath()
+            }
+            ctx.setStrokeColor(colour.cgColor)
+            ctx.setLineWidth(large ? 2 : 1.5)
+            ctx.addLines(between: corners)
+            ctx.closePath()
+            for c in corners { ctx.move(to: apex); ctx.addLine(to: c) }
+            ctx.strokePath()
+            ctx.setLineWidth(large ? 3.5 : 2.5)
+            ctx.addLines(between: [corners[2], corners[3]])
+            ctx.strokePath()
+        }
+
         // Path.
         if s.path.count >= 2 {
             ctx.setStrokeColor(pathColour.cgColor)
@@ -258,22 +301,17 @@ final class MapView: UIView {
             ctx.move(to: place(s.path[0]))
             for q in s.path.dropFirst() { ctx.addLine(to: place(q)) }
             ctx.strokePath()
-            let start = place(s.path[0])
-            ctx.setStrokeColor(UIColor.white.cgColor)
-            ctx.setLineWidth(1.5)
-            ctx.strokeEllipse(in: CGRect(x: start.x - 4, y: start.y - 4, width: 8, height: 8))
+            if let first = startForward ?? liveStart {
+                frustum(at: s.path[0], looking: first, colour: .white, fill: false)
+            } else {
+                let start = place(s.path[0])
+                ctx.setStrokeColor(UIColor.white.cgColor)
+                ctx.setLineWidth(1.5)
+                ctx.strokeEllipse(in: CGRect(x: start.x - 4, y: start.y - 4, width: 8, height: 8))
+            }
         }
-        // The camera now, with the direction it looks in.
-        let here = place(s.position)
-        let ahead = place(s.position + 0.35 * radius / zoom * simd_normalize(s.forward))
-        let mark = lost ? UIColor.systemRed : UIColor.systemGreen
-        ctx.setStrokeColor(mark.cgColor)
-        ctx.setLineWidth(2)
-        ctx.move(to: here)
-        ctx.addLine(to: ahead)
-        ctx.strokePath()
-        ctx.setFillColor(mark.cgColor)
-        ctx.fillEllipse(in: CGRect(x: here.x - 5, y: here.y - 5, width: 10, height: 10))
+        // The camera now as a frustum, green (red while lost); the start as one in white.
+        frustum(at: s.position, looking: s.forward, colour: lost ? .systemRed : .systemGreen, fill: true)
 
         // Where the camera was at the moment the video shows.
         if let marker = marker {
@@ -287,7 +325,7 @@ final class MapView: UIView {
 
         // Texts.
         if lost {
-            write("Map lost: slower, a new one starts", at: CGPoint(x: 8, y: 6), color: .systemRed)
+            write("Tracking lost · restarting", at: CGPoint(x: 8, y: 6), color: .systemRed)
         } else if !showsCaption {
             // said beside the map
         } else if s.metric {

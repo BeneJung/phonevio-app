@@ -114,10 +114,6 @@ final class ResultModel: ObservableObject, ResultDisplay {
         load()
     }
 
-    /// Turns to an engine's page. Nothing is computed by looking: a page with nothing to
-    /// show has its "Compute now" button.
-    func pick(_ engine: ResultEngine) { selected = engine }
-
     func compute(_ engine: ResultEngine) {
         if coordinator == nil { coordinator = ResultCoordinator(view: self, directory: directory, waitForVideo: afterRecording ? 20 : 0) }
         coordinator?.compute(engine)
@@ -483,14 +479,10 @@ struct RecordingPage: View {
         .onDisappear { if onDone == nil { model.cancel() } }
     }
 
-    /// The engine picker, the verdict, the map and the video: the left column where there are two.
+    /// The verdict, the map and the video: the left column where there are two.
     @ViewBuilder private var pictures: some View {
-        if model.engines.count > 1 {
-            Picker("Computed by", selection: Binding(get: { model.selected }, set: { model.pick($0) })) {
-                ForEach(model.engines, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-        }
+        // No switch to a page of ARKit's own (21 Dec 2026): ARKit is the blue path on the map, shown
+        // or hidden from the legend, and its comparison is in the details.
         if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
         MapPanel(model: model, video: model.video)
         if twoColumns && !RecordingPage.previewWithoutVideo {
@@ -643,13 +635,13 @@ struct RecordingPage: View {
         if let facts = model.facts {
             if let duration = facts.duration { rows.append(("Duration", clockTime(duration))) }
             if let trim = model.trim { rows.append(("Trimmed", trimRange(trim) + " (" + clockTime(trim.duration) + " kept)")) }
-            if let rate = facts.frameRate { rows.append(("Pictures", String(format: "%.0f per second", rate))) }
+            if let rate = facts.frameRate { rows.append(("Frame rate", String(format: "%.0f Hz", rate))) }
             rows.append(("Size", ByteCountFormatter.string(fromByteCount: facts.bytes, countStyle: .file)))
-            rows.append(("Held", facts.held == .portrait ? "Portrait" : "Landscape"))
+            rows.append(("Orientation", facts.held == .portrait ? "Portrait" : "Landscape"))
         }
         if let quality = model.quality {
             if let locked = quality.focusLocked { rows.append(("Focus", locked ? "Locked" : "Automatic")) }
-            rows.append(("Pictures lost", "\(quality.framesLost)"))
+            rows.append(("Frames lost", "\(quality.framesLost)"))
         }
         return Group {
             if rows.isEmpty {
@@ -692,7 +684,9 @@ private struct MapPanel: View {
                 // Without a result the map view is hidden: empty, it asks to move the phone, as on the recording screen.
                 MapCard(shot: state.summary?.shot, token: "\(engine.rawValue)-\(state.revision)", colour: engine.colour,
                         others: others, othersToken: "\(engine.rawValue)-\(others.count)-\(hidden.sorted())-\(model.tracks.count)",
-                        marker: marker, pickable: track.map { whole in picks.map { SIMD3<Float>(whole.p[$0]) } } ?? [],
+                        marker: marker,
+                        startForward: track?.q.first.map { q in let f = q.act(SIMD3<Double>(0, 0, 1)); return SIMD3<Float>(Float(f.x), Float(f.y), Float(f.z)) },
+                        pickable: track.map { whole in picks.map { SIMD3<Float>(whole.p[$0]) } } ?? [],
                         onPick: { index in
                             guard let track = track, picks.indices.contains(index), let at = model.videoTime(recording: track.t[picks[index]]) else { return }
                             video.seek(to: at)
@@ -717,8 +711,10 @@ private struct MapPanel: View {
             if state.summary != nil {
                 legend
                 if !picks.isEmpty {
-                    Text("Drag to turn the map, pinch to zoom. Tap the path to jump there in the video.")
+                    Text("Drag to turn, pinch to zoom, tap the path to seek the video.")
                         .textStyle(.caption, .secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
         }
@@ -726,9 +722,23 @@ private struct MapPanel: View {
 
     /// Which colour is whose. A tap takes another engine's path out of the map or puts it back.
     private var legend: some View {
-        VStack(alignment: .leading, spacing: 6) {
-          if drawn.count > 1 {
-          HStack(spacing: 14) {
+        // One line where it fits, else the paths above the marks.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { legendPaths; legendMarks; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 14) { legendPaths; Spacer(minLength: 0) }
+                HStack(spacing: 14) { legendMarks; Spacer(minLength: 0) }
+            }
+        }
+        .textFont(.caption)
+        .textTone(.secondary)
+        .lineLimit(1)
+    }
+
+    /// The paths drawn, one per engine; a tap takes another engine's path out of the map or puts it back.
+    @ViewBuilder
+    private var legendPaths: some View {
+        if drawn.count > 1 {
             ForEach(drawn, id: \.self) { other in
                 let off = other != engine && hidden.contains(other.rawValue)
                 Button {
@@ -736,7 +746,7 @@ private struct MapPanel: View {
                     if off { hidden.remove(other.rawValue) } else { hidden.insert(other.rawValue) }
                 } label: {
                     HStack(spacing: 5) {
-                        Circle().fill(Color(other.colour)).frame(width: 9, height: 9)
+                        Capsule().fill(Color(other.colour)).frame(width: 14, height: 3)   // a path: a line, as on the map
                         Text(other.title).fontWeight(other == engine ? .semibold : .regular).strikethrough(off)
                     }
                     .opacity(off ? 0.45 : 1)
@@ -744,23 +754,32 @@ private struct MapPanel: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(other == engine ? "\(other.title), shown" : off ? "Show the path of \(other.title)" : "Hide the path of \(other.title)")
             }
-            Spacer(minLength: 0)
-          }
-          }
-          HStack(spacing: 14) {
-            // What the marks on the path are.
-            HStack(spacing: 4) { Circle().strokeBorder(Color.primary, lineWidth: 1.5).frame(width: 9, height: 9); Text("start") }
-            HStack(spacing: 4) { Circle().fill(Color.green).frame(width: 9, height: 9); Text("end") }
-            if video.player != nil {
-                HStack(spacing: 4) { Circle().fill(Color.yellow).frame(width: 9, height: 9); Text("video") }
-            }
-            Spacer(minLength: 0)
-          }
         }
-        .textFont(.caption)
-        .textTone(.secondary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
+    }
+
+    /// What the marks on the path are, each drawn as on the map: the camera's frustum at the
+    /// start (white) and the end (green), a dot where the video is.
+    @ViewBuilder
+    private var legendMarks: some View {
+        HStack(spacing: 4) { FrustumIcon().stroke(Color.primary, lineWidth: 1.5).frame(width: 12, height: 10); Text("camera at start") }
+        HStack(spacing: 4) { FrustumIcon().stroke(Color.green, lineWidth: 1.5).frame(width: 12, height: 10); Text("camera at end") }
+        if video.player != nil {
+            HStack(spacing: 4) { Circle().fill(Color.yellow).frame(width: 9, height: 9); Text("camera in video") }
+        }
+    }
+}
+
+/// The camera as the map draws it (MapView's frustum), small: the image plane seen from the
+/// side, with lines to the tip.
+private struct FrustumIcon: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let tip = CGPoint(x: r.minX, y: r.midY)
+        let top = CGPoint(x: r.maxX, y: r.minY), bottom = CGPoint(x: r.maxX, y: r.maxY)
+        p.move(to: top); p.addLine(to: bottom)
+        p.move(to: tip); p.addLine(to: top)
+        p.move(to: tip); p.addLine(to: bottom)
+        return p
     }
 }
 
@@ -772,6 +791,7 @@ private struct MapCard: UIViewRepresentable {
     let others: [(path: [SIMD3<Float>], colour: UIColor)]
     let othersToken: String
     let marker: SIMD3<Float>?
+    var startForward: SIMD3<Float>? = nil
     let pickable: [SIMD3<Float>]
     let onPick: (Int) -> Void
 
@@ -804,6 +824,7 @@ private struct MapCard: UIViewRepresentable {
         map.pickable = pickable
         map.onPick = pickable.isEmpty ? nil : onPick
         if map.marker != marker { map.marker = marker }
+        if map.startForward != startForward { map.startForward = startForward }
     }
 }
 
