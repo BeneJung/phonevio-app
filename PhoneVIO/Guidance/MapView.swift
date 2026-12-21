@@ -351,10 +351,14 @@ final class MapView: UIView {
         }
         // What the colours mean, where there is room for it.
         if showsLegend && bounds.width >= 250 {
-            let legend = s.colors.count == s.points.count && !s.points.isEmpty
-                ? "Points: colour from the camera · orange: path · green: phone"
-                : "Points: white (no colour yet) · orange: path · green: phone"
-            write(legend, at: CGPoint(x: 8, y: bounds.height - small.lineHeight - 6), color: UIColor(white: 0.85, alpha: 1))
+            // Short, each word in the colour of what it names (21 Dec 2026; the sentence before
+            // ran under the switches): the path, the camera at the start, the camera now.
+            var x: CGFloat = 8
+            let y = bounds.height - small.lineHeight - 6
+            for (word, colour) in [("● path", pathColour), ("● start", UIColor.white), ("● current pose", UIColor.systemGreen)] {
+                write(word, at: CGPoint(x: x, y: y), color: colour)
+                x += (word as NSString).size(withAttributes: [.font: small]).width + 14
+            }
         }
         if lost {
             ctx.setStrokeColor(UIColor.systemRed.cgColor)

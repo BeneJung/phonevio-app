@@ -31,9 +31,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 let url = URL(fileURLWithPath: path, isDirectory: true)
                 window.rootViewController = UIHostingController(rootView: NavigationStack {
                     RecordingPage(model: ResultModel(directory: url), title: url.lastPathComponent, recorded: "preview", onDelete: {})
+                        .overlay { TutorialOverlay() }   // with P2V_PREVIEW_TUTORIAL, the tutorial's callouts on it
                 })
             } else if env["P2V_STORY_TIME"] != nil {   // "Inside Our VIO" at that film time, paused (StoryPage.swift)
                 window.rootViewController = UIHostingController(rootView: NavigationStack { StoryPage() })
+            } else if env["P2V_PREVIEW_CAMERA"] != nil {
+                // The camera page, without a camera picture: for its layout (with P2V_PREVIEW_TUTORIAL, the tutorial's callouts on it).
+                window.rootViewController = UIHostingController(rootView: NavigationStack { NewSessionView() })
             } else if env["P2V_PREVIEW_SETTINGS"] != nil {
                 window.rootViewController = UIHostingController(rootView: NavigationStack { SettingsPage() })
             }

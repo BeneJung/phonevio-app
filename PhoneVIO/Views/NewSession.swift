@@ -50,6 +50,15 @@ struct NewSessionView: View {
     @Environment(\.verticalSizeClass) private var verticalSize
 
     var body: some View {
+        page
+            // The tutorial's callouts, on the camera page and on the recording's (TutorialView.swift).
+            .overlay { TutorialOverlay() }
+            .onAppear { TutorialGuide.shared.cameraOpened() }
+            .onDisappear { TutorialGuide.shared.cameraClosed() }
+    }
+
+    @ViewBuilder
+    private var page: some View {
         if let finished = finished {
             RecordingPage(model: finished.model, title: "Recorded", rename: finished.rename,
                           onDelete: {

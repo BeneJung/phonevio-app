@@ -83,6 +83,7 @@
 		7A3C0E5B2D9F4A16B8E10C44 /* PhoneVIO.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7A3C0E5B2D9F4A16B8E10C42 /* PhoneVIO.icon */; };
 		385999C925616F3000F3F681 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 385999C825616F3000F3F681 /* Preview Assets.xcassets */; };
 		385999CC25616F3000F3F681 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 385999CA25616F3000F3F681 /* LaunchScreen.storyboard */; };
+		7A7E00032F00000000A0B001 /* TutorialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A7E00012F00000000A0B001 /* TutorialView.swift */; };
 		3863FE5E25FCBB0E00C1DA4F /* InformationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 387B57C125EC065600132903 /* InformationView.swift */; };
 		3863FE5F25FCBB0E00C1DA4F /* NewSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38E969CA2572608E00054CC4 /* NewSession.swift */; };
 		3863FE6225FCBB0E00C1DA4F /* RecordSessionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38FB730E2572A9FA007D9CB0 /* RecordSessionViewController.swift */; };
@@ -118,6 +119,7 @@
 		386E277825991163007D023B /* RecordButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386E277725991163007D023B /* RecordButton.swift */; };
 		3872B88925962BBA00A3370C /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3872B88825962BBA00A3370C /* Colors.xcassets */; };
 		387B578125EA5BB900132903 /* PhoneVIOTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 387B578025EA5BB900132903 /* PhoneVIOTests.swift */; };
+		7A7E00022F00000000A0B001 /* TutorialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A7E00012F00000000A0B001 /* TutorialView.swift */; };
 		387B57C225EC065600132903 /* InformationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 387B57C125EC065600132903 /* InformationView.swift */; };
 		38C17B12259BE1DA006B3FDA /* Recording+CoreDataClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C17B10259BE1DA006B3FDA /* Recording+CoreDataClass.swift */; };
 		38C17B13259BE1DA006B3FDA /* Recording+CoreDataProperties.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C17B11259BE1DA006B3FDA /* Recording+CoreDataProperties.swift */; };
@@ -198,6 +200,7 @@
 		387B577E25EA5BB900132903 /* PhoneVIOTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PhoneVIOTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		387B578025EA5BB900132903 /* PhoneVIOTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneVIOTests.swift; sourceTree = "<group>"; };
 		387B578225EA5BB900132903 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7A7E00012F00000000A0B001 /* TutorialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TutorialView.swift; sourceTree = "<group>"; };
 		387B57C125EC065600132903 /* InformationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InformationView.swift; sourceTree = "<group>"; };
 		38ABA53C26D63239002169BD /* Info-debug.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = "Info-debug.plist"; sourceTree = "<group>"; };
 		38C17B10259BE1DA006B3FDA /* Recording+CoreDataClass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Recording+CoreDataClass.swift"; sourceTree = "<group>"; };
@@ -301,6 +304,7 @@
 				38C17B22259D1C80006B3FDA /* SessionDetail.swift */,
 				AA11C0DE00000000000F0021 /* Components.swift */,
 				387B57C125EC065600132903 /* InformationView.swift */,
+				7A7E00012F00000000A0B001 /* TutorialView.swift */,
 				15950EFE7BFCA3E6EAC94FA0 /* ExportView.swift */,
 				3BECA059413561F85688AE35 /* TrimEditor.swift */,
 			);
@@ -633,6 +637,7 @@
 				7169CD8040A5E94913B033C4 /* TrackingLane.swift in Sources */,
 				AD6E9B0A3AB795D4771386FA /* WholeFit.swift in Sources */,
 				387B57C225EC065600132903 /* InformationView.swift in Sources */,
+				7A7E00022F00000000A0B001 /* TutorialView.swift in Sources */,
 				38E969CB2572608E00054CC4 /* NewSession.swift in Sources */,
 				38FB730F2572A9FA007D9CB0 /* RecordSessionViewController.swift in Sources */,
 				38694C7E26D2C66F00546EA1 /* OdometryEncoder.swift in Sources */,
@@ -699,6 +704,7 @@
 				73500F9F27338B7DCA328502 /* TrackingLane.swift in Sources */,
 				004E8760633BAF21A634214B /* WholeFit.swift in Sources */,
 				3863FE5E25FCBB0E00C1DA4F /* InformationView.swift in Sources */,
+				7A7E00032F00000000A0B001 /* TutorialView.swift in Sources */,
 				3863FE5F25FCBB0E00C1DA4F /* NewSession.swift in Sources */,
 				3863FE6225FCBB0E00C1DA4F /* RecordSessionViewController.swift in Sources */,
 				38694C7F26D2C66F00546EA1 /* OdometryEncoder.swift in Sources */,

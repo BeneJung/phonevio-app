@@ -99,6 +99,10 @@ class RecordSessionViewController : UIViewController {
         // left the person guessing when it would). A recording started before the map has its
         // path from where the map begins.
         installViewButton()
+        TutorialGuide.shared.onHoldStatus = { [weak self] in self?.guidance.holdStatus = $0 }
+        guidance.holdStatus = TutorialGuide.shared.holdsStatus
+        guidance.onMessageFrame = { TutorialGuide.shared.place(.status, at: $0) }
+        guidance.onMapSize = { if $0 { TutorialGuide.shared.mapEnlarged() } }
         guidance.onTrackedFrame = { [weak self] frame in
             guard let self = self else { return }
             self.renderer?.render(frame: frame, camera: self.source)
@@ -301,6 +305,12 @@ class RecordSessionViewController : UIViewController {
         let picture = rgbView.frame.intersection(seen)
         if picture.isEmpty { return }
         guidance.layout(over: picture, whole: rgbView.frame, screen: screenOrientation)
+        // For the tutorial's arrows.
+        TutorialGuide.shared.place(.picture, at: view.convert(picture, to: nil))
+        TutorialGuide.shared.place(.time, at: timeLabel.convert(timeLabel.bounds, to: nil))
+        TutorialGuide.shared.place(.dotsButton, at: viewButton.convert(viewButton.bounds, to: nil))
+        TutorialGuide.shared.place(.hintsButton, at: guidance.hintsSwitchFrame)
+        TutorialGuide.shared.place(.recordButton, at: recordButton.convert(recordButton.bounds, to: nil))
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -418,6 +428,7 @@ class RecordSessionViewController : UIViewController {
 
     private func startRecording() {
         self.startedRecording = Date()
+        TutorialGuide.shared.recordingStarted()
         showRecordingFrame(true)
         updateTime()
         updateLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
@@ -457,6 +468,7 @@ class RecordSessionViewController : UIViewController {
         }
         showRecordingFrame(false)
         startedRecording = nil
+        TutorialGuide.shared.recordingStopped()
         updateLabelTimer?.invalidate()
         updateLabelTimer = nil
         // Stop IMU updates
