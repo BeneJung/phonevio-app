@@ -21,8 +21,10 @@
 //     is spread over the path in between, in proportion to the distance walked (and more
 //     where the accelerometer alone carried the position), by least squares.
 //
-//  Only positions are corrected. The orientation comes from the gyro, corrected by the
-//  pictures, and its drift between two visits was under a degree where it was measured.
+//  That is what happens without the whole fit, and it corrects positions only. With the whole
+//  fit (WholeFit.swift) step 3 is not used: the points that fitted go into a second fit as
+//  seen once more, in B, which corrects position and orientation. The heading does drift:
+//  against motion capture 1 to 3 deg between two visits on TUM-VI room2-6 (21 Dec 2026).
 //
 
 import Foundation
@@ -69,6 +71,7 @@ public struct LoopClosure {
     public var matches: Int, inliers: Int
     public var drift: V3              // B as seen from A's map, less B by the odometry
     public var turnDeg: Double
+    public var seen: [(id: Int32, place: V3)] = []   // A's points that fitted: track, and where B sees it (m, B's camera axes)
 }
 
 public enum Brief {
@@ -281,7 +284,8 @@ public func closeLoops(records: [PlaceRecord], t: [Double], R: [Rot], p: [V3], v
             let drift = pb - p[b.frame]
             if simd_length(drift) > cfg.radius + cfg.radiusPerMetre * (length[b.frame] - length[a.frame]) { far += 1; continue }
             if best == nil || sel.count > best!.inliers {
-                best = LoopClosure(a: a.frame, b: b.frame, matches: pairs.count, inliers: sel.count, drift: drift, turnDeg: turnDeg)
+                best = LoopClosure(a: a.frame, b: b.frame, matches: pairs.count, inliers: sel.count, drift: drift, turnDeg: turnDeg,
+                                   seen: sel.map { (a.ids[pairs[$0].0], simd_length(X[$0] - pb) * rays[$0]) })
             }
         }
         if let l = best {
