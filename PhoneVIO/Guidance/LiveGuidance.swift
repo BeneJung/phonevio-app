@@ -57,6 +57,9 @@ let DotSizeUserDefaultsKey = "DotSize"
 let DotFadeInUserDefaultsKey = "DotFadeIn"
 var dotSize: Double { UserDefaults.standard.object(forKey: DotSizeUserDefaultsKey) as? Double ?? 0.65 }
 var dotsFadeIn: Bool { UserDefaults.standard.bool(forKey: DotFadeInUserDefaultsKey) }
+/// Whether the dots are moved with the gyro between two tracker results (Oscar's smoothing).
+let DotGyroUserDefaultsKey = "DotGyro"
+var dotsFollowGyro: Bool { UserDefaults.standard.object(forKey: DotGyroUserDefaultsKey) as? Bool ?? true }
 
 /// The points the tracker follows right now, drawn where they are in the camera picture:
 /// green when they have a place in the map, small and white while they have none yet (before
@@ -227,6 +230,36 @@ final class LiveGuidance: NSObject {
 
     /// Puts a button of the screen over the hints switch, in the picture's lower right corner,
     /// so that it turns with the picture as the switch does.
+    /// The dots' size, set live on the recording screen (21 Dec 2026): a slider left of the
+    /// switches, right of the small map, turned with the picture.
+    private let sizeSlider = UISlider()
+
+    func installSizeSlider() {
+        sizeSlider.translatesAutoresizingMaskIntoConstraints = false
+        sizeSlider.minimumValue = 0.3
+        sizeSlider.maximumValue = 1.5
+        sizeSlider.value = Float(dotSize)
+        sizeSlider.minimumTrackTintColor = .systemGreen
+        sizeSlider.accessibilityLabel = "Size of the tracked points"
+        sizeSlider.addTarget(self, action: #selector(sizeChanged), for: .valueChanged)
+        overlay.addSubview(sizeSlider)
+        NSLayoutConstraint.activate([
+            sizeSlider.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
+            sizeSlider.trailingAnchor.constraint(equalTo: toggle.leadingAnchor, constant: -12),
+            sizeSlider.leadingAnchor.constraint(greaterThanOrEqualTo: overlay.leadingAnchor, constant: 170),
+            sizeSlider.widthAnchor.constraint(lessThanOrEqualToConstant: 160),
+            { let c = sizeSlider.widthAnchor.constraint(equalToConstant: 160); c.priority = .defaultHigh; return c }(),
+        ])
+        sizeSlider.isHidden = !showsMapPoints
+    }
+
+    func showSizeSlider(_ on: Bool) { sizeSlider.isHidden = !on }
+
+    @objc private func sizeChanged() {
+        UserDefaults.standard.set(Double(sizeSlider.value), forKey: DotSizeUserDefaultsKey)
+        mapPoints.setNeedsLayout()
+    }
+
     func addAboveToggle(_ button: UIView) {
         button.translatesAutoresizingMaskIntoConstraints = false
         overlay.addSubview(button)
@@ -447,7 +480,7 @@ final class LiveGuidance: NSObject {
     /// Call for every camera frame, on the main thread. Frames are skipped while the
     /// previous one is still being worked on, so the camera view never waits for this.
     func add(frame: CameraFrame) {
-        moveDots(to: frame)
+        if dotsFollowGyro { moveDots(to: frame) }
         // Always: the odometry runs from the moment the screen opens, hints on or off.
         guard frame.timestamp - lastProcessed >= frameSpacing else { return }
         busyLock.lock()
@@ -531,7 +564,7 @@ final class LiveGuidance: NSObject {
             DispatchQueue.main.async {
                 if let shot = shot { self.map.show(shot) }
                 self.dotsBase = drawPoints ? (t, seen, other, seenIDs, otherIDs) : nil
-                if drawPoints, let shown = self.lastShownFrame { self.moveDots(to: shown) } else { self.mapPoints.show(seen, tracked: other, placeIDs: seenIDs, trackedIDs: otherIDs) }
+                if drawPoints && dotsFollowGyro, let shown = self.lastShownFrame { self.moveDots(to: shown) } else { self.mapPoints.show(seen, tracked: other, placeIDs: seenIDs, trackedIDs: otherIDs) }
                 self.slowFrames = took > self.slowLimit ? self.slowFrames + 1 : 0
                 if self.slowFrames >= 30 && !self.tooSlow {
                     self.tooSlow = true
