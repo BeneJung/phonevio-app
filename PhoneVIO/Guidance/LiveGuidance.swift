@@ -474,7 +474,7 @@ final class LiveGuidance: NSObject {
             }
             let tookAll = CACurrentMediaTime() - started
             if let shot = shot { self.loggedShot = shot }
-            self.write(stats, state, took, collected, tookAll - took, self.loggedShot, exposure)
+            self.write(stats, state, took, collected, tookAll - took, self.loggedShot, exposure, dots: (seen.count, other.count))
             self.busyLock.lock()
             self.busy = false
             self.busyLock.unlock()
@@ -738,7 +738,7 @@ final class LiveGuidance: NSObject {
     /// odometry did on the same recording.
     func startLog(in directory: URL, recordingFrom frameTime: Double, keepSince: Double?) {
         let url = directory.appendingPathComponent("guidance.csv")
-        let header = "timestamp, level, code, tracked, established, mappable, turn_rate, flow, brightness, seconds, orientation, collected_s, odometry_s, fitting, fitting_least, maps, exposure_s\n"
+        let header = "timestamp, level, code, tracked, established, mappable, turn_rate, flow, brightness, seconds, orientation, collected_s, odometry_s, fitting, fitting_least, maps, exposure_s, dots_map, dots_other\n"
         FileManager.default.createFile(atPath: url.path, contents: Data(header.utf8), attributes: nil)
         logLock.lock()
         log = try? FileHandle(forWritingTo: url)
@@ -841,7 +841,7 @@ final class LiveGuidance: NSObject {
     }
 
     private func write(_ stats: LiveTrackerStats, _ state: GuidanceState, _ took: Double, _ collected: Double,
-                       _ odometry: Double, _ shot: LiveMapSnapshot?, _ exposure: Double?) {
+                       _ odometry: Double, _ shot: LiveMapSnapshot?, _ exposure: Double?, dots: (map: Int, other: Int)) {
         holdLock.lock()
         let held = hold.rawValue
         holdLock.unlock()
@@ -849,7 +849,7 @@ final class LiveGuidance: NSObject {
         defer { logLock.unlock() }
         guard let log = log else { return }
         let exposureCell = exposure.map { "\($0)" } ?? ""
-        let line = "\(stats.timestamp), \(state.level.rawValue), \(state.code), \(stats.tracked), \(stats.established), \(stats.mappable), \(stats.turnRate), \(stats.flow), \(stats.brightness), \(took), \(held), \(collected), \(odometry), \(shot?.fitting ?? 0), \(shot?.fittingLeast ?? 0), \(shot?.maps ?? 0), \(exposureCell)\n"
+        let line = "\(stats.timestamp), \(state.level.rawValue), \(state.code), \(stats.tracked), \(stats.established), \(stats.mappable), \(stats.turnRate), \(stats.flow), \(stats.brightness), \(took), \(held), \(collected), \(odometry), \(shot?.fitting ?? 0), \(shot?.fittingLeast ?? 0), \(shot?.maps ?? 0), \(exposureCell), \(dots.map), \(dots.other)\n"
         log.write(Data(line.utf8))
     }
 }
