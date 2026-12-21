@@ -233,3 +233,83 @@ the same numbers: the same descriptors on both.
 - **Corners.** The new corners (500 per keyframe) have rays but no place in the map. For P2,
   they are what the current frame's map points are matched against. For P5, they are the
   words of the vocabulary.
+
+## P2: tracking against the local map (21 Dec 2026)
+
+Code: `PhoneVIO/OurVIO/LocalMapSearch.swift` (new), small hooks in `Odometry.swift`,
+`LiveOdometry.swift`, `TrackingLane.swift`, `RecordingPass.swift`, and the checks. Switch
+`LocalMapConfig.on` (pass: `RecordingPassConfig.localMap`, live: `LiveOdometryConfig.localMap`),
+off by default. With it off, `final_check` and `live_check` give byte-identical trajectories
+to origin/main (MH_01 and c4f26ee668, seed 0: pass 01ca8e3a7c53 / 48af1bd6198e, live
+84c221a7813e / 0d6e5b9c1f85).
+
+### What it does
+
+The search sits in the odometry, so the pass and the live chain both use it.
+
+1. **Keyframes.** At each of the odometry's own keyframes (`Odometry.onKeyframe`), the frame's
+   tracks are described: steered BRIEF on level 0 of the finer picture (P1), plus a 9 x 9
+   patch of pixels. Each map point keeps its sightings: descriptor, camera centre, map segment
+   and patch. The finer pictures come from a ring of 16 frames (live: the frames reach the
+   odometry a few frames late, after the IMU). In the pass, the lane keeps every frame's
+   finer picture as bytes, and the odometry hands them over as it goes. That solves P1's
+   keyframe mismatch: what is described is the odometry's keyframe itself.
+2. **Every frame, after the KLT pose** (`Odometry.search`), the visibility test of D1 runs over
+   all kept points of the current map segment that the frame's tracks do not already have:
+   - in the image and in front;
+   - seen at under 60 deg from the point's mean viewing direction;
+   - at a distance within [dmin / 1.25, dmax * 1.25].
+   The predicted level is ceil(log(dmax / d) / log 1.2). FAST-9 corners are found in a window
+   of +-8 px on that level (+-20 px where the tracks alone failed). The match is the nearest
+   by Hamming distance, at most 50 and under 0.8 of the second nearest. Each corner keeps only
+   its nearest point.
+3. **Sub-pixel place.** A descriptor's corner is a pixel or more off from where the tracker
+   would have followed the point. On MH_01 the median was 4.1 px off, only 22 % within 2 px.
+   So the patch from the last keyframe is aligned on the full picture (Lucas & Kanade 1981:
+   translation, with gain and offset free). Matches under NCC 0.8, or shifted more than 3 px,
+   are dropped. That gives a median of 2.1 px (48 % < 2 px, 76 % < 4 px).
+4. **Back into the pose.** The points found are added to the frame's sightings under their old
+   ids, and the frame is located again from where it started. If that fails, they are taken
+   out again. A frame whose tracks alone fail is located from them where possible: that is
+   the **KLT-loss fallback**. The pass also hands them to the whole fit as sightings
+   (`withFound`).
+5. **After a map loss** (`recover`, own switch): for `recoverSeconds` (1 s) the lost map is
+   looked for in a wider window (`recoverWindowPx`), from the gyro's rotation and the last
+   position, before a new map starts. `recoverMinInliers` 8 lowers the inliers needed for that.
+6. **Variant `adopt`:** a young KLT track within 2 px of a point found takes the point's id
+   (an alias). Tried live only, no gain, so it stays off.
+
+Map points live as long as their segment, longer than `keepSeconds`: X persists in the odometry.
+The store is cleared when a new segment begins.
+
+### Measurements, pass after the recording (final_check, 5 seeds, medians)
+
+`off` = main. `refind` = `localMap=1` (re-finding plus the fallback in frames whose tracks
+fail). `both` = also `recover=1 recoverMinInliers=8 recoverWindowPx=60`. SE3 ATE and drift in
+cm, maps = map segments per run (min-max over the seeds), rescued = frames located only with
+the points found.
+
+| sequence | variant | SE3 | drift10 | drift30 | maps | rescued | found/frame | s/run |
+|---|---|---|---|---|---|---|---|---|
+| Hilti UZH tracking area 2 | off | 164.7 | 11.0 | 52.9 | 19 (18-22) | — | — | 11.7 |
+| | refind | **98.0** | 10.3 | 34.3 | **8 (7-8)** | 68 | 24.7 | 21.3 |
+| | both | 103.2 | 10.6 | 36.2 | 7 (6-9) | 74 | 24.5 | 21.8 |
+| Hilti exp14 basement 2 | off | 4.5 | 1.7 | 2.9 | 6 (5-7) | — | — | 19.6 |
+| | refind | 4.3 | 1.6 | 2.8 | 5 (4-7) | 2 | 2.1 | 28.5 |
+| | both | 4.2 | 1.6 | 2.8 | 5 (3-7) | 3 | 2.0 | 28.2 |
+| TUM-VI room1 | off | 1.6 | 1.3 | 1.3 | 22 (21-23) | — | — | 122 |
+| | refind | 1.4 | 1.3 | 1.3 | 19 (17-20) | 17 | 6.4 | 156 |
+| | both | 1.7 | 1.4 | 1.4 | 17 (15-20) | 26 | 6.1 | 154 |
+
+Phone recordings (no ground truth; map segments, off / refind / both):
+5027634d8d 13 / 13 / 13, 74f9907916 6 / 6 / 7, 76f5cdbb01 1 / 1 / 1, 77140aa721 5 / 4 / 4,
+9559250e9a 4 / 4 / 4, 1b44435d50 1 / 1 / 1. On phone video only 2-4 points are found per
+frame (2.5 % of those looked for, against 13 % on Hilti), and none in the frames where the
+tracks fail. That is still being looked into.
+
+The 210 losses / 117 cm on Hilti UZH came from the bench's earlier run. Today's main gives
+19 maps and 165 cm with the same lens file.
+
+Live (live_check, EuRoC, 5 seeds) the effect was small and mixed (see the table in the
+conversation log of 21 Dec): MH_01 SE3 290 -> 312 cm, V1_01 256 -> 241 cm (refine and adopt:
+183 cm). Live drift10 is what the earlier "37.4 cm" was: MH_01 38.7 -> 40.3.

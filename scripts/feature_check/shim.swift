@@ -27,3 +27,4 @@ func XCTAssertLessThan<T: Comparable>(_ a: T, _ b: T, _ message: String = "", fi
 func XCTAssertLessThanOrEqual<T: Comparable>(_ a: T, _ b: T, _ message: String = "", file: StaticString = #file, line: UInt = #line) { if !(a <= b) { fail("\(a) !<= \(b)", message, file, line) } }
 func XCTAssertGreaterThan<T: Comparable>(_ a: T, _ b: T, _ message: String = "", file: StaticString = #file, line: UInt = #line) { if !(a > b) { fail("\(a) !> \(b)", message, file, line) } }
 func XCTAssertGreaterThanOrEqual<T: Comparable>(_ a: T, _ b: T, _ message: String = "", file: StaticString = #file, line: UInt = #line) { if !(a >= b) { fail("\(a) !>= \(b)", message, file, line) } }
+func XCTFail(_ message: String = "", file: StaticString = #file, line: UInt = #line) { fail("failed", message, file, line) }

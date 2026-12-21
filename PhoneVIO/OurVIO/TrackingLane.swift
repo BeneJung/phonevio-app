@@ -77,6 +77,7 @@ public final class TrackingLane {
     public var colour: [Int: SIMD3<UInt8>] = [:]  // per track, from the frame it was first seen in
     public var places: [PlaceRecord] = []         // for loop closing
     public let features: KeyframeDescriber?        // keyframe features (`RecordingPassConfig.features`)
+    public var finePictures: [LocalMapPicture] = [] // per frame, with `RecordingPassConfig.localMap` on
     public var recorded = 0, dark = 0             // frames of the recording, and those too dark to see by
     public var trackSeconds = 0.0
 
@@ -209,6 +210,9 @@ public final class TrackingLane {
         features?.take(frame: t.count, height: height, working: image, factor: factor, image: picture.detail,
                        ids: tracks.map { Int32(truncatingIfNeeded: $0.id) }, points: tracks.map { ($0.x, $0.y) }, rays: frameRays,
                        ray: { x, y in simd_normalize(self.cfg.undistorted((x - wcx) / wfx, (y - wcy) / wfy)) })
+        if cfg.localMap.on {
+            finePictures.append(LocalMapPicture(picture, factor: factor, rows: cfg.localMap.detailRows, fx: kfx, fy: kfy, cx: kcx, cy: kcy))
+        }
         t.append(frameT[index])
         ids.append(tracks.indices.filter { handed[$0] }.map { Int32(truncatingIfNeeded: tracks[$0].id) })
         rays.append(frameRays.indices.filter { handed[$0] }.map { frameRays[$0] })

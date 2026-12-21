@@ -53,6 +53,19 @@ for a in args.dropFirst(3) {
     switch kv[0] {
     case "seed": cfg.odometry.seed = UInt64(v)
     case "lag": lag = v
+    case "localMap": cfg.localMap.on = v > 0             // tracking against the local map (LocalMapSearch.swift)
+    case "adopt": cfg.localMap.adopt = v > 0
+    case "windowPx": cfg.localMap.windowPx = Int(v)
+    case "maxHamming": cfg.localMap.maxHamming = Int(v)
+    case "ratio": cfg.localMap.ratio = Float(v)
+    case "mapFast": cfg.localMap.fastThreshold = Float(v)
+    case "refine": cfg.localMap.refine = v > 0
+    case "refind": cfg.localMap.refind = v > 0
+    case "recover": cfg.localMap.recover = v > 0
+    case "recoverSeconds": cfg.localMap.recoverSeconds = v
+    case "recoverWindowPx": cfg.localMap.recoverWindowPx = Int(v)
+    case "minNCC": cfg.localMap.minNCC = Float(v)
+    case "patchRadius": cfg.localMap.patchRadius = Int(v)
     default: print("unknown setting \(kv[0])"); exit(1)
     }
 }
@@ -72,6 +85,7 @@ let tracker = LiveTracker(config: tcfg)
 let live = LiveOdometry(config: cfg)
 var next = 0
 var trackMs = 0.0, used = 0
+var frameMs: [Double] = []   // tracker and odometry together, per frame
 for (k, f) in files.enumerated() {
     guard let g = gray(f) else { continue }
     let t = stamps[k]
@@ -91,8 +105,17 @@ for (k, f) in files.enumerated() {
     let half = 0.5 * (1 - s)
     let fx = num("fx") * s, fy = num("fy") * s, cx = num("cx") * s - half, cy = num("cy") * s - half
     _ = tracker.process(image: image, timestamp: t, fx: fx, fy: fy, cx: cx, cy: cy)
+    if let map = live.localMap {   // the finer picture: blocks down to about 480 rows
+        let F = max(1, g.height / map.cfg.detailRows)
+        let fine = F == factor ? image : g.data.withUnsafeBufferPointer {
+            GrayImage(luma: $0.baseAddress!, width: g.width, height: g.height, bytesPerRow: g.width, factor: F, linear: false)
+        }
+        let sF = Float(1) / Float(F), halfF = 0.5 * (1 - sF)
+        map.addPicture(t: t, image: fine, fx: num("fx") * sF, fy: num("fy") * sF, cx: num("cx") * sF - halfF, cy: num("cy") * sF - halfF)
+    }
     trackMs += Date().timeIntervalSince(tic) * 1000
     used += 1
+    defer { frameMs.append(Date().timeIntervalSince(tic) * 1000) }
     _ = live.addFrame(t: t, tracks: tracker.tracks.map { ($0.id, $0.x, $0.y) }, fx: fx, fy: fy, cx: cx, cy: cy, rows: image.height)
 }
 guard let final = live.finish() else { print("no result"); exit(2) }
@@ -115,11 +138,23 @@ shown.valid = od.segment.map { begun = begun || $0 >= 0; return begun }
 try trajectoryText(shown, clockOffset: final.clockOffset).write(toFile: args[2] + ".live", atomically: true, encoding: .utf8)
 
 let steps = live.stepSeconds.sorted()
+let frameSorted = frameMs.sorted()
 let vision = Double(res.fromVision.filter { $0 }.count) / Double(max(n, 1))
 var report = od.log.joined(separator: "\n") + "\n"
 report += String(format: "tracker %.1f ms per frame; odometry step median %.2f ms; %d live fits; final fit %.2f s\n",
                  trackMs / Double(max(used, 1)), 1000 * (steps.isEmpty ? 0 : steps[steps.count / 2]), live.fits.count, final.seconds)
 report += String(format: "metres from %@, maps %d, by vision %.1f %%, points %d, path %.2f m\n", res.metresFrom,
                  (od.segment.max() ?? -1) + 1, 100 * vision, od.points.count, final.pathLength)
+report += String(format: "per frame (tracker and odometry) median %.2f ms, p95 %.2f ms\n",
+                 frameSorted.isEmpty ? 0 : frameSorted[frameSorted.count / 2], frameSorted.isEmpty ? 0 : frameSorted[min(frameSorted.count * 95 / 100, frameSorted.count - 1)])
+if let map = live.localMap { report += map.summary().joined(separator: "\n") + "\n" }
+if let map = live.localMap {   // per frame searched: points found, and the points that fitted its position
+    let fit = res.odometry.fitting
+    let rows = map.foundPerFrame.enumerated().map { "\($0.offset) \($0.element)" }
+    try (rows.joined(separator: "\n") + "\n").write(toFile: args[2] + ".found", atomically: true, encoding: .utf8)
+    try (fit.map { String($0) }.joined(separator: "\n") + "\n").write(toFile: args[2] + ".fit", atomically: true, encoding: .utf8)
+    try (map.hitErrors.map { "\($0.px) \($0.level)" }.joined(separator: "\n") + "\n").write(toFile: args[2] + ".err", atomically: true, encoding: .utf8)
+    try (map.lostFrames.map { "\($0.frame) \($0.mappedTracks) \($0.wanted) \($0.found)" }.joined(separator: "\n") + "\n").write(toFile: args[2] + ".lost", atomically: true, encoding: .utf8)
+}
 try report.write(toFile: args[2] + ".log", atomically: true, encoding: .utf8)
 print(report.split(separator: "\n").suffix(2).joined(separator: "\n"))

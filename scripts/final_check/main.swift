@@ -22,6 +22,9 @@ var byTheLight = false      // join=1: runRecordingPassByTheLight, as the app ru
 for a in args.dropFirst(3) {
     let kv = a.split(separator: "=")
     if kv[0] == "folder" { resultFolder = String(kv[1]); continue }
+    if kv[0] == "vocab" {   // the place vocabulary for relocalisation (scripts/vocab_train)
+        cfg.localMap.vocabulary = try! PlaceVocabulary.load(from: URL(fileURLWithPath: String(kv[1]))); continue
+    }
     let v = Double(kv[1])!
     switch kv[0] {
     case "seed": cfg.odometry.seed = UInt64(v)
@@ -33,6 +36,26 @@ for a in args.dropFirst(3) {
     case "windowDeg": cfg.loop.windowDeg = v
     case "wholeFit": cfg.wholeFit = v > 0
     case "features": cfg.features.on = v > 0                // keyframe features (KeyframeFeatures.swift)
+    case "localMap": cfg.localMap.on = v > 0                // tracking against the local map (LocalMapSearch.swift)
+    case "refind": cfg.localMap.refind = v > 0
+    case "recover": cfg.localMap.recover = v > 0
+    case "recoverSeconds": cfg.localMap.recoverSeconds = v
+    case "recoverWindowPx": cfg.localMap.recoverWindowPx = Int(v)
+    case "windowPx": cfg.localMap.windowPx = Int(v)
+    case "mapAdopt": cfg.localMap.adopt = v > 0
+    case "recoverMinInliers": cfg.localMap.recoverMinInliers = Int(v)
+    case "mapRows": cfg.localMap.detailRows = Int(v)
+    case "reloc": cfg.localMap.relocate = v > 0
+    case "relocSeconds": cfg.localMap.relocSeconds = v
+    case "relocHold": cfg.localMap.relocHoldSeconds = v
+    case "relocMinMatches": cfg.localMap.relocMinMatches = Int(v)
+    case "relocCandidates": cfg.localMap.relocCandidates = Int(v)
+    case "relocCorners": cfg.localMap.relocMatchCorners = v > 0
+    case "maxHamming": cfg.localMap.maxHamming = Int(v)
+    case "ratio": cfg.localMap.ratio = Float(v)
+    case "refine": cfg.localMap.refine = v > 0
+    case "minNCC": cfg.localMap.minNCC = Float(v)
+    case "mapFast": cfg.localMap.fastThreshold = Float(v)
     case "recoverBelow": cfg.tracker.recoverBelow = Float(v)
     case "lowAngleBelow": cfg.odometry.lowAngleBelow = Int(v)
     case "holdDeg": cfg.odometry.holdDeg = v

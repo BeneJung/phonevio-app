@@ -68,6 +68,9 @@ public struct RecordingPassConfig {
     public var loop = LoopConfig()
     // Binary features at keyframes (KeyframeFeatures.swift; docs/LOCAL_MAP.md). Off: nothing reads them yet.
     public var features = KeyframeFeatureConfig()
+    // Tracking against the local map in the pass's odometry (LocalMapSearch.swift; docs/LOCAL_MAP.md, P2).
+    // Off: the lane keeps no pictures. On, it keeps every frame's finer picture (bytes) for the odometry.
+    public var localMap = LocalMapConfig()
     /// The lever arm (docs/OWN_VIO.md, "The lever arm"): the accelerometer does not sit at the
     /// camera centre, so when the phone turns it feels accelerations the camera does not. Left
     /// out, the scale comes out wrong (TUM-VI room1 4.4 % short). `leverArm`: where the
@@ -245,9 +248,12 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     let imuRel = imuT.map { $0 - t0 }
     let tRel = t.map { $0 + delay - t0 }
     let odometry = Odometry(config: cfg.odometry, focal: focal)
+    let mapSearch = lane.finePictures.count == t.count ? LocalMapSearch(config: cfg.localMap) : nil
+    if let m = mapSearch { m.keepHits = true; m.attach(odometry) }
     try Markers.interval("odometry") {
         for i in 0..<imuT.count { odometry.addGyro(t: imuRel[i], rate: gyro[i]) }
         for k in 0..<t.count {
+            if let m = mapSearch { lane.finePictures[k].hand(to: m, at: tRel[k], lens: cfg.lens) }
             odometry.add(t: tRel[k], ids: ids[k].map { Int($0) }, rays: rays[k].map { V3($0) })
             if let report = progress, k % 200 == 0, !report(0.9 + 0.02 * Double(k) / Double(t.count)) { throw RecordingPassError.stopped }
         }
@@ -257,6 +263,9 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     if cfg.odometry.lowAngleBelow > 0 { odometryResult.log.append("low angle used in \(odometry.lowAngleFrames) frames") }
     if odometry.heldFrames > 0 { odometryResult.log.append("position held in \(odometry.heldFrames) frames") }
     let pointIDs = odometry.mapIDs
+    // The points found again go into the whole fit as sightings like the tracks'.
+    let (fitIds, fitRays) = mapSearch.map { withFound(ids, rays, tRel, $0, odometry) } ?? (ids, rays)
+    if let m = mapSearch { odometryResult.log += m.summary() }
     let placed = odometry.mapPoints(pointIDs)
     let featureMap = lane.features.map { keyframeFeatureMap($0, odometry: odometryResult) }
 
@@ -301,7 +310,7 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
         }
         defer { stage?(nil) }
         fitted = Markers.interval("whole fit") {
-            refineWithWholeFit(&whole, ids: ids, rays: rays, focal: focal, imuT: imuRel, gyro: gyro, accel: accel,
+            refineWithWholeFit(&whole, ids: fitIds, rays: fitRays, focal: focal, imuT: imuRel, gyro: gyro, accel: accel,
                                every: cfg.wholeFitEvery, config: reporting(cfg.wholeFitConfig, "fitting the whole recording"))
         }
         if fitStopped { throw RecordingPassError.stopped }
@@ -326,7 +335,7 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
                 again.rounds = 2; again.loosen = []
                 again = reporting(again, "fitting again with the places seen twice")
                 let second = Markers.interval("whole fit") {
-                    refineWithWholeFit(&whole, ids: ids, rays: rays, focal: focal, imuT: imuRel, gyro: gyro, accel: accel,
+                    refineWithWholeFit(&whole, ids: fitIds, rays: fitRays, focal: focal, imuT: imuRel, gyro: gyro, accel: accel,
                                        every: cfg.wholeFitEvery, loops: found.loops, config: again)
                 }
                 if fitStopped { throw RecordingPassError.stopped }

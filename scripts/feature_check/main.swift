@@ -1,5 +1,6 @@
 //
 //  feature_check: runs the tests of the keyframe features (PhoneVIOTests/KeyframeFeaturesTests.swift)
+//  and of the local map search (PhoneVIOTests/LocalMapSearchTests.swift)
 //  on the Mac, then times the extraction on a textured picture of 640 x 480.
 //
 //  build:  ./build.sh [<out binary>]
@@ -8,11 +9,16 @@
 import Foundation
 
 let t = KeyframeFeaturesTests()
-let tests: [(String, () -> Void)] = [
+var tests: [(String, () -> Void)] = [
     ("Hamming distance", t.testHammingDistance), ("pattern", t.testPatternIsFixedAndInside),
     ("same result", t.testSameResultOnEveryRun), ("turns with the picture", t.testDescriptorTurnsWithThePicture),
     ("corners of a square", t.testCornersOfASquare), ("landmark summary", t.testLandmarkSummary),
     ("keyframe rule", t.testKeyframeRule),
+]
+let m = LocalMapSearchTests()
+tests += [
+    ("window corners", m.testWindowCornersAreThePicturesCorners), ("patch aligned back", m.testPatchAlignedBack),
+    ("fisheye lens inverts", m.testFisheyeLensInverts), ("vocabulary", m.testVocabularyWordsScoresAndFile), ("off by default", m.testOffByDefault),
 ]
 for (name, test) in tests {
     let before = failures

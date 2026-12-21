@@ -322,6 +322,27 @@ public final class Odometry {
     public private(set) var heldFrames = 0
     private var released = 0    // frames before this one have given up what was seen in them
     public private(set) var lowAngleFrames = 0   // frames in which points were placed from `lowAngleDeg`
+    /// Tracking against the local map (LocalMapSearch.swift; nil: off): after a frame was
+    /// located from its tracks, or failed to be, more sightings of map points in it, which
+    /// then go into its position. `onKeyframe`: a frame became a keyframe.
+    public var search: ((_ k: Int, _ located: Bool) -> (ids: [Int], rays: [V3]))?
+    public var onKeyframe: ((_ k: Int) -> Void)?
+    /// After a loss of the map, `search` is tried for this long (s) to find the lost map again
+    /// before a new one is started (`isRecovering` while it runs). 0: off.
+    public var recoverSeconds = 0.0
+    public private(set) var isRecovering = false
+    public private(set) var recovered = 0
+    public var recoverMinInliers = 0            // while recovering, fewer inliers will do (0: `minPoseInliers`)
+    /// Relocalisation (PlaceVocabulary.swift, LocalMapSearch.relocate): after a loss of the map,
+    /// for `relocSeconds`, the frame is matched against the lost map's keyframes found by their
+    /// words, and located from those matches. `relocHoldSeconds`: no new map is started for this
+    /// long after a loss, while relocalisation is tried. nil / 0: off.
+    public var relocate: ((_ k: Int) -> (ids: [Int], rays: [V3]))?
+    public var relocSeconds = 0.0, relocHoldSeconds = 0.0
+    public private(set) var relocTried = 0, relocated = 0
+    public private(set) var recoverTried = 0    // frames in which the lost map was looked for
+    public private(set) var rescued = 0         // frames located only with the points `search` found
+    private var lostAt = -Double.infinity
 
     /// Frames arrive one at a time (`addGyro`, then `add`).
     public init(config: OdometryConfig = OdometryConfig(), focal: Double) {
@@ -445,7 +466,8 @@ public final class Odometry {
         let t = input.t
         propagate(k - 1, k)
         if mapped {
-            if localise(k, thr) {
+            let found = search != nil ? localiseWithSearch(k, thr) : localise(k, thr)
+            if found {
                 holdFrom = nil
                 posed[k] = true; segment[k] = seg
                 located += t[k] - t[k - 1]
@@ -471,10 +493,55 @@ public final class Odometry {
             }
             log.append(String(format: "frame %d (%.2f s): map lost, coasting", k, t[k]))
             mapped = false; anchor = holdFrom ?? k   // the parallax since then already counts for the next map
+            lostAt = t[k]
             holdFrom = nil
             return
         }
         p[k] = p[k - 1]
+        // The lost map found again in this frame by its points' descriptors (LocalMapSearch.swift).
+        if recoverSeconds > 0, search != nil, seg >= 0, t[k] - lostAt <= recoverSeconds {
+            mapped = true; isRecovering = true; recoverTried += 1
+            let found = localiseWithSearch(k, thr)
+            isRecovering = false
+            if found {
+                posed[k] = true; segment[k] = seg
+                recovered += 1
+                log.append(String(format: "frame %d (%.2f s): map segment %d found again after %.2f s", k, t[k], seg, t[k] - lostAt))
+                lostAt = -Double.infinity
+                grow(k, thr)
+                if isKeyframe(k) { addKeyframe(k) }
+                return
+            }
+            mapped = false
+            p[k] = p[k - 1]
+        }
+        // The lost map found again by the keyframes that look alike (PlaceVocabulary.swift).
+        if let relocate = relocate, seg >= 0, t[k] - lostAt <= relocSeconds {
+            relocTried += 1
+            mapped = true; isRecovering = true
+            let hits = relocate(k)
+            let before = input.ids[k].count
+            for (id, ray) in zip(hits.ids, hits.rays) where index[k][id] == nil {
+                index[k][id] = input.ids[k].count
+                input.ids[k].append(id); input.rays[k].append(ray)
+            }
+            let found = input.ids[k].count > before && (search != nil ? localiseWithSearch(k, thr) : localise(k, thr))
+            isRecovering = false
+            if found {
+                posed[k] = true; segment[k] = seg
+                relocated += 1
+                log.append(String(format: "frame %d (%.2f s): map segment %d relocalised after %.2f s", k, t[k], seg, t[k] - lostAt))
+                lostAt = -Double.infinity
+                grow(k, thr)
+                if isKeyframe(k) { addKeyframe(k) }
+                return
+            }
+            for id in input.ids[k][before...] { index[k][id] = nil }
+            input.ids[k].removeLast(input.ids[k].count - before); input.rays[k].removeLast(input.rays[k].count - before)
+            mapped = false
+            p[k] = p[k - 1]
+        }
+        if relocHoldSeconds > 0, seg >= 0, t[k] - lostAt < relocHoldSeconds { return }
         // The anchor must still share enough tracks with the current frame.
         while anchor < k - 1 && common(anchor, k).count < cfg.initMinTracks { anchor += 1 }
         let base = seg < 0 ? 1.0 : max(speed * (t[k] - t[anchor]), 1e-3)
@@ -543,7 +610,7 @@ public final class Odometry {
         for (i, x) in new { X[i] = x; born[i] = b }
         p[b] = pb
         posed[a] = true; posed[b] = true
-        if kfs.isEmpty || kfs[kfs.count - 1] != a { kfs.append(a) }
+        if kfs.isEmpty || kfs[kfs.count - 1] != a { kfs.append(a); onKeyframe?(a) }
         kfs.append(b)
         // Frames in between: locate against the new points, and map further tracks from them.
         first = [:]
@@ -554,12 +621,43 @@ public final class Odometry {
             if posed[j] { grow(j, thr) } else { p[j] = p[j - 1] }
         }
         grow(b, thr)
+        onKeyframe?(b)
         return new.count
+    }
+
+    /// A point of the current map (placed since the map began), or nil.
+    public func currentPoint(_ id: Int) -> V3? {
+        guard mapped, let x = X[id], (born[id] ?? 0) >= mapStart else { return nil }
+        return x
+    }
+    public var currentSegment: Int { seg }
+
+    /// `localise` with the sightings `search` finds: the frame is located again from where
+    /// it started, with them added (they are taken out again if that fails).
+    private func localiseWithSearch(_ k: Int, _ thr: Double) -> Bool {
+        let R0 = R[k], p0 = p[k], bias0 = bias, fit0 = k < fitting.count ? fitting[k] : 0
+        let first = localise(k, thr)
+        guard let found = search?(k, first), !found.ids.isEmpty else { return first }
+        let R1 = R[k], p1 = p[k], bias1 = bias, fit1 = k < fitting.count ? fitting[k] : 0
+        let before = input.ids[k].count
+        for (id, ray) in zip(found.ids, found.rays) where index[k][id] == nil {
+            index[k][id] = input.ids[k].count
+            input.ids[k].append(id); input.rays[k].append(ray)
+        }
+        R[k] = R0; p[k] = p0; bias = bias0
+        if k < fitting.count { fitting[k] = fit0 }
+        if localise(k, thr) { if !first { rescued += 1 }; return true }
+        for id in input.ids[k][before...] { index[k][id] = nil }
+        input.ids[k].removeLast(input.ids[k].count - before); input.rays[k].removeLast(input.rays[k].count - before)
+        R[k] = R1; p[k] = p1; bias = bias1
+        if k < fitting.count { fitting[k] = fit1 }
+        return first
     }
 
     private func localise(_ k: Int, _ thr: Double) -> Bool {
         let ids = input.ids[k].filter { X[$0] != nil }
-        if ids.count < cfg.minPoseInliers { return false }
+        let least = isRecovering && recoverMinInliers > 0 ? recoverMinInliers : cfg.minPoseInliers
+        if ids.count < least { return false }
         let d = dirs(k, ids)
         let Xs = ids.map { X[$0]! }
         var cells: [Int] = []
@@ -573,7 +671,7 @@ public final class Odometry {
         }
         let (pOpt, inl) = locate(d, Xs, threshold: thr, rng: &rng, iterations: cfg.ransacIterations, start: p[k - 1],
                                  cells: cells, perCell: cfg.perCell)
-        guard var pk = pOpt, inl.filter({ $0 }).count >= cfg.minPoseInliers else { return false }
+        guard var pk = pOpt, inl.filter({ $0 }).count >= least else { return false }
         while fitting.count <= k { fitting.append(0) }
         fitting[k] = inl.filter({ $0 }).count
         let dt = max(input.t[k] - input.t[k - 1], 1e-3)
@@ -645,6 +743,7 @@ public final class Odometry {
 
     private func addKeyframe(_ k: Int) {
         kfs.append(k)
+        onKeyframe?(k)
         if kfs.count >= 3 { prune(Array(kfs.suffix(cfg.window))) }
     }
 
