@@ -251,7 +251,6 @@ class RecordSessionViewController : UIViewController {
         viewButton.addTarget(self, action: #selector(pointsButtonTapped), for: .touchUpInside)
         showPointsButton()
         guidance.addAboveToggle(viewButton)   // over the picture, turned with it
-        guidance.installSizeSlider()
     }
 
     @objc private func pointsButtonTapped() {
@@ -262,7 +261,6 @@ class RecordSessionViewController : UIViewController {
     private func showPointsButton() {
         let on = showsMapPoints
         viewButton.show(on: on, symbol: "aqi.medium")
-        guidance.showSizeSlider(on)
         viewButton.accessibilityLabel = on ? "Map points are shown" : "Map points are hidden"
         viewButton.accessibilityHint = "Tap to switch."
     }

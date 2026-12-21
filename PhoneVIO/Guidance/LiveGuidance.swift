@@ -41,10 +41,9 @@ var showsMapPoints: Bool {
     UserDefaults.standard.object(forKey: MapPointsUserDefaultsKey) == nil ? true : UserDefaults.standard.bool(forKey: MapPointsUserDefaultsKey)
 }
 
-/// The tracked-point dots' size: a factor on their largest radius (2.5 pt), set with the slider
-/// on the recording screen (21 Dec 2026).
-let DotSizeUserDefaultsKey = "DotSize"
-var dotSize: Double { UserDefaults.standard.object(forKey: DotSizeUserDefaultsKey) as? Double ?? 1 }
+/// The tracked-point dots' size: a factor on their largest radius (2.5 pt). Chosen on the
+/// iPhone with a slider on the recording screen (21 Dec 2026), then fixed.
+let dotSize = 0.8
 
 /// The points the tracker follows right now, drawn where they are in the camera picture. A point
 /// is drawn from its second tracker frame on, small and white, and grows and turns green the
@@ -184,50 +183,6 @@ final class LiveGuidance: NSObject {
 
     /// Puts a button of the screen over the hints switch, in the picture's lower right corner,
     /// so that it turns with the picture as the switch does.
-    /// The dots' size, set live on the recording screen (21 Dec 2026): a slider left of the
-    /// switches, right of the small map, turned with the picture.
-    private let sizeSlider = UISlider()
-    private let sizeLabel = UILabel()   // the size as a number, to remember a good one
-
-    func installSizeSlider() {
-        sizeSlider.translatesAutoresizingMaskIntoConstraints = false
-        sizeSlider.minimumValue = 0.3
-        sizeSlider.maximumValue = 1.5
-        sizeSlider.value = Float(dotSize)
-        sizeSlider.minimumTrackTintColor = .systemGreen
-        sizeSlider.accessibilityLabel = "Size of the tracked points"
-        sizeSlider.addTarget(self, action: #selector(sizeChanged), for: .valueChanged)
-        overlay.addSubview(sizeSlider)
-        sizeLabel.translatesAutoresizingMaskIntoConstraints = false
-        sizeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        sizeLabel.textColor = .white
-        sizeLabel.shadowColor = UIColor.black.withAlphaComponent(0.6)
-        sizeLabel.shadowOffset = CGSize(width: 0, height: 1)
-        overlay.addSubview(sizeLabel)
-        showSize()
-        NSLayoutConstraint.activate([
-            sizeSlider.centerYAnchor.constraint(equalTo: toggle.centerYAnchor),
-            sizeLabel.centerXAnchor.constraint(equalTo: sizeSlider.centerXAnchor),
-            sizeLabel.bottomAnchor.constraint(equalTo: sizeSlider.topAnchor, constant: -2),
-            sizeSlider.trailingAnchor.constraint(equalTo: toggle.leadingAnchor, constant: -12),
-            sizeSlider.leadingAnchor.constraint(greaterThanOrEqualTo: overlay.leadingAnchor, constant: 170),
-            sizeSlider.widthAnchor.constraint(lessThanOrEqualToConstant: 160),
-            { let c = sizeSlider.widthAnchor.constraint(equalToConstant: 160); c.priority = .defaultHigh; return c }(),
-        ])
-        sizeSlider.isHidden = !showsMapPoints
-        sizeLabel.isHidden = sizeSlider.isHidden
-    }
-
-    func showSizeSlider(_ on: Bool) { sizeSlider.isHidden = !on; sizeLabel.isHidden = !on }
-
-    private func showSize() { sizeLabel.text = String(format: "Size %.2f", sizeSlider.value) }
-
-    @objc private func sizeChanged() {
-        UserDefaults.standard.set(Double(sizeSlider.value), forKey: DotSizeUserDefaultsKey)
-        showSize()
-        mapPoints.setNeedsLayout()
-    }
-
     func addAboveToggle(_ button: UIView) {
         button.translatesAutoresizingMaskIntoConstraints = false
         overlay.addSubview(button)
