@@ -303,7 +303,7 @@ class RecordSessionViewController : UIViewController {
         let beside = wide ?? false
         let stripMiddle = (picture.maxY + safe.maxY) / 2
         let change = {
-            self.guidance.layout(over: picture, whole: self.rgbView.frame, orientation: hold)
+            self.guidance.layout(over: picture, whole: self.rgbView.frame, orientation: hold, screen: self.screenOrientation)
             self.layoutResult(in: safe, orientation: hold)
             if hold == .portrait {
                 controls.forEach { $0.transform = .identity }

@@ -59,6 +59,12 @@ final class MapPointsView: UIView {
     private let pending = CAShapeLayer()   // tracked, not in the map
     private var places: [CGPoint] = []
     private var tracked: [CGPoint] = []
+    /// How the system has turned the screen, which turns the camera picture (CameraRenderer):
+    /// the dots are turned the same way. (Until 21 Dec 2026 always as on a portrait screen, so
+    /// on a screen turned sideways they lay crosswise to the picture and moved the wrong way.)
+    var screenOrientation: UIInterfaceOrientation = .portrait {
+        didSet { if screenOrientation != oldValue { redraw() } }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -92,10 +98,19 @@ final class MapPointsView: UIView {
     }
 
     private func path(_ points: [CGPoint], radius r: CGFloat) -> CGPath {
-        // The picture is shown turned: the image's x runs down the screen, its y from right to left.
+        // The image as the sensor stores it is the picture of a screen turned to landscapeRight;
+        // the picture fills this view in its own shape (no part cut off), so only a turn is left.
+        let o = screenOrientation
         let path = CGMutablePath()
         for p in points {
-            let x = (1 - p.y) * bounds.width, y = p.x * bounds.height
+            let u: CGPoint
+            switch o {
+            case .landscapeRight: u = p
+            case .landscapeLeft: u = CGPoint(x: 1 - p.x, y: 1 - p.y)
+            case .portraitUpsideDown: u = CGPoint(x: p.y, y: 1 - p.x)
+            default: u = CGPoint(x: 1 - p.y, y: p.x)   // portrait: the image's x runs down the screen, its y from right to left
+            }
+            let x = u.x * bounds.width, y = u.y * bounds.height
             path.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
         }
         return path
@@ -273,8 +288,9 @@ final class LiveGuidance: NSObject {
 
     /// Places message, meter, map and switches over `rect` (the visible camera picture, in the coordinates
     /// of the view given to `install`), with their top where the person sees the top.
-    func layout(over rect: CGRect, whole: CGRect, orientation: HoldOrientation) {
+    func layout(over rect: CGRect, whole: CGRect, orientation: HoldOrientation, screen: UIInterfaceOrientation = .portrait) {
         mapPoints.frame = whole   // the whole camera picture, also where it reaches past the screen
+        mapPoints.screenOrientation = screen
         let turned = orientation != .portrait
         overlay.transform = .identity
         overlay.bounds = CGRect(x: 0, y: 0, width: turned ? rect.height : rect.width,
