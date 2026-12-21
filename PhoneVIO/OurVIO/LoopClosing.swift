@@ -24,7 +24,7 @@
 //  That is what happens without the whole fit, and it corrects positions only. With the whole
 //  fit (WholeFit.swift) step 3 is not used: the points that fitted go into a second fit as
 //  seen once more, in B, which corrects position and orientation. The heading does drift:
-//  against motion capture 1 to 3 deg between two visits on TUM-VI room2-6 (21 Dec 2026).
+//  against motion capture by a median of 1 deg and up to 4 between two visits (TUM-VI room2-6).
 //
 
 import Foundation
