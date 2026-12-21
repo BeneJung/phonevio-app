@@ -33,6 +33,12 @@ public struct LiveTrackerConfig {
     public var quality: Float = 0.01           // corner threshold relative to the strongest corner
     public var detectOver: Float = 2.0         // corners tried per free slot
     public var outlier: Float = 10.0           // px from the common motion not explained by the gyro
+    // A jolt (a footstep) moves the picture some pixels otherwise than the gyro says, the other way in
+    // the next frame, and on a repeating pattern (paving) the search then lands on the wrong stone.
+    // Where fewer than this share of the points can be followed, they are followed again without
+    // the common part of the last motion in the start. 0: off. On since 21 Dec 2026: live, over eight
+    // phone recordings, 7.3 to 4.3 losses of the map per run (three seeds); 4a0bc0e51a 2 to none.
+    public var recoverBelow: Float = 0.8
     public var establishedAfter: Double = 0.3  // s a point must have been tracked to count
     public var parallax: Double = 1.0          // deg between two rays of a point before it can be placed in 3D
     public var cameraDelay: Double = 0         // s, frame timestamp to gyro clock
@@ -224,6 +230,9 @@ public final class LiveTracker {
     /// are the same to the bit; off while recording, to leave the cores to the recording.
     public var parallel = false
 
+    /// Frames in which the points were followed a second time (`LiveTrackerConfig.recoverBelow`).
+    public private(set) var recovered = 0
+
     public init(config: LiveTrackerConfig = LiveTrackerConfig()) {
         self.config = config
     }
@@ -323,38 +332,45 @@ public final class LiveTracker {
             attitude = attitude * Rf.transpose
             let cosParallax = Float(cos(cfg.parallax * .pi / 180))
             var results: [(Point, SIMD2<Float>, SIMD2<Float>)] = []
-            results.reserveCapacity(points.count)
-            var motion: [SIMD2<Float>] = []   // result minus gyro prediction
             let mark = markers.beginInterval("tracker follow", id: markers.makeSignpostID())
-            // `parallel`: every point both ways at once on the cores, with the same start as below,
-            // and the corner strengths of this picture meanwhile.
-            var followed: [Int: Followed]?
-            if parallel && points.count > 1 {
-                var jobs: [SIMD4<Float>] = [], owners: [Int] = []
-                for p in points {
-                    guard let pred = predicted(p.x, p.y, Rf), inside(pred.x, pred.y) else { continue }
-                    let start = pred + p.residual * Float(dt)
-                    jobs.append(SIMD4<Float>(p.x, p.y, start.x, start.y))
-                    owners.append(p.id)
+            /// Every point there and back, from the start given; the corner strengths of this
+            /// picture meanwhile (`parallel`: on the cores, several points at a time).
+            func follow(_ starts: [(point: Point, pred: SIMD2<Float>, start: SIMD2<Float>)]) -> [(Point, SIMD2<Float>, SIMD2<Float>)] {
+                var followed: [Followed]?
+                if parallel && points.count > 1 {
+                    followed = LiveTracker.followBoth(starts.map { SIMD4<Float>($0.point.x, $0.point.y, $0.start.x, $0.start.y) },
+                                                      from: before, to: current, cfg: cfg, inside: inside,
+                                                      alongside: scores == nil ? { scores = LiveTracker.cornerScores(of: image, cfg: cfg) } : nil)
                 }
-                let found = LiveTracker.followBoth(jobs, from: before, to: current, cfg: cfg, inside: inside) {
-                    scores = LiveTracker.cornerScores(of: image, cfg: cfg)
+                var out: [(Point, SIMD2<Float>, SIMD2<Float>)] = []
+                out.reserveCapacity(starts.count)
+                for (k, s) in starts.enumerated() {
+                    let from = SIMD2<Float>(s.point.x, s.point.y)
+                    guard let q = followed != nil ? followed![k].forward
+                                                  : LiveTracker.lucasKanade(before, current, from, s.start, cfg),
+                          inside(q.x, q.y),
+                          let back = followed != nil ? followed![k].back
+                                                     : LiveTracker.lucasKanade(current, before, q, from, cfg),
+                          simd_distance(back, from) < cfg.forwardBackward else { continue }
+                    out.append((s.point, q, s.pred))
                 }
-                followed = Dictionary(uniqueKeysWithValues: zip(owners, found))
+                return out
             }
+            var starts: [(point: Point, pred: SIMD2<Float>, start: SIMD2<Float>)] = []
+            starts.reserveCapacity(points.count)
             for p in points {
                 guard let pred = predicted(p.x, p.y, Rf), inside(pred.x, pred.y) else { continue }
-                let start = pred + p.residual * Float(dt)
-                let from = SIMD2<Float>(p.x, p.y)
-                guard let q = followed != nil ? followed?[p.id]?.forward
-                                              : LiveTracker.lucasKanade(before, current, from, start, cfg),
-                      inside(q.x, q.y),
-                      let back = followed != nil ? followed?[p.id]?.back
-                                                 : LiveTracker.lucasKanade(current, before, q, from, cfg),
-                      simd_distance(back, from) < cfg.forwardBackward else { continue }
-                results.append((p, q, pred))
-                motion.append(q - pred)
+                starts.append((p, pred, pred + p.residual * Float(dt)))
             }
+            results = follow(starts)
+            if starts.count >= 40, Float(results.count) < cfg.recoverBelow * Float(starts.count) {
+                // Each point's own part of the last motion (its depth) stays; the common part was the jolt.
+                let last = LiveTracker.median(points.map { $0.residual })
+                for k in starts.indices { starts[k].start = starts[k].pred + (starts[k].point.residual - last) * Float(dt) }
+                let again = follow(starts)
+                if again.count > results.count { results = again; recovered += 1 }
+            }
+            let motion = results.map { $0.1 - $0.2 }   // less the gyro's prediction
             markers.endInterval("tracker follow", mark)
             // Points that move unlike all others after the gyro prediction are wrong matches
             // or moving objects.

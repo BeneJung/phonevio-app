@@ -41,6 +41,7 @@ public struct WholeFitConfig {
     // the 200 000 observations claim more than they know, since their errors are not
     // independent, and at 0.02 a tie moved nothing (77140aa721: 9.1 cm with and without).
     public var loopSigma = 0.002
+    public var heldSigma = 0.01                  // m, at least, between two frames where the position was held
     public var log: ((String) -> Void)?
     // Called before each round with the round (from 0) and the number of rounds; false stops the
     // fit, which then gives no result (`WholeFitResult.stopped`). For the pass's progress line
@@ -817,6 +818,15 @@ public func refineWithWholeFit(_ whole: inout VioResult, ids: [[Int32]], rays: [
         input.ties.append(WholeFitTie(a: ja, b: jb, position: Ra.transpose * (p[chosen[jb]] - p[chosen[ja]] + l.drift),
                                       positionSigma: config.loopSigma))
         loopTies += 1
+    }
+    // Where the odometry held the position (turning on the spot), no point can be placed and the
+    // accelerometer alone would carry the path away: the two frames are at one place, to
+    // within what the pictures allow.
+    let size = filledScale(whole.scale, count: n, fallback: 1)
+    for h in whole.odometry.held where h.b < n {
+        let ja = min((h.a + step / 2) / step, chosen.count - 1), jb = min((h.b + step / 2) / step, chosen.count - 1)
+        guard ja < jb, h.b % step == 0 else { continue }
+        input.ties.append(WholeFitTie(a: ja, b: jb, position: V3(0, 0, 0), positionSigma: max(h.reach * size[h.a], config.heldSigma)))
     }
     var cfg = config
     var lines: [String] = []

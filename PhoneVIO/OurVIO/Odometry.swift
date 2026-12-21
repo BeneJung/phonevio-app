@@ -56,13 +56,24 @@ public struct OdometryConfig {
     // Triangulation angle while the map runs empty: in a frame with fewer than `lowAngleBelow`
     // points fitting its position, new points are placed from `lowAngleDeg` instead of
     // `triParallaxDeg`. 0: off.
-    // Off, as in the app before the cleanup: at 40 fast turns empty the map less often (three
-    // seeds, eight phone recordings and TUM-VI room2-6: maps per run 4.3 to 3 on loop 615923db4d,
-    // 7.7 to 3.7 on room6, errors within the seeds' spread), but it changes every result, and
-    // against ARKit 74f9907916 went from 11.9 to 19.1 cm (seed 0, 17 Dec 2026). Kept off until
-    // it is measured against ground truth.
-    public var lowAngleBelow = 0
+    // 40 since 21 Dec 2026, measured together with `LiveTrackerConfig.recoverBelow` (three seeds):
+    // live, over eight phone recordings, 4.3 to 2.0 losses of the map per run. After the pass, both
+    // against neither: 7.3 to 2.3 breaks per run on the phone recordings, and against ground truth
+    // (TUM-VI room2-6) 2.90 cm both ways. Against ARKit 74f9907916 had gone from 11.9 to 19.1 cm
+    // (one seed, 17 Dec 2026); not measured again. `minPoseInliers` 8 on top: half the breaks on
+    // the rooms, none fewer on the phone, 3.00 cm; left at 12.
+    public var lowAngleBelow = 40
     public var lowAngleDeg = 1.0
+    // Turning on the spot: the map's points leave the picture and no new ones can be placed, but
+    // the pictures still say that the phone does not move. Where a frame cannot be located and the
+    // tracks shared with the last located one moved by less than this (median, the gyro's rotation
+    // taken out), the position is held and the map kept. 0: off. The value is `initParallaxDeg`:
+    // from there on a new map can be started. On since 21 Dec 2026, three seeds: on 360535cea7 (fast
+    // turns within 25 cm) 16 s without a map to none, and the path after the pass 65 to 2 cm from
+    // ARKit; against ground truth (TUM-VI room2-6) 2.90 to 2.81 cm. Not measured in dim light,
+    // where an earlier version of this had cost accuracy (docs/OWN_VIO.md).
+    public var holdDeg = 1.5
+    public var holdMinTracks = 20
     // The fit to the accelerometer (InertialAlign.swift), wherever this odometry's result is put
     // in metres: live, and after a pass.
     public var align = InertialAlignConfig()
@@ -91,6 +102,14 @@ public struct OdometryResult {
     public var points: [V3]
     public var log: [String]
     public var fitting: [Int] = []       // points that fitted the position of each frame
+    public var held: [HeldPair] = []     // where the position was held (`OdometryConfig.holdDeg`)
+}
+
+/// Two frames between which the phone hardly moved: by about `reach` at most (odometry units),
+/// the parallax between them times the distance of the map's points.
+public struct HeldPair {
+    public var a: Int, b: Int
+    public var reach: Double
 }
 
 // MARK: - Geometry with known rotation
@@ -297,6 +316,10 @@ public final class Odometry {
     private var mapStart = 0    // frame the current map was started from
     private var mapped = false
     private var speed = 0.0
+    private var holdFrom: Int?  // frame the tracks are compared with while the position is held
+    private var holdDepth = 0.0 // distance of the map's points when it began
+    private var held: [HeldPair] = []
+    public private(set) var heldFrames = 0
     private var released = 0    // frames before this one have given up what was seen in them
     public private(set) var lowAngleFrames = 0   // frames in which points were placed from `lowAngleDeg`
 
@@ -364,6 +387,8 @@ public final class Odometry {
         kfs = kfs.filter { $0 >= m }.map { $0 - m }
         first = first.filter { $0.value >= m }.mapValues { $0 - m }
         anchor -= m
+        holdFrom = holdFrom.map { max($0 - m, 0) }
+        held = held.filter { $0.a >= m }.map { HeldPair(a: $0.a - m, b: $0.b - m, reach: $0.reach) }
         mapStart = max(mapStart - m, 0)
         released = max(released - m, 0)
         gyro.drop(before: input.t[0])
@@ -411,7 +436,7 @@ public final class Odometry {
         let ids = X.keys.sorted()
         return OdometryResult(t: input.t, R: R, p: p, posed: posed, segment: segment, keyframes: kfs, pointIDs: ids,
                               points: ids.map { X[$0]! }, log: log,
-                              fitting: (0..<input.t.count).map { $0 < fitting.count ? fitting[$0] : 0 })
+                              fitting: (0..<input.t.count).map { $0 < fitting.count ? fitting[$0] : 0 }, held: held)
     }
 
     /// Frame k, with all frames before it done.
@@ -421,24 +446,32 @@ public final class Odometry {
         propagate(k - 1, k)
         if mapped {
             if localise(k, thr) {
+                holdFrom = nil
                 posed[k] = true; segment[k] = seg
                 located += t[k] - t[k - 1]
                 grow(k, thr)
                 if isKeyframe(k) { addKeyframe(k) }
                 return
             }
-            // Lost the map: keep the orientation from the gyro, hold the position, and
+            // No position from the map: keep the orientation from the gyro, hold the position, and
             // remember the speed so far to guess the size of the next map.
             p[k] = p[k - 1]
-            let recent = (max(0, k - 30)..<k).filter { posed[$0] }
-            if recent.count >= 2 {
-                let dt = t[recent[recent.count - 1]] - t[recent[0]]
-                var path = 0.0
-                for i in 1..<recent.count { path += simd_length(p[recent[i]] - p[recent[i - 1]]) }
-                if dt > 0 { speed = path / dt }
+            if holdFrom == nil {
+                let recent = (max(0, k - 30)..<k).filter { posed[$0] }
+                if recent.count >= 2 {
+                    let dt = t[recent[recent.count - 1]] - t[recent[0]]
+                    var path = 0.0
+                    for i in 1..<recent.count { path += simd_length(p[recent[i]] - p[recent[i - 1]]) }
+                    if dt > 0 { speed = path / dt }
+                }
+            }
+            if cfg.holdDeg > 0, hold(k) {
+                posed[k] = true; segment[k] = seg
+                return
             }
             log.append(String(format: "frame %d (%.2f s): map lost, coasting", k, t[k]))
-            mapped = false; anchor = k
+            mapped = false; anchor = holdFrom ?? k   // the parallax since then already counts for the next map
+            holdFrom = nil
             return
         }
         p[k] = p[k - 1]
@@ -454,6 +487,23 @@ public final class Odometry {
             log.append(String(format: "frame %d (%.2f s): map segment %d started from frame %d with %d points",
                               k, t[k], seg, anchor, count))
         }
+    }
+
+    /// Whether the pictures say that the phone has not moved since the last located frame, or since
+    /// a later one where too few tracks reach back to it (`OdometryConfig.holdDeg`).
+    private func hold(_ k: Int) -> Bool {
+        if holdFrom == nil {
+            holdFrom = k - 1
+            holdDepth = median(input.ids[k - 1].compactMap { X[$0].map { simd_length($0 - p[k - 1]) } })
+        }
+        if common(holdFrom!, k).count < cfg.holdMinTracks { holdFrom = k - 1 }
+        let a = holdFrom!, ids = common(a, k)
+        guard ids.count >= cfg.holdMinTracks else { return false }
+        let moved = median(zip(dirs(a, ids), dirs(k, ids)).map { asin(min(simd_length(simd_cross($0, $1)), 1)) })
+        guard moved * 180 / .pi < cfg.holdDeg else { return false }
+        held.append(HeldPair(a: a, b: k, reach: moved * holdDepth))
+        heldFrames += 1
+        return true
     }
 
     /// Starts a map from frames a and b. Returns the number of points, or nil.
