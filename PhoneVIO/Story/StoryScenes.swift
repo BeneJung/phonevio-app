@@ -49,8 +49,8 @@ struct StoryFrame {
 
 /// Draws the stage at film time `time`. `world` nil: the empty room while the walk is being built.
 func drawStory(_ context: inout GraphicsContext, size: CGSize, time: Double, world: StoryWorld?, view: StoryViewOffset,
-               spin: Double = 0) {
-    let pen = StoryPen(context)
+               spin: Double = 0, textScale: Double = 1) {
+    let pen = StoryPen(context, textScale: textScale)
     // The stage: navy to a deeper navy, the same in light and dark mode.
     context.fill(Path(CGRect(origin: .zero, size: size)),
                  with: .linearGradient(Gradient(colors: [StoryColour.top, StoryColour.bottom]), startPoint: .zero,
@@ -170,17 +170,11 @@ enum StoryStage {
             if let a = pr.point(c), let b = pr.point(c.with(y: hi.y)) { o.move(to: a); o.addLine(to: b) }
         }
         pen.ctx.stroke(o, with: .color(Color.white.opacity(0.16 * opacity)), lineWidth: 0.8)
-        // The boxes' outlines, fainter.
+        // The furniture's outlines, fainter.
         var bx = Path()
-        for box in StoryWorld.boxes {
-            let s = box.size / 2, h = 2 * box.centre.y, c = box.centre
-            let base = [SIMD3(c.x - s, 0, c.z - s), SIMD3(c.x + s, 0, c.z - s), SIMD3(c.x + s, 0, c.z + s), SIMD3(c.x - s, 0, c.z + s)]
-            for (i, q) in base.enumerated() {
-                let n = base[(i + 1) % 4]
-                for y in [0.0, h] {
-                    if let a = pr.point(q.with(y: y)), let b = pr.point(n.with(y: y)) { bx.move(to: a); bx.addLine(to: b) }
-                }
-                if let a = pr.point(q), let b = pr.point(q.with(y: h)) { bx.move(to: a); bx.addLine(to: b) }
+        for block in StoryWorld.furniture {
+            for e in block.edges {
+                if let a = pr.point(e.a), let b = pr.point(e.b) { bx.move(to: a); bx.addLine(to: b) }
             }
         }
         pen.ctx.stroke(bx, with: .color(Color.white.opacity(0.10 * opacity)), lineWidth: 0.7)

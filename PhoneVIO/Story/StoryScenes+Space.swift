@@ -187,7 +187,9 @@ extension StoryStage {
                 }
             }
             guard let (p, d) = pr.project(pointPlace(id, w, s)) else { continue }
-            pen.dot(p, radius: radius * max(0.7, min(1.4, 8 / d)), colour, opacity: opacity)
+            // Near points a little smaller in the last chapter, so edges stay lines and not blobs.
+            let size = f.c == 8 ? max(0.7, min(1.2, 6 / d)) : max(0.7, min(1.4, 8 / d))
+            pen.dot(p, radius: radius * size, colour, opacity: opacity)
         }
     }
 
@@ -579,7 +581,8 @@ extension StoryStage {
                     anchor: .bottom, size: 12, opacity: StoryDraw.envelope(tau, 2, 10.4))
         }
         let m = StoryDraw.envelope(tau, 3, 9.2)
-        if m > 0 { matrix(pen, CGRect(x: 16, y: 16, width: min(130, f.size.width * 0.3), height: min(130, f.size.width * 0.3)),
+        let side = min(110, f.size.width * 0.27)
+        if m > 0 { matrix(pen, CGRect(x: 18, y: 18, width: side, height: side),
                           sweep: round < 0 ? -1 : (tau - 2 - 2 * Double(round)) / 2, opacity: m, banded: 1, tag: true) }
     }
 
@@ -588,7 +591,17 @@ extension StoryStage {
     static func matrix(_ pen: StoryPen, _ rect: CGRect, sweep: Double, opacity: Double, banded: Double, tag: Bool) {
         var p = pen
         p.ctx.opacity = opacity
-        p.panel(rect.insetBy(dx: -6, dy: -6), opacity: 1, radius: 8)
+        // With its tag, one panel holds both, so nothing of the map runs through the words.
+        let words = "\(StoryTyped.unknownsPerPicture) unknowns per picture, \(StoryTyped.unknownsBias) for the biases"
+        let panelRect: CGRect
+        if tag {
+            let resolved = p.ctx.resolve(Text(words).font(.system(size: 10 * p.textScale, weight: .semibold)))
+            let th = resolved.measure(in: CGSize(width: rect.width + 12 - 22, height: 400)).height + 7
+            panelRect = CGRect(x: rect.minX - 8, y: rect.minY - 8, width: rect.width + 16, height: rect.height + 22 + th)
+        } else {
+            panelRect = rect.insetBy(dx: -6, dy: -6)
+        }
+        p.panel(panelRect, opacity: 1, radius: 8)
         let n = 40, border = 3
         let c = rect.width / Double(n)
         let row = sweep < 0 ? -10 : Int(StoryDraw.clamp(sweep) * Double(n))
@@ -607,8 +620,7 @@ extension StoryStage {
             }
         }
         if tag {
-            p.tag("\(StoryTyped.unknownsPerPicture) unknowns per picture, \(StoryTyped.unknownsBias) for the biases",
-                  at: CGPoint(x: rect.minX - 6, y: rect.maxY + 12), anchor: .topLeading, size: 10)
+            p.tag(words, at: CGPoint(x: rect.midX, y: rect.maxY + 8), anchor: .top, size: 10, within: panelRect.insetBy(dx: -2, dy: -2))
         }
     }
 
@@ -774,13 +786,16 @@ extension StoryStage {
         if ref > 0 {
             let pts = (0..<w.count).compactMap { pr.point(w.position[$0]) }
             pen.polyline(pts, StoryColour.reference, width: 1.6, opacity: 0.85 * ref)
-            let legend = CGPoint(x: 16, y: 18)
+            let ts = pen.textScale
+            let legend = CGPoint(x: 18, y: 10 + 10 * ts)
             var p = pen
             p.ctx.opacity = ref
+            // On a panel, so the paths passing under it do not run through the words.
+            p.panel(CGRect(x: 8, y: 6, width: 24 + 118 * ts + 14, height: 8 + 18 + 18 * ts + 6), opacity: 0.8, radius: 10)
             p.line(legend, CGPoint(x: legend.x + 18, y: legend.y), StoryColour.own, width: 3)
             p.text(OurVIOName.own, at: CGPoint(x: legend.x + 24, y: legend.y), anchor: .leading, size: 12, weight: .semibold)
-            p.line(CGPoint(x: legend.x, y: legend.y + 18), CGPoint(x: legend.x + 18, y: legend.y + 18), StoryColour.reference, width: 2)
-            p.text("ARKit (reference)", at: CGPoint(x: legend.x + 24, y: legend.y + 18), anchor: .leading, size: 12, weight: .semibold)
+            p.line(CGPoint(x: legend.x, y: legend.y + 18 * ts), CGPoint(x: legend.x + 18, y: legend.y + 18 * ts), StoryColour.reference, width: 2)
+            p.text("ARKit (reference)", at: CGPoint(x: legend.x + 24, y: legend.y + 18 * ts), anchor: .leading, size: 12, weight: .semibold)
         }
         // The figures count up.
         let count = StoryDraw.clamp((tau - 3.5) / 2)  // done by the still at 6 s, so the figures match the chips
@@ -788,8 +803,10 @@ extension StoryStage {
             let e = StoryDraw.ease(count)
             let length = String(format: "%.1f m", w.pathLength * e)
             let points = "\(Int((Double(w.placedCount) * e).rounded())) points"
-            pen.text(length, at: CGPoint(x: f.size.width - 16, y: 14), anchor: .topTrailing, size: 22, weight: .bold, colour: StoryColour.own)
-            pen.text(points, at: CGPoint(x: f.size.width - 16, y: 42), anchor: .topTrailing, size: 14, weight: .semibold)
+            let ts = pen.textScale
+            pen.panel(CGRect(x: f.size.width - 8 - 112 * ts, y: 6, width: 112 * ts, height: 12 + 46 * ts), opacity: 0.8 * StoryDraw.clamp(count * 4), radius: 10)
+            pen.text(length, at: CGPoint(x: f.size.width - 18, y: 12), anchor: .topTrailing, size: 22, weight: .bold, colour: StoryColour.own)
+            pen.text(points, at: CGPoint(x: f.size.width - 18, y: 14 + 29 * ts), anchor: .topTrailing, size: 14, weight: .semibold)
         }
         let start = cameraPlace(w.k0, w, s)
         if let x = pr.point(start) {

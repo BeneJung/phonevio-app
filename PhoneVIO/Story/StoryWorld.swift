@@ -59,20 +59,50 @@ struct StoryWorld {
     /// Drift of chapter 4's map scale (drawn at this share of the true size).
     static let unitScale = 0.6
 
-    enum Surface: Int, CaseIterable { case north, south, east, west, floor, boxes }
-    /// Points per surface: walls by their area, then the floor and the boxes (the plan had
-    /// 900, with 560 on the walls and 100 on the floor; with those, a picture looking along the room
-    /// kept only 99 tracks, fewer than the 150 the film wants; 1 500 now).
-    static let counts: [Surface: Int] = [.north: 340, .south: 340, .east: 210, .west: 210, .floor: 160, .boxes: 240]
-    /// One colour per surface (the map's colours in the last chapter), 0...1.
+    enum Surface: Int, CaseIterable { case north, south, east, west, floor, table, chairs }
+    /// Points per surface: walls by their area, then the floor, the table and the four chairs (the
+    /// plan had 900 in all; with those, a picture looking along the room kept only 99 tracks, fewer
+    /// than the 150 the film wants). The furniture is sampled densely, 60 % on its edges, so that
+    /// a table with chairs reads in the map.
+    static let counts: [Surface: Int] = [.north: 340, .south: 340, .east: 210, .west: 210, .floor: 160, .table: 460, .chairs: 680]
+    /// Share of a piece of furniture's points on its edges (the rest on its faces).
+    static let edgeShare = 0.6
+    /// One colour per surface (the map's colours in the last chapter), 0...1: cool walls, warm wood
+    /// (pale oak and a darker brick brown, both apart from the path's saturated orange).
     static let surfaceColours: [Surface: SIMD3<Double>] = [
-        .north: rgb(0xE8C9A0), .south: rgb(0xA9C4E8), .east: rgb(0xB8E0C2), .west: rgb(0xE3B5C8),
-        .floor: rgb(0x9AA3B5), .boxes: rgb(0xF2D16B),
+        .north: rgb(0x8FA8D8), .south: rgb(0xA9C4E8), .east: rgb(0x9CC9C0), .west: rgb(0xB4A9DA),
+        .floor: rgb(0x7F8AA0), .table: rgb(0xF1D3A0), .chairs: rgb(0xC98068),
     ]
-    /// The boxes: centre (the floor is at y = 0, so each is twice its centre's height tall) and width.
-    static let boxes: [(centre: SIMD3<Double>, size: Double)] = [
-        (SIMD3(-0.5, 0.4, -0.3), 0.8), (SIMD3(0.6, 0.3, 0.4), 0.6), (SIMD3(0.0, 0.55, 0.9), 0.5),
-    ]
+    /// The furniture: a table 1.4 x 0.8 m (upper face at 0.75 m) and four chairs, two on each
+    /// long side, each turned a little; one is pulled out.
+    static let furniture: [StoryBlock] = {
+        var b: [StoryBlock] = []
+        let c = SIMD3<Double>(0, 0, 0.1)
+        b.append(StoryBlock(centre: c + SIMD3(0, 0.73, 0), half: SIMD3(0.7, 0.02, 0.4), yaw: 0, part: .table))
+        for sx in [-1.0, 1.0] { for sz in [-1.0, 1.0] {
+            b.append(StoryBlock(centre: c + SIMD3(0.62 * sx, 0.355, 0.32 * sz), half: SIMD3(0.025, 0.355, 0.025), yaw: 0, part: .table, weight: 0.45))
+        } }
+        // Chairs: where, and which way they face (yaw 0 faces +z). Degrees of turn: lived-in.
+        let chairs: [(x: Double, z: Double, yaw: Double)] = [
+            (-0.36, -0.68, 0 + 9), (0.38, -0.47, 0 - 5),          // the far side; the first pulled out
+            (-0.34, 0.66, 180 - 4), (0.37, 0.67, 180 + 7),
+        ]
+        for ch in chairs {
+            let yaw = ch.yaw * .pi / 180
+            let o = c + SIMD3(ch.x, 0, ch.z)
+            func put(_ local: SIMD3<Double>, _ half: SIMD3<Double>, weight: Double = 1) {
+                let r = StoryBlock.turn(SIMD3(local.x, 0, local.z), yaw)
+                b.append(StoryBlock(centre: o + SIMD3(r.x, local.y, r.z), half: half, yaw: yaw, part: .chairs, weight: weight))
+            }
+            put(SIMD3(0, 0.43, 0), SIMD3(0.21, 0.02, 0.21))                                        // seat, top at 0.45
+            for sx in [-1.0, 1.0] {
+                put(SIMD3(0.18 * sx, 0.205, 0.18), SIMD3(0.02, 0.205, 0.02), weight: 0.45)        // front legs
+                put(SIMD3(0.18 * sx, 0.46, -0.18), SIMD3(0.02, 0.46, 0.02), weight: 0.6)          // back legs, up to 0.92
+            }
+            put(SIMD3(0, 0.81, -0.19), SIMD3(0.16, 0.11, 0.012))                                   // backrest, 0.70 to 0.92
+        }
+        return b
+    }()
 
     static func rgb(_ hex: Int) -> SIMD3<Double> {
         SIMD3(Double((hex >> 16) & 255), Double((hex >> 8) & 255), Double(hex & 255)) / 255
@@ -157,30 +187,43 @@ struct StoryWorld {
         for _ in 0..<StoryWorld.counts[.east]! { add(SIMD3(hi.x, between(0.05, hi.y), between(lo.z, hi.z)), SIMD3(-1, 0, 0), .east) }
         for _ in 0..<StoryWorld.counts[.west]! { add(SIMD3(lo.x, between(0.05, hi.y), between(lo.z, hi.z)), SIMD3(1, 0, 0), .west) }
         for _ in 0..<StoryWorld.counts[.floor]! { add(SIMD3(between(lo.x, hi.x), 0, between(lo.z, hi.z)), SIMD3(0, 1, 0), .floor) }
-        // The boxes: points on the four sides and the top, by area.
-        var faces: [(origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>, n: SIMD3<Double>, area: Double)] = []
-        for box in StoryWorld.boxes {
-            let h = 2 * box.centre.y, s = box.size, c = box.centre
-            let x0 = c.x - s / 2, z0 = c.z - s / 2
-            faces.append((SIMD3(x0, 0, z0 + s), SIMD3(s, 0, 0), SIMD3(0, h, 0), SIMD3(0, 0, 1), s * h))
-            faces.append((SIMD3(x0, 0, z0), SIMD3(s, 0, 0), SIMD3(0, h, 0), SIMD3(0, 0, -1), s * h))
-            faces.append((SIMD3(x0 + s, 0, z0), SIMD3(0, 0, s), SIMD3(0, h, 0), SIMD3(1, 0, 0), s * h))
-            faces.append((SIMD3(x0, 0, z0), SIMD3(0, 0, s), SIMD3(0, h, 0), SIMD3(-1, 0, 0), s * h))
-            faces.append((SIMD3(x0, h, z0), SIMD3(s, 0, 0), SIMD3(0, 0, s), SIMD3(0, 1, 0), s * s))
-        }
-        let totalArea = faces.map(\.area).reduce(0, +)
-        for _ in 0..<StoryWorld.counts[.boxes]! {
-            var pick = uniform() * totalArea
-            var face = faces[faces.count - 1]
-            for f in faces { if pick < f.area { face = f; break }; pick -= f.area }
-            add(face.origin + uniform() * face.u + uniform() * face.v, face.n, .boxes)
+        // The furniture: `edgeShare` of each part's points on its edges (by length), the rest on its
+        // faces (by area); the faces underneath are left out. Edge points face out along both faces.
+        var onEdge = [Bool](repeating: false, count: P.count)
+        for part in [Surface.table, .chairs] {
+            let blocks = StoryWorld.furniture.filter { $0.part == part }
+            let edges = blocks.flatMap { b in b.edges.map { (e: $0, w: b.weight * simd_length($0.b - $0.a)) } }
+            let faces = blocks.flatMap { b in b.faces.map { (f: $0, w: b.weight * $0.area) } }
+            let n = StoryWorld.counts[part]!
+            let nEdge = Int((Double(n) * StoryWorld.edgeShare).rounded())
+            let edgeWeight = edges.map(\.w).reduce(0, +), faceWeight = faces.map(\.w).reduce(0, +)
+            for j in 0..<n {
+                if j < nEdge {
+                    var pick = uniform() * edgeWeight
+                    var e = edges[edges.count - 1].e
+                    for x in edges { if pick < x.w { e = x.e; break }; pick -= x.w }
+                    add(e.a + uniform() * (e.b - e.a), e.n, part)
+                    onEdge.append(true)
+                } else {
+                    var pick = uniform() * faceWeight
+                    var f = faces[faces.count - 1].f
+                    for x in faces { if pick < x.w { f = x.f; break }; pick -= x.w }
+                    add(f.origin + uniform() * f.u + uniform() * f.v, f.n, part)
+                    onEdge.append(false)
+                }
+            }
         }
         points = P; normals = Nn; surface = S
         colours = S.map { StoryWorld.surfaceColours[$0]! }
         let M = P.count
-        // A fixed order that stands for corner strength.
-        var order = Array(0..<M)
-        for i in stride(from: M - 1, to: 0, by: -1) { order.swapAt(i, Int(rng.next() % UInt64(i + 1))) }
+        // A fixed order that stands for corner strength: the furniture's edges are the strongest
+        // corners (as in a real room), then everything else, each group in a shuffled order.
+        func shuffled(_ a: [Int]) -> [Int] {
+            var a = a
+            for i in stride(from: a.count - 1, to: 0, by: -1) { a.swapAt(i, Int(rng.next() % UInt64(i + 1))) }
+            return a
+        }
+        let order = shuffled((0..<M).filter { onEdge[$0] }) + shuffled((0..<M).filter { !onEdge[$0] })
 
         // The walk.
         let N = Int((StoryWorld.duration * frameRate).rounded())
@@ -442,4 +485,63 @@ struct StoryWorld {
 
     /// Picture k's centre and forward direction (for the frusta).
     func forward(_ k: Int) -> SIMD3<Double> { rotation[k].columns.2 }
+}
+
+/// A block of the furniture: a box turned by `yaw` about the vertical.
+struct StoryBlock {
+    let centre: SIMD3<Double>
+    let half: SIMD3<Double>
+    let yaw: Double
+    let part: StoryWorld.Surface
+    var weight: Double = 1          // share of points per metre of edge or square metre of face
+
+    static func turn(_ v: SIMD3<Double>, _ yaw: Double) -> SIMD3<Double> {
+        SIMD3(cos(yaw) * v.x + sin(yaw) * v.z, v.y, -sin(yaw) * v.x + cos(yaw) * v.z)
+    }
+    /// The box's axes in the world.
+    var axes: [SIMD3<Double>] { [StoryBlock.turn(SIMD3(1, 0, 0), yaw), SIMD3(0, 1, 0), StoryBlock.turn(SIMD3(0, 0, 1), yaw)] }
+
+    /// The twelve edges, each with the direction between its two faces.
+    var edges: [(a: SIMD3<Double>, b: SIMD3<Double>, n: SIMD3<Double>)] {
+        let e = axes
+        var out: [(a: SIMD3<Double>, b: SIMD3<Double>, n: SIMD3<Double>)] = []
+        for along in 0..<3 {
+            let i = (along + 1) % 3, j = (along + 2) % 3
+            for si in [-1.0, 1.0] { for sj in [-1.0, 1.0] {
+                let m = centre + si * half[i] * e[i] + sj * half[j] * e[j]
+                out.append((m - half[along] * e[along], m + half[along] * e[along], simd_normalize(si * e[i] + sj * e[j])))
+            } }
+        }
+        return out
+    }
+
+    /// The five faces that can be seen (not the one underneath).
+    var faces: [(origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>, n: SIMD3<Double>, area: Double)] {
+        let e = axes
+        var out: [(origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>, n: SIMD3<Double>, area: Double)] = []
+        for a in 0..<3 {
+            let i = (a + 1) % 3, j = (a + 2) % 3
+            for s in [-1.0, 1.0] where !(a == 1 && s < 0) {
+                let origin = centre + s * half[a] * e[a] - half[i] * e[i] - half[j] * e[j]
+                out.append((origin, 2 * half[i] * e[i], 2 * half[j] * e[j], s * e[a], 4 * half[i] * half[j]))
+            }
+        }
+        return out
+    }
+
+    /// Where the ray p + s d first meets the box, if it does (s > 0.01).
+    func hit(_ p: SIMD3<Double>, _ d: SIMD3<Double>) -> Double? {
+        let e = axes
+        let q = p - centre
+        var t0 = 0.01, t1 = Double.infinity
+        for a in 0..<3 {
+            let o = simd_dot(q, e[a]), v = simd_dot(d, e[a])
+            if abs(v) < 1e-12 { if abs(o) > half[a] { return nil }; continue }
+            var x = (-half[a] - o) / v, y = (half[a] - o) / v
+            if x > y { swap(&x, &y) }
+            t0 = max(t0, x); t1 = min(t1, y)
+            if t0 > t1 { return nil }
+        }
+        return t0
+    }
 }

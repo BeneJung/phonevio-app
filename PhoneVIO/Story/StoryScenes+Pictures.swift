@@ -79,22 +79,12 @@ extension StoryStage {
         if d.x < 0 { let s = (lo.x - p.x) / d.x; let q = p + s * d; consider(s, 0.46, q.z, q.y) }
         if d.y < 0 { let s = (0 - p.y) / d.y; let q = p + s * d; consider(s, 0.34, 1.6 * q.x, 1.6 * q.z) }
         if d.y > 0 { let s = (hi.y - p.y) / d.y; let q = p + s * d; consider(s, 0.80, 0.4 * q.x, 0.4 * q.z) }
-        for box in StoryWorld.boxes {
-            let h = box.size / 2
-            let bmin = SIMD3(box.centre.x - h, 0, box.centre.z - h), bmax = SIMD3(box.centre.x + h, 2 * box.centre.y, box.centre.z + h)
-            var t0 = 0.0, t1 = Double.infinity
-            var hit = true
-            for i in 0..<3 {
-                if abs(d[i]) < 1e-9 { if p[i] < bmin[i] || p[i] > bmax[i] { hit = false; break }; continue }
-                var a = (bmin[i] - p[i]) / d[i], b = (bmax[i] - p[i]) / d[i]
-                if a > b { swap(&a, &b) }
-                t0 = max(t0, a); t1 = min(t1, b)
-                if t0 > t1 { hit = false; break }
-            }
-            if hit && t0 > 0.01 && t0 < best {
-                let q = p + t0 * d
-                best = t0
-                value = 0.86 * (0.8 + 0.2 * sin(9 * (q.x + q.y + q.z)))
+        for block in StoryWorld.furniture {
+            if let t = block.hit(p, d), t < best {
+                let q = p + t * d
+                best = t
+                let wood = block.part == .table ? 0.74 : 0.9
+                value = wood * (0.82 + 0.18 * sin(23 * (q.x + 0.4 * q.z)))
             }
         }
         return value
@@ -105,8 +95,8 @@ extension StoryStage {
                        light: Double = 0, flatten: Double = 0) {
         guard opacity > 0.003 else { return }
         let rows = columns * 3 / 4
-        let bw = rect.width / Double(columns), bh = rect.height / Double(rows)
         let p = f.world.position[k], R = f.world.rotation[k]
+        var bytes = [UInt8](repeating: 0, count: columns * rows)
         for j in 0..<rows {
             for i in 0..<columns {
                 let u = (Double(i) + 0.5) / Double(columns) * StoryWorld.width, v = (Double(j) + 0.5) / Double(rows) * StoryWorld.height
@@ -117,10 +107,19 @@ extension StoryStage {
                     let band = exp(-pow((x - light) / 0.18, 2))
                     b *= 1 + (1 - flatten) * 0.9 * band
                 }
-                let r = CGRect(x: rect.minX + Double(i) * bw, y: rect.minY + Double(j) * bh, width: bw + 0.5, height: bh + 0.5)
-                pen.ctx.fill(Path(r), with: .color(Color(white: min(1, b) * 0.55).opacity(opacity)))
+                bytes[j * columns + i] = UInt8(255 * min(1, b) * 0.55)
             }
         }
+        // One small grey image, drawn smoothed at the full 32 blocks across (no seams between
+        // blocks), and as sharp blocks when fewer (chapter 8's picture collapsing into blocks).
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let image = CGImage(width: columns, height: rows, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: columns,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
+        var c = pen.ctx
+        c.opacity *= opacity
+        c.clip(to: Path(rect))
+        c.draw(Image(decorative: image, scale: 1).interpolation(columns >= 32 ? .medium : .none), in: rect)
     }
 
     // MARK: Chapter 1

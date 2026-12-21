@@ -108,20 +108,23 @@ extension StoryCamera {
         case 4:
             return StoryCamera(turn: 40, tilt: 45, distance: 9, target: room, lift: 0.13)
         case 5:
-            return StoryCamera(turn: 25, tilt: 50, distance: 9.5, target: room)
+            // A little low on the stage, so the matrix at the top left sits clear of the path.
+            return StoryCamera(turn: 25, tilt: 50, distance: 9.5, target: room, lift: -0.07)
         case 6, 7:
-            let start = StoryCamera(turn: 25, tilt: 50, distance: 9.5, target: room)
+            let start = StoryCamera(turn: 25, tilt: 50, distance: 9.5, target: room, lift: -0.07)
             let seam = seamCamera(world)
             if c == 7 { return seam }
             return mix(start, seam, StoryDraw.ease((tau - 0.5) / 3))
         default:
+            // The whole room while the colours come in, then lower and closer, turning to a view
+            // across the table at about 35 degrees from its long side by the still (6 s), where
+            // the table and chairs read best; turning on slowly after that.
             let last = seamCamera(world)
-            let from = StoryCamera(turn: last.turn, tilt: 35, distance: 8.5, target: room)
-            // Turning 15 degrees a second once the colours are in; eased in from rest.
-            let x = tau - 2
-            let spin = x <= 0 ? 0 : x < 1 ? 15 * x * x / 2 : 15 * (x - 0.5)
-            var cam = from
-            cam.turn += spin
+            let wide = StoryCamera(turn: last.turn, tilt: 35, distance: 8.5, target: room)
+            let near = StoryCamera(turn: 35, tilt: 40, distance: 6.4, target: SIMD3(0, 0.5, 0.1))
+            var cam = mix(wide, near, StoryDraw.ease((tau - 1.8) / 4))
+            let x = tau - 6
+            cam.turn += x <= 0 ? 0 : x < 1 ? 8 * x * x / 2 : 8 * (x - 0.5)
             return cam
         }
     }

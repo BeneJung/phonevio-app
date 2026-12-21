@@ -94,9 +94,12 @@ enum StoryDraw {
 struct StoryPen {
     var ctx: GraphicsContext
     let halo: GraphicsContext.ResolvedImage
+    /// The reader's text size, followed moderately: 0.9 to 1.3 of the sizes written here.
+    var textScale: Double
 
-    init(_ ctx: GraphicsContext) {
+    init(_ ctx: GraphicsContext, textScale: Double = 1) {
         self.ctx = ctx
+        self.textScale = StoryDraw.clamp(textScale, 0.9, 1.3)
         halo = ctx.resolve(Image(uiImage: StoryDraw.halo))
     }
 
@@ -109,7 +112,7 @@ struct StoryPen {
     func glow(_ p: CGPoint, radius r: Double, _ colour: Color, opacity: Double = 1, halo h: Double = 3.2) {
         guard opacity > 0.003 else { return }
         var c = ctx
-        c.opacity = opacity * 0.9
+        c.opacity *= opacity * 0.9
         let s = r * h
         c.draw(halo, in: CGRect(x: p.x - s, y: p.y - s, width: 2 * s, height: 2 * s))
         dot(p, radius: r, colour, opacity: opacity)
@@ -152,18 +155,45 @@ struct StoryPen {
               colour: Color = StoryColour.ink, opacity: Double = 1, monospaced: Bool = false) {
         guard opacity > 0.003 else { return }
         var c = ctx
-        c.opacity = opacity
-        let font: Font = monospaced ? .system(size: size, weight: weight, design: .monospaced) : .system(size: size, weight: weight)
+        c.opacity *= opacity
+        let z = size * textScale
+        let font: Font = monospaced ? .system(size: z, weight: weight, design: .monospaced) : .system(size: z, weight: weight)
         c.draw(Text(s).font(font).foregroundColor(colour), at: p, anchor: anchor)
     }
 
-    /// Text wrapped in `rect`, centred.
-    func paragraph(_ s: String, in rect: CGRect, size: CGFloat = 10, weight: Font.Weight = .semibold, colour: Color = StoryColour.ink,
-                   opacity: Double = 1) {
+    /// Text that must stay within `width`: shrunk (to 0.6 of its size at most) until one line fits.
+    func text(_ s: String, at p: CGPoint, anchor: UnitPoint = .center, size: CGFloat = 12, weight: Font.Weight = .medium,
+              colour: Color = StoryColour.ink, opacity: Double = 1, within width: Double) {
         guard opacity > 0.003 else { return }
         var c = ctx
-        c.opacity = opacity
-        c.draw(Text(s).font(.system(size: size, weight: weight)).foregroundColor(colour), in: rect)
+        c.opacity *= opacity
+        var z = size * textScale
+        var r = c.resolve(Text(s).font(.system(size: z, weight: weight)).foregroundColor(colour))
+        let natural = r.measure(in: CGSize(width: 10_000, height: 1000)).width
+        if natural > width {
+            z = max(0.6 * z, z * width / natural)
+            r = c.resolve(Text(s).font(.system(size: z, weight: weight)).foregroundColor(colour))
+        }
+        c.draw(r, at: p, anchor: anchor)
+    }
+
+    /// Text wrapped in `rect` (centred vertically); made smaller until it fits the rect, so it never runs out of it.
+    func paragraph(_ s: String, in rect: CGRect, size: CGFloat = 10, weight: Font.Weight = .semibold, colour: Color = StoryColour.ink,
+                   opacity: Double = 1, alignment: TextAlignment = .leading) {
+        guard opacity > 0.003 else { return }
+        var c = ctx
+        c.opacity *= opacity
+        var z = size * textScale
+        var r = c.resolve(Text(s).font(.system(size: z, weight: weight)).foregroundColor(colour))
+        for _ in 0..<8 {
+            let m = r.measure(in: CGSize(width: rect.width, height: 10_000))
+            if m.height <= rect.height + 0.5 && m.width <= rect.width + 0.5 { break }
+            z *= 0.9
+            r = c.resolve(Text(s).font(.system(size: z, weight: weight)).foregroundColor(colour))
+        }
+        let m = r.measure(in: CGSize(width: rect.width, height: 10_000))
+        let x = alignment == .leading ? rect.minX : alignment == .trailing ? rect.maxX - m.width : rect.midX - m.width / 2
+        c.draw(r, in: CGRect(x: x, y: rect.minY + max(0, (rect.height - m.height) / 2), width: m.width + 2, height: min(m.height, rect.height) + 1))
     }
 
     /// A tag: text on a small dark pill, so it reads over anything.
@@ -172,19 +202,21 @@ struct StoryPen {
              opacity: Double = 1, edge: Color? = nil, within bounds: CGRect? = nil) -> CGRect {
         guard opacity > 0.003 else { return .zero }
         var c = ctx
-        c.opacity = opacity
-        let resolved = c.resolve(Text(s).font(.system(size: size, weight: .semibold)).foregroundColor(colour))
-        let m = resolved.measure(in: CGSize(width: 1000, height: 200))
+        c.opacity *= opacity
+        // Wrapped to the bounds' width (less its margins) where it would not fit on one line.
+        let room = (bounds?.width ?? 10_000) - 8 - 14
+        let resolved = c.resolve(Text(s).font(.system(size: size * textScale, weight: .semibold)).foregroundColor(colour))
+        let m = resolved.measure(in: CGSize(width: room, height: 1000))
         let w = m.width + 14, h = m.height + 7
         var rect = CGRect(x: p.x - anchor.x * w, y: p.y - anchor.y * h, width: w, height: h)
         if let b = bounds {
             rect.origin.x = min(max(rect.minX, b.minX + 4), b.maxX - 4 - w)
             rect.origin.y = min(max(rect.minY, b.minY + 4), b.maxY - 4 - h)
         }
-        let pill = Path(roundedRect: rect, cornerRadius: h / 2)
-        c.fill(pill, with: .color(StoryColour.panel.opacity(0.82)))
+        let pill = Path(roundedRect: rect, cornerRadius: min(h / 2, 11))
+        c.fill(pill, with: .color(StoryColour.panel.opacity(0.93)))
         c.stroke(pill, with: .color((edge ?? Color.white).opacity(edge == nil ? 0.14 : 0.7)), lineWidth: 1)
-        c.draw(resolved, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
+        c.draw(resolved, in: rect.insetBy(dx: 6, dy: 3))
         return rect
     }
 
@@ -245,6 +277,7 @@ struct StoryPen {
         let a = Double.pi * (1 + v)
         line(centre, CGPoint(x: centre.x + 0.8 * r * cos(a), y: centre.y + 0.8 * r * sin(a)), colour, width: 1.5, opacity: opacity)
         dot(centre, radius: 2, colour, opacity: opacity)
-        text(label, at: CGPoint(x: centre.x, y: centre.y + 10), anchor: .top, size: 10, weight: .semibold, opacity: 0.85 * opacity)
+        text(label, at: CGPoint(x: centre.x, y: centre.y + 10), anchor: .top, size: 10, weight: .semibold, opacity: 0.85 * opacity,
+             within: 2 * r + 30)
     }
 }

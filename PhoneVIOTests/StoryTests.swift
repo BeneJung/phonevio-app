@@ -21,6 +21,12 @@ final class StoryTests: XCTestCase {
         print(String(format: "story world: k0 %d (%.2f s), baseline %.3f m, keyframes %d, tracked min %d median %d, points with a place %d of %d, loop pairs %d (first %d-%d), path %.2f m",
                      w.k0, w.time[w.k0], w.baseline, w.keyframes.count, counts.first!, counts[counts.count / 2], w.placedCount,
                      w.points.count, w.loopPairs.count, w.loopPairs.first?.a ?? -1, w.loopPairs.first?.b ?? -1, w.pathLength))
+        let furniture = (0..<w.points.count).filter { w.surface[$0] == .table || w.surface[$0] == .chairs }
+        let placed = furniture.filter { w.born[$0] >= 0 && w.rejected[$0] < 0 }
+        print(String(format: "story furniture: %d points, %d followed, %d with a place (table %d, chairs %d)",
+                     furniture.count, furniture.filter { w.firstSeen[$0] >= 0 }.count, placed.count,
+                     placed.filter { w.surface[$0] == .table }.count, placed.filter { w.surface[$0] == .chairs }.count))
+        XCTAssertGreaterThanOrEqual(placed.count, 400, "enough of the table and chairs in the map to read")
         XCTAssertLessThan(w.time[w.k0], 1.0, "the map starts within the first second")
         XCTAssertGreaterThanOrEqual(counts.first!, 150, "at least 150 tracked points in every picture after the first")
         XCTAssertGreaterThanOrEqual(w.loopPairs.count, 6)
@@ -127,6 +133,39 @@ final class StoryTests: XCTestCase {
         }
         XCTAssertEqual(StoryScript.chapter(at: -1), 0)
         XCTAssertEqual(StoryScript.chapter(at: 1000), 8)
+    }
+
+    /// What a stage frame costs at each chapter's still, on this machine (the simulator, not a phone):
+    /// the drawing commands alone, and the whole picture at the phone's scale.
+    @MainActor
+    func testFrameCost() throws {
+        let w = StoryTests.world
+        var lines: [String] = []
+        for c in StoryScript.chapters() {
+            let t = c.start + c.still
+            var recorded: [Double] = []
+            let view = Canvas { context, size in
+                var g = context
+                let s = Date()
+                drawStory(&g, size: size, time: t, world: w, view: .none)
+                recorded.append(Date().timeIntervalSince(s))
+            }
+            .frame(width: 390, height: 430)
+            func once() -> Double {
+                let r = ImageRenderer(content: view)
+                r.scale = 3
+                let s = Date()
+                _ = r.cgImage
+                return Date().timeIntervalSince(s)
+            }
+            _ = once()
+            let wholes = (0..<5).map { _ in once() }.sorted()
+            let whole = wholes[2]
+            let drawing = recorded.dropFirst().sorted()
+            let median = drawing.isEmpty ? 0 : drawing[drawing.count / 2]
+            lines.append(String(format: "%d: drawing %.1f ms, whole %.1f ms", c.id + 1, 1000 * median, 1000 * whole))
+        }
+        print("story frame cost: " + lines.joined(separator: "; "))
     }
 
     @MainActor

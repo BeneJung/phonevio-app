@@ -39,13 +39,20 @@ struct StoryPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(\.verticalSizeClass) private var verticalSize
+    @Environment(\.colorScheme) private var colorScheme
     @State private var offset = StoryViewOffset.none
     @State private var dragStart: StoryViewOffset?
     @State private var resetFrom: (offset: StoryViewOffset, date: Date)?
     @State private var showingDetails = false
     @State private var scrubbing: Bool?          // while scrubbing: whether it played before
     @State private var opened = false
-    @ScaledMetric(relativeTo: .caption) private var chipRow: CGFloat = 26
+    /// The card's words (all chapters' tallest), and the transport, as laid out: the stage gives up
+    /// height for them, down to `stageMin` of the page, before the words scroll.
+    @State private var wordsHeight: CGFloat = 220
+    @State private var transportHeight: CGFloat = 70
+    /// The reader's text size against the default, for the words drawn on the stage (StoryPen clamps it).
+    @ScaledMetric(relativeTo: .body) private var textUnit: CGFloat = 1
+    private static let stageMin: CGFloat = 0.38
 
     /// P2V_STORY_TIME: opened at this film time, paused (simulator previews and screenshots).
     private static let previewTime: Double? = ProcessInfo.processInfo.environment["P2V_STORY_TIME"].flatMap(Double.init)
@@ -60,22 +67,27 @@ struct StoryPage: View {
 
     var body: some View {
         let chapter = chapters[clock.chapterIndex]
-        Group {
+        GeometryReader { g in
             if twoColumns {
-                GeometryReader { g in
-                    HStack(spacing: 0) {
-                        stage(chapter).frame(width: g.size.width * 0.6)
-                        ScrollView { card(chapter).padding(.vertical, 12) }
-                            .frame(width: g.size.width * 0.4)
-                    }
+                // With large text the card's column widens a little, so fewer of its words scroll.
+                let cardShare: CGFloat = textUnit > 1.2 ? 0.48 : 0.4
+                HStack(spacing: 0) {
+                    stage(chapter).frame(width: g.size.width * (1 - cardShare))
+                    card(chapter, wordsRoom: g.size.height - 24 - 32 - 8 - transportHeight)
+                        .padding(.vertical, 12)
+                        .frame(width: g.size.width * cardShare)
                 }
             } else {
+                // Card chrome: outer padding 2 x 12, inner 2 x 16, the gap above the transport.
+                let chrome = 24 + 32 + 8 + transportHeight
+                let room = g.size.height * (1 - StoryPage.stageMin) - chrome
                 VStack(spacing: 0) {
                     stage(chapter)
-                    card(chapter).padding(.vertical, 12)
+                    card(chapter, wordsRoom: room).padding(.vertical, 12)
                 }
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle("How \(OurVIOName.own) works")
         .navigationBarTitleDisplayMode(.inline)
@@ -100,7 +112,7 @@ struct StoryPage: View {
             let spin = reduceMotion ? 0 : clock.overrun(at: date)
             Canvas { context, size in
                 var c = context
-                drawStory(&c, size: size, time: t, world: world, view: view, spin: spin)
+                drawStory(&c, size: size, time: t, world: world, view: view, spin: spin, textScale: textUnit)
             }
         }
         .id(reduceMotion ? clock.chapterIndex : 0)
@@ -152,10 +164,52 @@ struct StoryPage: View {
 
     // MARK: The card
 
-    @ViewBuilder private func card(_ chapter: StoryChapter) -> some View {
+    /// The card: the chapter's words (scrolling only when they need more than `wordsRoom`), then
+    /// the transport, always in view.
+    @ViewBuilder private func card(_ chapter: StoryChapter, wordsRoom: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView {
+                // Every chapter's words laid out unseen, so the card keeps the height of the
+                // tallest and nothing jumps from chapter to chapter.
+                ZStack(alignment: .topLeading) {
+                    ForEach(chapters) { c in words(c).hidden().accessibilityHidden(true) }
+                    words(chapter)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(wordsHeight > wordsRoom ? .visible : .hidden)
+            .scrollIndicatorsFlash(trigger: clock.chapterIndex)
+            .frame(height: max(60, min(wordsHeight, wordsRoom)))
+            transport
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { transportHeight = $0 }
+        }
+        .padding(16)
+        .background(cardSurface)
+        .padding(.horizontal, 12)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+            guard abs(v.translation.width) > abs(v.translation.height), abs(v.translation.width) > 40 else { return }
+            step(v.translation.width < 0 ? 1 : -1)
+        })
+    }
+
+    /// Glass: the app's see-through navy, a little lighter in dark mode (where the page is navy
+    /// too), with a hairline edge in both.
+    private var cardSurface: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return shape.fill(Color(uiColor: .appGlass))
+            .overlay(shape.fill(Color.white.opacity(colorScheme == .dark ? 0.07 : 0)))
+            .overlay(shape.strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.16 : 0.22), lineWidth: 0.75))
+    }
+
+    /// Counter, title, sentence, chips and the note: all wrap, none is cut.
+    private func words(_ chapter: StoryChapter) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(chapter.id + 1) of \(StoryScript.timing.count)").textStyle(.captionStrong, .onDarkSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
                 Button { showingDetails = true } label: {
                     Image(systemName: "info.circle").font(.body.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9))
@@ -163,22 +217,13 @@ struct StoryPage: View {
                 }
                 .accessibilityLabel("Details of this chapter")
             }
-            Text(chapter.title).textStyle(.title, .onDark).lineLimit(1).minimumScaleFactor(0.75)
-            Text(chapter.sentence).textStyle(.label, .onDark).lineLimit(3, reservesSpace: true)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(chapter.title).textStyle(.title, .onDark).fixedSize(horizontal: false, vertical: true)
+            Text(chapter.sentence).textStyle(.label, .onDark).fixedSize(horizontal: false, vertical: true)
             StoryChips(chips: chapter.chips)
-                .frame(height: 2 * chipRow + 6, alignment: .topLeading)
-            Text(chapter.extra ?? " ").textStyle(.caption, .warning).opacity(chapter.extra == nil ? 0 : 1)
-            transport
+            if let extra = chapter.extra {
+                Text(extra).textStyle(.caption, .warning).fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(uiColor: .appGlass)))
-        .padding(.horizontal, 12)
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 30).onEnded { v in
-            guard abs(v.translation.width) > abs(v.translation.height), abs(v.translation.width) > 40 else { return }
-            step(v.translation.width < 0 ? 1 : -1)
-        })
     }
 
     private var transport: some View {
@@ -198,60 +243,62 @@ struct StoryPage: View {
     private var rail: some View {
         let timing = StoryScript.timing
         let length = StoryScript.length
-        return GeometryReader { g in
-            let w = g.size.width
-            let gap: CGFloat = 3
-            let usable = w - gap * CGFloat(timing.count - 1)
-            let xs: [CGFloat] = timing.indices.map { i in
-                usable * CGFloat(timing[i].start / length) + gap * CGFloat(i)
+        // Where chapters 1 and 2 (while recording) end, as a share of the rail.
+        let recordingShare = (timing[1].start + timing[1].duration) / length
+        return VStack(alignment: .leading, spacing: 4) {
+            // Two captions, the second at the rail's end; shorter words, then smaller, where they do not fit.
+            ViewThatFits(in: .horizontal) {
+                captions("while recording", "after Stop")
+                captions("recording", "after Stop")
+                captions("recording", "after Stop").minimumScaleFactor(0.6)
             }
-            let ws: [CGFloat] = timing.map { usable * CGFloat($0.duration / length) }
-            let recordingEnd = xs[1] + ws[1]
-            VStack(alignment: .leading, spacing: 5) {
-                // Two captions over their chapters: "while recording" may run past its short span to the right,
-                // "after Stop" ends at the rail's end; a thin line under each marks its span.
+            GeometryReader { g in
+                let w = g.size.width
+                let gap: CGFloat = 3
+                let usable = w - gap * CGFloat(timing.count - 1)
+                let xs: [CGFloat] = timing.indices.map { i in usable * CGFloat(timing[i].start / length) + gap * CGFloat(i) }
+                let ws: [CGFloat] = timing.map { usable * CGFloat($0.duration / length) }
+                let recordingEnd = usable * CGFloat(recordingShare) + gap
                 ZStack(alignment: .topLeading) {
-                    Text("while recording").textStyle(.tiny, .onDarkSecondary).lineLimit(1).fixedSize()
-                    Text("after Stop").textStyle(.tiny, .onDarkSecondary).lineLimit(1)
-                        .frame(width: w - recordingEnd - gap, alignment: .trailing)
-                        .offset(x: recordingEnd + gap)
-                    Rectangle().fill(Color.white.opacity(0.3)).frame(width: recordingEnd, height: 1).offset(y: 15)
-                    Rectangle().fill(Color.white.opacity(0.3)).frame(width: w - recordingEnd - gap, height: 1).offset(x: recordingEnd + gap, y: 15)
-                }
-                .frame(height: 16, alignment: .topLeading)
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !clock.isPlaying)) { tl in
-                    let t = clock.time(at: tl.date)
-                    ZStack(alignment: .leading) {
-                        ForEach(timing.indices, id: \.self) { i in
-                            let share = min(1, max(0, (t - timing[i].start) / timing[i].duration))
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.18))
-                                Capsule().fill(Color.appAccentFill).frame(width: ws[i] * CGFloat(share))
+                    // A thin line over each span.
+                    Rectangle().fill(Color.white.opacity(0.3)).frame(width: recordingEnd - gap, height: 1)
+                    Rectangle().fill(Color.white.opacity(0.3)).frame(width: w - recordingEnd, height: 1).offset(x: recordingEnd)
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !clock.isPlaying)) { tl in
+                        let t = clock.time(at: tl.date)
+                        ZStack(alignment: .leading) {
+                            ForEach(timing.indices, id: \.self) { i in
+                                let share = min(1, max(0, (t - timing[i].start) / timing[i].duration))
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.white.opacity(0.18))
+                                    Capsule().fill(Color.appAccentFill).frame(width: ws[i] * CGFloat(share))
+                                }
+                                .frame(width: ws[i], height: i == clock.chapterIndex ? 7 : 5)
+                                .offset(x: xs[i])
                             }
-                            .frame(width: ws[i], height: i == clock.chapterIndex ? 7 : 5)
-                            .offset(x: xs[i])
                         }
+                        .frame(height: 10)
                     }
-                    .frame(height: 10)
+                    .offset(y: 6)
                 }
+                .frame(width: w, height: 24, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        if scrubbing == nil { scrubbing = clock.isPlaying; clock.pause() }
+                        if abs(v.translation.width) > 4 { clock.seek(to: Double(v.location.x / w) * length) }
+                    }
+                    .onEnded { v in
+                        if abs(v.translation.width) <= 4 {
+                            // A tap: that chapter's start.
+                            let i = xs.lastIndex { $0 <= v.location.x } ?? 0
+                            clock.seek(to: timing[i].start + (reduceMotion ? chapters[i].still : 0))
+                        }
+                        if scrubbing == true { clock.play() }
+                        scrubbing = nil
+                    })
             }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { v in
-                    if scrubbing == nil { scrubbing = clock.isPlaying; clock.pause() }
-                    if abs(v.translation.width) > 4 { clock.seek(to: Double(v.location.x / w) * length) }
-                }
-                .onEnded { v in
-                    if abs(v.translation.width) <= 4 {
-                        // A tap: that chapter's start.
-                        let i = xs.lastIndex { $0 <= v.location.x } ?? 0
-                        clock.seek(to: timing[i].start + (reduceMotion ? chapters[i].still : 0))
-                    }
-                    if scrubbing == true { clock.play() }
-                    scrubbing = nil
-                })
+            .frame(height: 24)
         }
-        .frame(height: 34)
         .accessibilityElement()
         .accessibilityLabel("Chapter")
         .accessibilityValue("\(clock.chapterIndex + 1) of \(timing.count), \(chapters[clock.chapterIndex].title)")
@@ -262,6 +309,16 @@ struct StoryPage: View {
             @unknown default: break
             }
         }
+    }
+
+    private func captions(_ a: String, _ b: String) -> some View {
+        HStack(spacing: 8) {
+            Text(a).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(b).lineLimit(1)
+        }
+        .textStyle(.tiny, .onDarkSecondary)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     // MARK: Playing
@@ -314,7 +371,7 @@ struct StoryChips: View {
     var body: some View {
         StoryFlow(spacing: 6) {
             ForEach(chips, id: \.self) { chip in
-                Text(chip).textStyle(.captionStrong, .onDark).lineLimit(1)
+                Text(chip).textStyle(.captionStrong, .onDark).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Capsule().fill(Color.white.opacity(0.13)))
             }
@@ -331,7 +388,7 @@ struct StoryFlow: Layout {
         let width = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = fitted(v, width)
             if x > 0 && x + s.width > width { y += row + spacing; x = 0; row = 0 }
             x += s.width + spacing
             row = max(row, s.height)
@@ -340,10 +397,17 @@ struct StoryFlow: Layout {
         return CGSize(width: min(width, widest), height: y + row)
     }
 
+    /// A view's size on one line, or wrapped to the row's width where one line is wider.
+    private func fitted(_ v: LayoutSubview, _ width: CGFloat) -> CGSize {
+        let s = v.sizeThatFits(.unspecified)
+        guard width.isFinite, s.width > width else { return s }
+        return v.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = fitted(v, bounds.width)
             if x > bounds.minX && x + s.width > bounds.maxX { y += row + spacing; x = bounds.minX; row = 0 }
             v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
             x += s.width + spacing
@@ -382,8 +446,14 @@ struct StoryDetails: View {
             .background(Color.appBackground.ignoresSafeArea())
             .navigationTitle(chapter.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    // The bar's button keeps a size that fits the bar; the words above follow the reader's size.
+                    Button("Done") { dismiss() }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                }
+            }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .presentationDetents([.medium, .large])
     }
 }
