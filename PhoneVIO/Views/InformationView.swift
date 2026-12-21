@@ -57,7 +57,7 @@ struct InformationView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("""
-This app records video, camera intrinsics and motion sensor data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed).
+This app records video, camera intrinsics and IMU data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed).
 """)
                     heading("Getting recordings off the phone")
                     Text("""
@@ -90,7 +90,7 @@ This app is free software under the GNU General Public License, version 3 (GPLv3
     /// What still comes from Stray Scanner, and its MIT notice, which must travel with it. Shorten
     /// the list as parts are replaced; when none is left, the section goes.
     static let strayParts = """
-These parts of the app come from Stray Scanner by Stray Robots, changed and extended for this app: the recording screen's controller and layout, the drawing of the camera picture (renderer and Metal shaders), and the writers that store a recording (video, motion sensors, camera poses and intrinsics). Stray Scanner's licence:
+These parts of the app come from Stray Scanner by Stray Robots, changed and extended for this app: the recording screen's controller and layout, the drawing of the camera picture (renderer and Metal shaders), and the writers that store a recording (video, IMU data, camera poses and intrinsics). Stray Scanner's licence:
 
 Copyright 2023 Stray Robots, Inc.
 

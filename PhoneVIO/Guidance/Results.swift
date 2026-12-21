@@ -81,11 +81,11 @@ struct MapSummary {
             path.append(DetailRow(label: "Path", value: String(format: "%.2f m in %.0f s", pathLength, duration)))
             if let gap = startToEnd, pathLength > 0 {
                 let closed = loopClosing ?? false
-                let note = reference ? "ARKit moves its path when it recognises a place."
-                    : closed && loops == 0 ? "Loop closing was on, but no place was recognised: this is the drift."
-                    : closed ? "Loop closing was on: a loop that was recognised is already corrected."
-                    : "After a walk back to the start, this is the drift."
-                path.append(DetailRow(label: "Start to end", value: String(format: "%.2f m (%.1f %% of the path)", gap, 100 * gap / pathLength), note: note))
+                let note = reference ? "ARKit corrects its path at known places."
+                    : closed && loops == 0 ? "No loop found: this is the drift."
+                    : closed ? "Found loops are already corrected."
+                    : "The drift, if you walked back to the start."
+                path.append(DetailRow(label: "Start to end distance", value: String(format: "%.2f m", gap), note: note))
                 if let plain = plainEnd, closed {
                     path.append(DetailRow(label: "Without loop closing", value: String(format: "%.2f m (%.1f %%)", plain, 100 * plain / pathLength)))
                 }
@@ -96,28 +96,29 @@ struct MapSummary {
         }
         if !reference {
             path.append(DetailRow(label: "Map points", value: points.formatted()))
-            if byVision >= 0 { path.append(DetailRow(label: "Located by the pictures", value: String(format: "%.0f %% of the pictures", 100 * byVision))) }
+            if byVision >= 0 { path.append(DetailRow(label: "Visually tracked", value: String(format: "%.0f %% of frames", 100 * byVision),
+                                                   note: "Located from the image; the rest bridged by the IMU.")) }
             if !preview {
                 let lost = max(maps - 1, 0)
-                path.append(DetailRow(label: "Map lost", value: lost == 0 ? "never" : lost == 1 ? "once" : "\(lost) times",
-                                      note: lost > 0 ? "A new map starts each time; the motion sensors carry the path across." : nil))
+                path.append(DetailRow(label: "Tracking lost", value: lost == 0 ? "never" : lost == 1 ? "once" : "\(lost) times",
+                                      note: lost > 0 ? "Each time the IMU carries the path across." : nil))
             }
             if let loops = loops { path.append(DetailRow(label: "Places seen again", value: "\(loops)")) }
             if !preview {
-                camera.append(DetailRow(label: "Camera delay", value: delay.map { String(format: "%.0f ms", 1000 * $0) } ?? "not measurable",
-                                        note: "How far the pictures are behind the motion sensors, measured from this recording."))
+                camera.append(DetailRow(label: "Camera delay", value: delay.map { String(format: "%.0f ms", (1000 * $0).rounded() + 0) } ?? "not measurable",   // + 0: no "-0"
+                                        note: "Frames behind the IMU, measured here."))
             }
-            if seconds > 0 { camera.append(DetailRow(label: "Computed in", value: String(format: "%.0f s", seconds))) }
+            if seconds > 0 { camera.append(DetailRow(label: "Total time to compute", value: String(format: "%.0f s", seconds))) }
         }
         if let c = arkit {
-            against.append(DetailRow(label: "From ARKit's path", value: String(format: "%.0f cm", 100 * c.rmse),
+            against.append(DetailRow(label: "Distance to ARKit's path", value: String(format: "%.0f cm", 100 * c.rmse),
                                      note: "On average, once one path is turned and moved onto the other; sizes left as they are. ARKit is not the truth."))
             let scale = c.scale
             against.append(DetailRow(label: "ARKit's path is", value: abs(scale - 1) < 0.005 ? "the same size"
                                      : String(format: "%.0f %% %@", 100 * abs(scale - 1), scale > 1 ? "larger" : "smaller")))
         }
         return [Section(title: "Path", rows: path), Section(title: "Camera and computation", rows: camera),
-                Section(title: "Against ARKit", rows: against)].filter { !$0.rows.isEmpty }
+                Section(title: "Comparison against ARKit", rows: against)].filter { !$0.rows.isEmpty }
     }
 }
 
@@ -194,16 +195,18 @@ struct Verdict {
         let losses = max(s.maps - 1, 0)
         if losses > 0 {
             // Mostly breaks of a few tenths of a second (median 0.27 s over 55 of them), which
-            // the motion sensors carry the path across.
+            // the IMU carries the path across.
             let perMinute = Double(losses) / max(s.duration / 60, 0.5)
+            func seconds(_ t: Double) -> String { t < 0.1 ? "under 0.1 s" : String(format: "%.1f s", t) }
             var how = ""
             if !s.breaks.isEmpty {
                 let longest = s.breaks.max() ?? 0
-                how = String(format: " (typically %.1f s", median(s.breaks)) + (longest > 2 ? String(format: ", the longest %.1f s)", longest) : ")")
+                how = losses == 1 ? ", for " + seconds(longest)
+                    : ", usually for " + seconds(median(s.breaks)) + (longest > 2 ? String(format: " (longest %.1f s)", longest) : "")
             }
             note(perMinute > 3 ? .poor : .fair,
-                 "The map was lost \(losses == 1 ? "once" : "\(losses) times")\(how); the motion sensors carry the path across, less exactly."
-                 + ((q?.darkShare ?? 0) >= 0.2 ? "" : " Turn more slowly."))
+                 "Tracking was lost \(losses == 1 ? "once" : "\(losses) times")\(how). The IMU bridged the gap, so the path is less exact there."
+                 + ((q?.darkShare ?? 0) >= 0.2 ? "" : " Tip: move and turn more slowly."))
         }
         if s.byVision >= 0 && s.byVision < 0.9 {
             note(s.byVision < 0.7 ? .poor : .fair, String(format: "The camera was located in only %.0f %% of the pictures.", 100 * s.byVision))

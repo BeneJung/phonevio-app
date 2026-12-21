@@ -292,7 +292,7 @@ struct KeyValueCard: View {
 /// Everything known about a result, group by group; a group opens on a tap.
 struct ResultDetails: View {
     let sections: [MapSummary.Section]
-    @State private var open: Set<String> = ProcessInfo.processInfo.environment["P2V_PREVIEW_BOTTOM"] != nil ? ["Path", "Camera and computation", "Against ARKit"] : []
+    @State private var open: Set<String> = ProcessInfo.processInfo.environment["P2V_PREVIEW_BOTTOM"] != nil ? ["Path", "Camera and computation", "Comparison against ARKit"] : []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -359,9 +359,9 @@ struct ResultTiles: View {
         var all: [(value: String, label: String, hint: String?)] = []
         if summary.metric { all.append((String(format: "%.1f m", summary.pathLength), "Path", nil)) }
         all.append((clockTime(summary.duration), "Duration", nil))
-        if let gap = summary.startToEnd { all.append((String(format: "%.2f m", gap), "Start to end", "drift on a loop")) }
+        if let gap = summary.startToEnd { all.append((String(format: "%.2f m", gap), "Start to end", "distance")) }
         if !summary.reference, let cm = summary.arkit?.rmse {
-            all.append((String(format: "%.0f cm", 100 * cm), "From ARKit", "not the truth"))
+            all.append((String(format: "%.0f cm", 100 * cm), "vs. ARKit", "not the truth"))
         }
         return HStack(alignment: .top, spacing: 8) {
             ForEach(all, id: \.label) { NumberTile(value: $0.value, label: $0.label, hint: $0.hint) }

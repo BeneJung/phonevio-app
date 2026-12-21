@@ -51,7 +51,7 @@ enum WorldFrame: String, CaseIterable {
 
 struct ExportOptions {
     var result = true                 // what the phone computed
-    var recording = false             // video, intrinsics, frame times, motion sensors, logs
+    var recording = false             // video, intrinsics, frame times, IMU, logs
     var pathFormats: [TrajectoryFormat] = [.tum]
     var mapFormats: [MapFormat] = [.ply]
     var frame = WorldFrame.gravity
