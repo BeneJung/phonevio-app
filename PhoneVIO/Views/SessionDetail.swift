@@ -469,11 +469,7 @@ struct RecordingPage: View {
             // No trimming in this version of the app (18 Dec 2026): no way to the trim editor.
             ExportView(directory: model.directory) { showingExport = false }
         }
-        .confirmationDialog("Delete this recording?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive, action: delete)
-        } message: {
-            Text("This removes the video and all results from this phone.")
-        }
+        .confirmsDeletingRecording(isPresented: $confirmingDelete, delete: delete)
         .alert("Rename recording", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Save") { if let rename = rename { title = rename.apply(newName) } }
