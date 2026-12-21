@@ -435,23 +435,27 @@ struct StoryDetails: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Text(chapter.details).textStyle(.body)
-                }
-                Section("Settings") {
-                    ForEach(chapter.settings.indices, id: \.self) { i in
-                        LabeledContent {
-                            Text(chapter.settings[i].value).textStyle(.label, .secondary).multilineTextAlignment(.trailing)
-                        } label: {
-                            Text(chapter.settings[i].name).textStyle(.label)
+                // The rows' own colour: the system's changes between the half and the full sheet.
+                Group {
+                    Section {
+                        Text(chapter.details).textStyle(.body)
+                    }
+                    Section("Settings") {
+                        ForEach(chapter.settings.indices, id: \.self) { i in
+                            LabeledContent {
+                                Text(chapter.settings[i].value).textStyle(.label, .secondary).multilineTextAlignment(.trailing)
+                            } label: {
+                                Text(chapter.settings[i].name).textStyle(.label)
+                            }
                         }
                     }
+                    Section {
+                        LabeledContent("In the code") { Text(chapter.source).textStyle(.code, .secondary).multilineTextAlignment(.trailing) }
+                    } footer: {
+                        Text("The values are read from \(OurVIOName.own)'s settings as this app runs them. The film shows a made-up walk; drift is drawn larger than life.")
+                    }
                 }
-                Section {
-                    LabeledContent("In the code") { Text(chapter.source).textStyle(.code, .secondary).multilineTextAlignment(.trailing) }
-                } footer: {
-                    Text("The values are read from \(OurVIOName.own)'s settings as this app runs them. The film shows a made-up walk; drift is drawn larger than life.")
-                }
+                .listRowBackground(Color.appSurface)
             }
             .scrollContentBackground(.hidden)
             .background(Color.appBackground.ignoresSafeArea())
