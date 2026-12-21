@@ -64,6 +64,12 @@ public struct LiveTrackerConfig {
     public var tileColumns: Int = 0            // 0: no tiles
     public var tileRows: Int = 0
     public var tileFloor: Float = 0.1
+    // Soft quota instead (`tileMinimum` > 0): no tile is capped; a tile with fewer than `tileMinimum`
+    // points is topped up first, from its strongest free corners above `tileFloor` of the picture's
+    // threshold, then corners come as without tiles. With `tileBelow` > 0 the top-up only runs while
+    // fewer than `tileBelow` x `maxPoints` points are followed.
+    public var tileMinimum: Int = 0
+    public var tileBelow: Float = 0
     // Settings that follow the picture: a larger Lucas-Kanade window (`wideWindow`) in a dark picture
     // (mean below `darkBelow`, 0-255) or when the points' motion after the gyro spread by more than
     // `wideAfter` px in the frame before; a gate for outliers that widens with that spread (3 robust
@@ -664,7 +670,12 @@ public final class LiveTracker {
             grid[gy * gw + gx].append(p)
         }
         for p in existing { put(p) }
-        if cfg.tileColumns > 0 && cfg.tileRows > 0 {
+        if cfg.tileColumns > 0 && cfg.tileRows > 0 && cfg.tileMinimum > 0 {
+            if cfg.tileBelow <= 0 || Float(existing.count) < cfg.tileBelow * Float(cfg.maxPoints) {
+                return toppedUp(candidates, width: w, height: h, existing: existing, limit: limit, cfg: cfg,
+                                free: free, put: put)
+            }
+        } else if cfg.tileColumns > 0 && cfg.tileRows > 0 {
             return tiled(candidates, width: w, height: h, existing: existing, limit: limit, cfg: cfg,
                          free: free, put: put)
         }
@@ -729,6 +740,45 @@ public final class LiveTracker {
             }
             if !any { break }
             rank += 1
+        }
+        return (out, passed)
+    }
+
+    /// `corners` with the soft quota (`tileMinimum`): first the tiles with fewer than `tileMinimum`
+    /// points are topped up, strongest free corners first, down to `tileFloor` of the picture's
+    /// threshold; then the other corners as without tiles (threshold relative to the strongest free).
+    private static func toppedUp(_ candidates: [(Float, Int)], width w: Int, height h: Int, existing: [SIMD2<Float>],
+                                 limit: Int, cfg: LiveTrackerConfig, free: (SIMD2<Float>) -> Bool,
+                                 put: (SIMD2<Float>) -> Void) -> ([SIMD2<Float>], Int) {
+        let tc = cfg.tileColumns, tr = cfg.tileRows
+        func tile(_ p: SIMD2<Float>) -> Int {
+            min(Int(p.x) * tc / w, tc - 1) + min(Int(p.y) * tr / h, tr - 1) * tc
+        }
+        var missing = [Int](repeating: cfg.tileMinimum, count: tc * tr)
+        for p in existing { missing[tile(p)] -= 1 }
+        var out: [SIMD2<Float>] = []
+        var taken = Set<Int>()
+        var passed = 0
+        var global: Float = -1
+        if missing.contains(where: { $0 > 0 }) {
+            for (v, i) in candidates where out.count < limit {
+                let p = SIMD2<Float>(Float(i % w), Float(i / w))
+                if !free(p) { continue }
+                if global < 0 { global = v * cfg.quality }
+                if v < global * cfg.tileFloor { break }
+                let k = tile(p)
+                if missing[k] <= 0 { continue }
+                put(p); out.append(p); taken.insert(i); missing[k] -= 1; passed += 1
+            }
+        }
+        var threshold: Float = -1
+        for (v, i) in candidates where !taken.contains(i) {
+            let p = SIMD2<Float>(Float(i % w), Float(i / w))
+            if !free(p) { continue }
+            if threshold < 0 { threshold = v * cfg.quality }
+            if v < threshold { break }
+            passed += 1
+            if out.count < limit { put(p); out.append(p) }
         }
         return (out, passed)
     }
