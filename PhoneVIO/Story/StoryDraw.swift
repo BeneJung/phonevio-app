@@ -168,11 +168,11 @@ struct StoryPen {
         var c = ctx
         c.opacity *= opacity
         var z = size * textScale
-        var r = c.resolve(Text(s).font(.system(size: z, weight: weight)).foregroundColor(colour))
+        var r = c.resolve(StoryMath.text(s, size: z).font(.system(size: z, weight: weight)).foregroundColor(colour))
         let natural = r.measure(in: CGSize(width: 10_000, height: 1000)).width
         if natural > width {
             z = max(0.6 * z, z * width / natural)
-            r = c.resolve(Text(s).font(.system(size: z, weight: weight)).foregroundColor(colour))
+            r = c.resolve(StoryMath.text(s, size: z).font(.system(size: z, weight: weight)).foregroundColor(colour))
         }
         c.draw(r, at: p, anchor: anchor)
     }
@@ -184,12 +184,12 @@ struct StoryPen {
         var c = ctx
         c.opacity *= opacity
         var z = size * textScale
-        var r = c.resolve(Text(s).font(.system(size: z, weight: weight)).foregroundColor(colour))
+        var r = c.resolve(StoryMath.text(s, size: z).font(.system(size: z, weight: weight)).foregroundColor(colour))
         for _ in 0..<8 {
             let m = r.measure(in: CGSize(width: rect.width, height: 10_000))
             if m.height <= rect.height + 0.5 && m.width <= rect.width + 0.5 { break }
             z *= 0.9
-            r = c.resolve(Text(s).font(.system(size: z, weight: weight)).foregroundColor(colour))
+            r = c.resolve(StoryMath.text(s, size: z).font(.system(size: z, weight: weight)).foregroundColor(colour))
         }
         let m = r.measure(in: CGSize(width: rect.width, height: 10_000))
         let x = alignment == .leading ? rect.minX : alignment == .trailing ? rect.maxX - m.width : rect.midX - m.width / 2
@@ -205,7 +205,7 @@ struct StoryPen {
         c.opacity *= opacity
         // Wrapped to the bounds' width (less its margins) where it would not fit on one line.
         let room = (bounds?.width ?? 10_000) - 8 - 14
-        let resolved = c.resolve(Text(s).font(.system(size: size * textScale, weight: .semibold)).foregroundColor(colour))
+        let resolved = c.resolve(StoryMath.text(s, size: size * textScale).font(.system(size: size * textScale, weight: .semibold)).foregroundColor(colour))
         let m = resolved.measure(in: CGSize(width: room, height: 1000))
         let w = m.width + 14, h = m.height + 7
         var rect = CGRect(x: p.x - anchor.x * w, y: p.y - anchor.y * h, width: w, height: h)
@@ -279,5 +279,63 @@ struct StoryPen {
         dot(centre, radius: 2, colour, opacity: opacity)
         text(label, at: CGPoint(x: centre.x, y: centre.y + 10), anchor: .top, size: 10, weight: .semibold, opacity: 0.85 * opacity,
              within: 2 * r + 30)
+    }
+}
+
+/// Formulas set as formulas. In a string, the part between two `$` is maths: letters are italic,
+/// `!x` is a bold upright vector or matrix, `^2` and `_+` (or `^{..}`, `_{..}`) are raised and lowered,
+/// the rest (digits, signs) is upright; all of it in the serif face. Text outside `$` is left as it is.
+enum StoryMath {
+    static func text(_ s: String, size: CGFloat) -> Text {
+        s.contains("$") ? Text(attributed(s, size: size)) : Text(s)
+    }
+
+    /// A paragraph that is one formula on its own (shown centred on its own line).
+    static func isDisplay(_ s: String) -> Bool {
+        s.hasPrefix("$") && s.hasSuffix("$") && s.filter { $0 == "$" }.count == 2
+    }
+
+    static func attributed(_ s: String, size: CGFloat) -> AttributedString {
+        var out = AttributedString()
+        for (i, part) in s.split(separator: "$", omittingEmptySubsequences: false).enumerated() {
+            out += i % 2 == 0 ? AttributedString(String(part)) : maths(String(part), size: size)
+        }
+        return out
+    }
+
+    private static func maths(_ m: String, size: CGFloat) -> AttributedString {
+        var out = AttributedString()
+        func add(_ ch: Character, bold: Bool, level: Int) {
+            var a = AttributedString(String(ch))
+            let z = level == 0 ? size : 0.7 * size
+            var font = Font.system(size: z, weight: bold ? .bold : .regular, design: .serif)
+            if ch.isLetter && !bold { font = font.italic() }
+            a.font = font
+            if level != 0 { a.baselineOffset = level > 0 ? 0.36 * size : -0.16 * size }
+            out += a
+        }
+        let chars = Array(m)
+        var i = 0
+        var bold = false
+        while i < chars.count {
+            let ch = chars[i]
+            if ch == "!" { bold = true; i += 1; continue }
+            if (ch == "^" || ch == "_"), i + 1 < chars.count {
+                let level = ch == "^" ? 1 : -1
+                i += 1
+                if chars[i] == "{" {
+                    i += 1
+                    while i < chars.count, chars[i] != "}" { add(chars[i], bold: false, level: level); i += 1 }
+                    i += 1
+                } else {
+                    add(chars[i], bold: false, level: level); i += 1
+                }
+                continue
+            }
+            add(ch, bold: bold, level: 0)
+            bold = false
+            i += 1
+        }
+        return out
     }
 }

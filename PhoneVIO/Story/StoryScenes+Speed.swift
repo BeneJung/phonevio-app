@@ -179,7 +179,7 @@ extension StoryStage {
                       opacity: 0.75, alignment: .center)
         let lit = StoryDraw.clamp((local - 0.25) / 0.1)
         // `pairTooFlat`, Odometry.swift: the smallest eigenvalue of 2I - a a^T - b b^T from |a|^2, |b|^2 and a.b.
-        pen.paragraph("2 − m₊ from\n|a|², |b|², a·b", in: CGRect(x: rx, y: y0, width: rw, height: 32),
+        pen.paragraph("$2 − m_+$ from\n$|!a|^2, |!b|^2, !a·!b$", in: CGRect(x: rx, y: y0, width: rw, height: 32),
                       size: 11.5, colour: StoryColour.accel, opacity: 0.35 + 0.65 * lit, alignment: .center)
         pen.paragraph("one line, same answer", in: CGRect(x: rx, y: y0 + 34, width: rw, height: max(16, colH - 34)), size: 10.5,
                       opacity: 0.75 * lit, alignment: .center)

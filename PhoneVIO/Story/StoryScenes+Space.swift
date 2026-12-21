@@ -290,7 +290,7 @@ extension StoryStage {
                 rays.move(to: c0); rays.addLine(to: x); rays.move(to: c1); rays.addLine(to: x)
             }
             pen.ctx.stroke(rays, with: .color(StoryColour.ink.opacity(0.07 * cross)), lineWidth: 0.6)
-            pen.tag("d × (X − p) = 0", at: CGPoint(x: f.size.width / 2, y: 18), anchor: .top, size: 13, opacity: cross)
+            pen.tag("$!d × (!X − !p) = !0$", at: CGPoint(x: f.size.width / 2, y: 18), anchor: .top, size: 13, opacity: cross)
         }
         // The ruler on the first step.
         let ruler = StoryDraw.envelope(tau, 6.4, 16.0, fade: 0.4)

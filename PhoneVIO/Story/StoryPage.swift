@@ -431,6 +431,7 @@ struct StoryFlow: Layout {
 struct StoryDetails: View {
     let chapter: StoryChapter
     @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .body) private var mathSize: CGFloat = 17
 
     var body: some View {
         NavigationStack {
@@ -438,7 +439,18 @@ struct StoryDetails: View {
                 // The rows' own colour: the system's changes between the half and the full sheet.
                 Group {
                     Section {
-                        Text(chapter.details).textStyle(.body)
+                        // Formulas in the words are set as formulas; one on its own gets its own centred line.
+                        VStack(alignment: .leading, spacing: 12) {
+                            let paragraphs = chapter.details.components(separatedBy: "\n\n")
+                            ForEach(paragraphs.indices, id: \.self) { i in
+                                if StoryMath.isDisplay(paragraphs[i]) {
+                                    Text(StoryMath.attributed(paragraphs[i], size: 1.12 * mathSize)).textStyle(.body)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                } else {
+                                    Text(StoryMath.attributed(paragraphs[i], size: mathSize)).textStyle(.body)
+                                }
+                            }
+                        }
                     }
                     Section("Settings") {
                         ForEach(chapter.settings.indices, id: \.self) { i in
