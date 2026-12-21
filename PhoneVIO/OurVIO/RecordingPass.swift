@@ -262,6 +262,10 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     if lane.firstFrameLost { odometryResult.log.append("the video's first frame cannot be read (recorder before 2 Dec 2026): pictures paired with the rows from the second on") }
     if cfg.odometry.lowAngleBelow > 0 { odometryResult.log.append("low angle used in \(odometry.lowAngleFrames) frames") }
     if odometry.heldFrames > 0 { odometryResult.log.append("position held in \(odometry.heldFrames) frames") }
+    if cfg.odometry.meshPrune > 0 { odometryResult.log.append("mesh prune: \(odometry.meshPruned) points dropped") }
+    if cfg.odometry.meshSeed > 0 {
+        odometryResult.log.append("mesh depth: \(odometry.meshSeeded) provisional points, \(odometry.meshConfirmed) triangulated later, \(odometry.meshDropped) dropped")
+    }
     let pointIDs = odometry.mapIDs
     // The points found again go into the whole fit as sightings like the tracks'.
     let (fitIds, fitRays) = mapSearch.map { withFound(ids, rays, tRel, $0, odometry) } ?? (ids, rays)

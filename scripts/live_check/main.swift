@@ -5,7 +5,7 @@
 //  the end and what it would have shown on the way.
 //
 //  build:  ./build.sh [<out binary>]   (Our VIO's sources with the app's readers; ../our_vio_build.sh)
-//  usage:  live_check <euroc folder> <out.txt> [seed=<n>] [lag=<s>]
+//  usage:  live_check <euroc folder> <out.txt> [seed=<n>] [lag=<s>] [meshSeed=1 ...]
 //  output: <out.txt>       final trajectory, time [ns] x y z qx qy qz qw
 //          <out.txt>.live  the same frames at the scale known when each came in
 //          <out.txt>.log   the odometry's log and a summary
@@ -32,7 +32,7 @@ func gray(_ url: URL) -> (data: [UInt8], width: Int, height: Int)? {
 }
 
 let args = CommandLine.arguments
-guard args.count >= 3 else { print("usage: live_check <euroc folder> <out.txt> [seed=<n>] [lag=<s>]"); exit(1) }
+guard args.count >= 3 else { print("usage: live_check <euroc folder> <out.txt> [seed=<n>] [lag=<s>] [meshSeed=1 ...]"); exit(1) }
 let root = URL(fileURLWithPath: args[1])
 let calib = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("calibration.json"))) as! [String: Any]
 let cam = calib["camera"] as! [String: Any]
@@ -46,6 +46,24 @@ var cfg = LiveOdometryConfig()
 cfg.cameraDelay = 0
 cfg.mounting = M3(rows: [V3(M[0][0], M[0][1], M[0][2]), V3(M[1][0], M[1][1], M[1][2]), V3(M[2][0], M[2][1], M[2][2])])
 cfg.dropBeforeRecording = false   // the whole run is the recording
+// Lens distortion of calibration.json (k1 k2 p1 p2, radial-tangential, normalised coordinates;
+// zeros for the phone's own recordings, a dataset's Kalibr values for EuRoC and ADVIO). Used only
+// with lens=1, as the bench runs it; back as it was before the clean-up of the app (c5852e6).
+let lensK = ((calib["distortion"] as? [NSNumber]) ?? []).map { Double(truncating: $0) } + [0, 0, 0, 0]
+var useLens = false
+/// The point seen at (xd, yd) in focal lengths, distortion taken out (fixed-point iteration).
+func undistortNormalised(_ xd: Double, _ yd: Double) -> (Double, Double) {
+    let (k1, k2, p1, p2) = (lensK[0], lensK[1], lensK[2], lensK[3])
+    if !useLens || (k1 == 0 && k2 == 0 && p1 == 0 && p2 == 0) { return (xd, yd) }
+    var x = xd, y = yd
+    for _ in 0..<20 {
+        let r2 = x * x + y * y
+        let radial = 1 + k1 * r2 + k2 * r2 * r2
+        x = (xd - (2 * p1 * x * y + p2 * (r2 + 2 * x * x))) / radial
+        y = (yd - (p1 * (r2 + 2 * y * y) + 2 * p2 * x * y)) / radial
+    }
+    return (x, y)
+}
 var lag = 0.03      // s of IMU beyond a frame's time that is in when the frame is worked on
 for a in args.dropFirst(3) {
     let kv = a.split(separator: "=")
@@ -66,6 +84,14 @@ for a in args.dropFirst(3) {
     case "recoverWindowPx": cfg.localMap.recoverWindowPx = Int(v)
     case "minNCC": cfg.localMap.minNCC = Float(v)
     case "patchRadius": cfg.localMap.patchRadius = Int(v)
+    case "lens": useLens = v > 0   // the bench's lens=1: take the lens distortion of calibration.json out of the tracks
+    case "meshSeed": cfg.odometry.meshSeed = Int(v)                 // depth for new points from the mesh (OurVIO/MeshDepth.swift)
+    case "meshSeedBelow": cfg.odometry.meshSeedBelow = Int(v)
+    case "meshLocate": cfg.odometry.meshLocate = Int(v)
+    case "meshLongest": cfg.odometry.meshKnobs.longestEdge = v
+    case "meshJump": cfg.odometry.meshKnobs.depthJump = v
+    case "meshNarrowest": cfg.odometry.meshKnobs.narrowestDeg = v
+    case "meshPrune": cfg.odometry.meshPrune = v
     default: print("unknown setting \(kv[0])"); exit(1)
     }
 }
@@ -116,7 +142,12 @@ for (k, f) in files.enumerated() {
     trackMs += Date().timeIntervalSince(tic) * 1000
     used += 1
     defer { frameMs.append(Date().timeIntervalSince(tic) * 1000) }
-    _ = live.addFrame(t: t, tracks: tracker.tracks.map { ($0.id, $0.x, $0.y) }, fx: fx, fy: fy, cx: cx, cy: cy, rows: image.height)
+    // The tracker works on the image as it is; the odometry gets the positions without the lens.
+    let seen = tracker.tracks.map { tr -> (Int, Float, Float) in
+        let (xu, yu) = undistortNormalised(Double((tr.x - cx) / fx), Double((tr.y - cy) / fy))
+        return (tr.id, Float(xu) * fx + cx, Float(yu) * fy + cy)
+    }
+    _ = live.addFrame(t: t, tracks: seen, fx: fx, fy: fy, cx: cx, cy: cy, rows: image.height)
 }
 guard let final = live.finish() else { print("no result"); exit(2) }
 let res = final.result

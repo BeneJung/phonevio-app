@@ -63,7 +63,9 @@
 		5A5731DAE9F4344F305F39DB /* Pipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 467BDF6B914165E20AE968BD /* Pipeline.swift */; };
 		464C833B5E313B36F1204DBB /* Pipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 467BDF6B914165E20AE968BD /* Pipeline.swift */; };
 		18AF741BAF19D5E01F79FEE4 /* RateJoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05C4D0433AD7C97365F4E767 /* RateJoin.swift */; };
+		88E5591D65730531429DE2D7 /* MeshDepth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C336514F2394FE3AFDA0599 /* MeshDepth.swift */; };
 		9032E7449911C82EEE18271D /* RateJoin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05C4D0433AD7C97365F4E767 /* RateJoin.swift */; };
+		A642BC216C6DC5B629E919D4 /* MeshDepth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C336514F2394FE3AFDA0599 /* MeshDepth.swift */; };
 		5FB2421C1CA8A81C08D870E9 /* RecordingPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EE1813A8BEEF3F5D069D4A5 /* RecordingPass.swift */; };
 		F6A5DCD255D44F6F8B08022B /* RecordingPass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EE1813A8BEEF3F5D069D4A5 /* RecordingPass.swift */; };
 		7169CD8040A5E94913B033C4 /* TrackingLane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CCA80F3142D64AD57E40039 /* TrackingLane.swift */; };
@@ -77,6 +79,8 @@
 		5F0A11E1C0DE4A0B9E000013 /* DuringRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E000011 /* DuringRecording.swift */; };
 		01F8B492B7348BBB4268957B /* RecordingReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A5E2D9611D59E5866CCEED /* RecordingReader.swift */; };
 		2158ECF6464E47063DA6601E /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD483906BF675968BAE30A /* MapView.swift */; };
+		5F0A11E1C0DE4A0B9E0000A2 /* VideoMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E0000A1 /* VideoMesh.swift */; };
+		5F0A11E1C0DE4A0B9E0000A3 /* VideoMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A11E1C0DE4A0B9E0000A1 /* VideoMesh.swift */; };
 		229C5F737967FB87BD9C9148 /* LiveGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */; };
 		2903A5DEC2DFD93AFA9B224D /* ResultExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FED8B8F7248E5C0C0EA69 /* ResultExport.swift */; };
 		9BCBBC305577DAC7536AAF18 /* RecordingTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 195A5D80631497A134F86195 /* RecordingTrim.swift */; };
@@ -219,6 +223,7 @@
 		38FB73152572AF63007D9CB0 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
 		38FB731F2573EABB007D9CB0 /* ShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ShaderTypes.h; sourceTree = "<group>"; };
 		38FB73242573ECE2007D9CB0 /* BridgeHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = BridgeHeader.h; path = PhoneVIO/BridgeHeader.h; sourceTree = "<group>"; };
+		5F0A11E1C0DE4A0B9E0000A1 /* VideoMesh.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VideoMesh.swift; sourceTree = "<group>"; };
 		4ADD483906BF675968BAE30A /* MapView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
 		709259182E0B79AB00A7B62E /* UprightVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UprightVideo.swift; sourceTree = "<group>"; };
 		A7FA437CE282D265F6E5B258 /* TrimmedVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrimmedVideo.swift; sourceTree = "<group>"; };
@@ -240,6 +245,7 @@
 		93F681BD1C2A6709AF8BA466 /* Odometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Odometry.swift; sourceTree = "<group>"; };
 		467BDF6B914165E20AE968BD /* Pipeline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Pipeline.swift; sourceTree = "<group>"; };
 		05C4D0433AD7C97365F4E767 /* RateJoin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RateJoin.swift; sourceTree = "<group>"; };
+		2C336514F2394FE3AFDA0599 /* MeshDepth.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeshDepth.swift; sourceTree = "<group>"; };
 		6EE1813A8BEEF3F5D069D4A5 /* RecordingPass.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordingPass.swift; sourceTree = "<group>"; };
 		4CCA80F3142D64AD57E40039 /* TrackingLane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrackingLane.swift; sourceTree = "<group>"; };
 		602D8EC8F18B279A05612CF6 /* WholeFit.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WholeFit.swift; sourceTree = "<group>"; };
@@ -455,6 +461,7 @@
 				8F10EA36842A5A4DE12D2074 /* Results.swift */,
 				CBDB1CD61B32E432FCFFD588 /* LiveGuidance.swift */,
 				4ADD483906BF675968BAE30A /* MapView.swift */,
+				5F0A11E1C0DE4A0B9E0000A1 /* VideoMesh.swift */,
 				51A5E2D9611D59E5866CCEED /* RecordingReader.swift */,
 				5F0A11E1C0DE4A0B9E000011 /* DuringRecording.swift */,
 			);
@@ -478,6 +485,7 @@
 				93F681BD1C2A6709AF8BA466 /* Odometry.swift */,
 				467BDF6B914165E20AE968BD /* Pipeline.swift */,
 				05C4D0433AD7C97365F4E767 /* RateJoin.swift */,
+				2C336514F2394FE3AFDA0599 /* MeshDepth.swift */,
 				6EE1813A8BEEF3F5D069D4A5 /* RecordingPass.swift */,
 				4CCA80F3142D64AD57E40039 /* TrackingLane.swift */,
 				602D8EC8F18B279A05612CF6 /* WholeFit.swift */,
@@ -650,6 +658,7 @@
 				AD28DC036451CC1A654593A0 /* Odometry.swift in Sources */,
 				5A5731DAE9F4344F305F39DB /* Pipeline.swift in Sources */,
 				18AF741BAF19D5E01F79FEE4 /* RateJoin.swift in Sources */,
+				88E5591D65730531429DE2D7 /* MeshDepth.swift in Sources */,
 				5FB2421C1CA8A81C08D870E9 /* RecordingPass.swift in Sources */,
 				7169CD8040A5E94913B033C4 /* TrackingLane.swift in Sources */,
 				AD6E9B0A3AB795D4771386FA /* WholeFit.swift in Sources */,
@@ -679,6 +688,7 @@
 				229C5F737967FB87BD9C9148 /* LiveGuidance.swift in Sources */,
 				8DB2CE60AF176A0166FC3BC7 /* CameraControl.swift in Sources */,
 				F6A5A622BBE6E422C17D276A /* MapView.swift in Sources */,
+				5F0A11E1C0DE4A0B9E0000A2 /* VideoMesh.swift in Sources */,
 				6A682E0C89F438ACF5DA0579 /* ResultExport.swift in Sources */,
 				0DC05C34E4490E5B14FB9396 /* RecordingTrim.swift in Sources */,
 				B235B8DC8145CD2B4743C6C5 /* ExportView.swift in Sources */,
@@ -719,6 +729,7 @@
 				4C411899033E6306CF852D3E /* Odometry.swift in Sources */,
 				464C833B5E313B36F1204DBB /* Pipeline.swift in Sources */,
 				9032E7449911C82EEE18271D /* RateJoin.swift in Sources */,
+				A642BC216C6DC5B629E919D4 /* MeshDepth.swift in Sources */,
 				F6A5DCD255D44F6F8B08022B /* RecordingPass.swift in Sources */,
 				73500F9F27338B7DCA328502 /* TrackingLane.swift in Sources */,
 				004E8760633BAF21A634214B /* WholeFit.swift in Sources */,
@@ -748,6 +759,7 @@
 				6B1A85C7EEC066C73696EB67 /* LiveGuidance.swift in Sources */,
 				71FA6F1B40C323CF48DD6734 /* CameraControl.swift in Sources */,
 				2158ECF6464E47063DA6601E /* MapView.swift in Sources */,
+				5F0A11E1C0DE4A0B9E0000A3 /* VideoMesh.swift in Sources */,
 				2903A5DEC2DFD93AFA9B224D /* ResultExport.swift in Sources */,
 				9BCBBC305577DAC7536AAF18 /* RecordingTrim.swift in Sources */,
 				EE2361180CACFCDBA97A98EA /* ExportView.swift in Sources */,
