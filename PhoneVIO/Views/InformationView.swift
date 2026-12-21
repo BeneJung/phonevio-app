@@ -13,8 +13,19 @@ import SwiftUI
 struct SettingsPage: View {
     @AppStorage(ResultSettings.ownLoopClosingKey) private var loopClosing = true
 
+    @AppStorage(DotSizeUserDefaultsKey) private var size = 0.65
+    @AppStorage(DotFadeInUserDefaultsKey) private var fadeIn = false
+
     var body: some View {
         Form {
+            Section(header: Text("Tracked points")) {
+                Picker("Size", selection: $size) {
+                    Text("Small").tag(0.5)
+                    Text("Medium").tag(0.65)
+                    Text("Large").tag(1.0)
+                }
+                Toggle("Fade in new points", isOn: $fadeIn)
+            }
             Section(header: Text(MethodNames.own),
                     footer: Text("On: when the camera comes back to a place, the path is corrected. Off: plain odometry, so the gap between the start and the end of a loop shows the drift.")) {
                 Toggle("Loop closing", isOn: $loopClosing)

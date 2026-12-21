@@ -50,6 +50,14 @@ var showsMapPoints: Bool {
     UserDefaults.standard.object(forKey: MapPointsUserDefaultsKey) == nil ? true : UserDefaults.standard.bool(forKey: MapPointsUserDefaultsKey)
 }
 
+/// The tracked-point dots' size (a factor on 2.5 pt for map points, 1.75 pt for the others)
+/// and whether a new dot fades in (0.2 s) or shows at once; a lost one always goes at once.
+/// Settings to compare the two (21 Dec 2026).
+let DotSizeUserDefaultsKey = "DotSize"
+let DotFadeInUserDefaultsKey = "DotFadeIn"
+var dotSize: Double { UserDefaults.standard.object(forKey: DotSizeUserDefaultsKey) as? Double ?? 0.65 }
+var dotsFadeIn: Bool { UserDefaults.standard.bool(forKey: DotFadeInUserDefaultsKey) }
+
 /// The points the tracker follows right now, drawn where they are in the camera picture:
 /// green when they have a place in the map, small and white while they have none yet (before
 /// the recording, and until the camera has moved enough for them). Lies exactly over the
@@ -59,6 +67,14 @@ final class MapPointsView: UIView {
     private let pending = CAShapeLayer()   // tracked, not in the map
     private var places: [CGPoint] = []
     private var tracked: [CGPoint] = []
+    private var placeIDs: [Int] = []
+    private var trackedIDs: [Int] = []
+    // Fading in: the same two layers at three lower opacities, and when each dot was first shown.
+    private static let fadeSteps: [Float] = [0.25, 0.5, 0.75]
+    private static let fadeSeconds: CFTimeInterval = 0.2
+    private var fadingDots: [CAShapeLayer] = []
+    private var fadingPending: [CAShapeLayer] = []
+    private var firstShown: [Int: CFTimeInterval] = [:]
     /// How the system has turned the screen, which turns the camera picture (CameraRenderer):
     /// the dots are turned the same way. (Until 21 Dec 2026 always as on a portrait screen, so
     /// on a screen turned sideways they lay crosswise to the picture and moved the wrong way.)
@@ -78,6 +94,15 @@ final class MapPointsView: UIView {
         dots.lineWidth = 0.5
         layer.addSublayer(pending)
         layer.addSublayer(dots)
+        for step in MapPointsView.fadeSteps {
+            for (list, model) in [(0, pending), (1, dots)] {
+                let l = CAShapeLayer()
+                l.fillColor = model.fillColor; l.strokeColor = model.strokeColor; l.lineWidth = model.lineWidth
+                l.opacity = step
+                layer.addSublayer(l)
+                if list == 0 { fadingPending.append(l) } else { fadingDots.append(l) }
+            }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -85,10 +110,13 @@ final class MapPointsView: UIView {
     /// Positions in the camera image, each coordinate from 0 to 1 (x along the image's rows
     /// as the sensor stores them, y down its columns). `places`: points of the map;
     /// `tracked`: the other tracked points.
-    func show(_ places: [CGPoint], tracked: [CGPoint] = []) {
+    /// `placeIDs`, `trackedIDs`: the tracker's ids of the same points, for fading in (empty: no fading).
+    func show(_ places: [CGPoint], tracked: [CGPoint] = [], placeIDs: [Int] = [], trackedIDs: [Int] = []) {
         if places.isEmpty && tracked.isEmpty && self.places.isEmpty && self.tracked.isEmpty { return }
         self.places = places
         self.tracked = tracked
+        self.placeIDs = placeIDs.count == places.count ? placeIDs : []
+        self.trackedIDs = trackedIDs.count == tracked.count ? trackedIDs : []
         redraw()
     }
 
@@ -119,10 +147,31 @@ final class MapPointsView: UIView {
     private func redraw() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        dots.frame = bounds
-        pending.frame = bounds
-        dots.path = path(places, radius: 2.5)
-        pending.path = path(tracked, radius: 1.75)
+        let k = CGFloat(dotSize)
+        let fade = dotsFadeIn
+        let now = CACurrentMediaTime()
+        // Each dot's step: 0 to 2 while fading in, 3 shown fully. A lost dot is forgotten at once.
+        var seenNow: [Int: CFTimeInterval] = [:]
+        func split(_ points: [CGPoint], _ ids: [Int]) -> [[CGPoint]] {
+            var out = [[CGPoint]](repeating: [], count: MapPointsView.fadeSteps.count + 1)
+            guard fade, ids.count == points.count else { out[out.count - 1] = points; return out }
+            for (p, id) in zip(points, ids) {
+                let first = firstShown[id] ?? now
+                seenNow[id] = first
+                let u = (now - first) / MapPointsView.fadeSeconds
+                out[min(Int(u * Double(out.count - 1)), out.count - 1)].append(p)
+            }
+            return out
+        }
+        let d = split(places, placeIDs), q = split(tracked, trackedIDs)
+        firstShown = seenNow
+        for l in [dots, pending] + fadingDots + fadingPending { l.frame = bounds }
+        dots.path = path(d[d.count - 1], radius: 2.5 * k)
+        pending.path = path(q[q.count - 1], radius: 1.75 * k)
+        for i in 0..<MapPointsView.fadeSteps.count {
+            fadingDots[i].path = path(d[i], radius: 2.5 * k)
+            fadingPending[i].path = path(q[i], radius: 1.75 * k)
+        }
         CATransaction.commit()
     }
 }
@@ -168,7 +217,7 @@ final class LiveGuidance: NSObject {
     // stepped. In between, each shown frame moves them by the rotation the gyro measured since
     // their frame (x' = K R^T K^-1 x, rotation only): on a recording this halved the distance
     // to where the points really were three frames later (11 to 6 px median). Drawing only.
-    private var dotsBase: (t: Double, seen: [CGPoint], other: [CGPoint])?   // main thread only
+    private var dotsBase: (t: Double, seen: [CGPoint], other: [CGPoint], seenIDs: [Int], otherIDs: [Int])?   // main thread only
     private var dotGyro: [(t: Double, w: SIMD3<Double>)] = []   // camera axes, rad/s; under dotGyroLock
     private let dotGyroLock = NSLock()
     private var mapLarge = false
@@ -459,6 +508,7 @@ final class LiveGuidance: NSObject {
             // a place in the map and the rest. Before the recording there is no map: all are
             // the rest.
             var seen: [CGPoint] = [], other: [CGPoint] = []
+            var seenIDs: [Int] = [], otherIDs: [Int] = []
             let drawPoints = showsMapPoints
             if drawPoints {
                 let tracks = self.tracker.tracks
@@ -469,7 +519,7 @@ final class LiveGuidance: NSObject {
                 for (i, track) in tracks.enumerated() {
                     if let checks = checks, checks[i] != true { continue }
                     let place = CGPoint(x: (CGFloat(track.x) + 0.5) / w, y: (CGFloat(track.y) + 0.5) / h)
-                    if inMap[i] { seen.append(place) } else { other.append(place) }
+                    if inMap[i] { seen.append(place); seenIDs.append(track.id) } else { other.append(place); otherIDs.append(track.id) }
                 }
             }
             let tookAll = CACurrentMediaTime() - started
@@ -480,8 +530,8 @@ final class LiveGuidance: NSObject {
             self.busyLock.unlock()
             DispatchQueue.main.async {
                 if let shot = shot { self.map.show(shot) }
-                self.dotsBase = drawPoints ? (t, seen, other) : nil
-                if drawPoints, let shown = self.lastShownFrame { self.moveDots(to: shown) } else { self.mapPoints.show(seen, tracked: other) }
+                self.dotsBase = drawPoints ? (t, seen, other, seenIDs, otherIDs) : nil
+                if drawPoints, let shown = self.lastShownFrame { self.moveDots(to: shown) } else { self.mapPoints.show(seen, tracked: other, placeIDs: seenIDs, trackedIDs: otherIDs) }
                 self.slowFrames = took > self.slowLimit ? self.slowFrames + 1 : 0
                 if self.slowFrames >= 30 && !self.tooSlow {
                     self.tooSlow = true
@@ -542,7 +592,7 @@ final class LiveGuidance: NSObject {
         guard let base = dotsBase else { return }
         let dt = frame.timestamp - base.t
         guard dt > 0.001, dt < 0.3 else {   // the same frame, or too long ago to trust the gyro alone
-            if abs(dt) <= 0.001 { mapPoints.show(base.seen, tracked: base.other) }
+            if abs(dt) <= 0.001 { mapPoints.show(base.seen, tracked: base.other, placeIDs: base.seenIDs, trackedIDs: base.otherIDs) }
             return
         }
         // The camera's turn from base.t to frame.timestamp, in its own axes (rate at each step's middle).
@@ -573,7 +623,7 @@ final class LiveGuidance: NSObject {
             guard q.z > 1e-6 else { return p }
             return CGPoint(x: (fx * q.x / q.z + cx) / W, y: (fy * q.y / q.z + cy) / H)
         }
-        mapPoints.show(base.seen.map(move), tracked: base.other.map(move))
+        mapPoints.show(base.seen.map(move), tracked: base.other.map(move), placeIDs: base.seenIDs, trackedIDs: base.otherIDs)
     }
 
     private func showMeter(_ mappable: Int?, _ level: GuidanceLevel, _ stats: LiveTrackerStats) {
