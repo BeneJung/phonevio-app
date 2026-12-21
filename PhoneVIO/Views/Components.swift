@@ -360,7 +360,8 @@ struct ResultTiles: View {
         if summary.metric { all.append((String(format: "%.1f m", summary.pathLength), "Path", nil)) }
         all.append((clockTime(summary.duration), "Duration", nil))
         if let gap = summary.startToEnd { all.append((String(format: "%.2f m", gap), "Start to end", "distance")) }
-        if !summary.reference, let cm = summary.arkit?.rmse {
+        if !summary.reference, let c = summary.arkit {
+            let cm = c.rmse4 ?? c.rmse   // the RPG toolbox's 4-DoF ATE where our up direction is known
             all.append((String(format: "%.0f cm", 100 * cm), "vs. ARKit", "not the truth"))
         }
         return HStack(alignment: .top, spacing: 8) {
