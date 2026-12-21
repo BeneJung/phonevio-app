@@ -543,7 +543,7 @@ struct RecordingPage: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 exportButton
                 deleteButton
-                if let onDone = onDone { Button("Done", action: onDone).buttonStyle(.borderedProminent) }
+                if let onDone = onDone { Button(action: onDone) { Text("Done").tutorialTarget(.doneButton) }.buttonStyle(.borderedProminent) }
             }
         }
         .sheet(isPresented: $showingExport) {
@@ -569,7 +569,7 @@ struct RecordingPage: View {
         // No switch to a page of ARKit's own (21 Dec 2026): ARKit is the blue path on the map, shown
         // or hidden from the legend, and its comparison is in the details.
         if let summary = state.summary { VerdictView(summary: summary, quality: model.quality).id(engine) }
-        MapPanel(model: model, video: model.video)
+        MapPanel(model: model, video: model.video).tutorialTarget(.resultMap)
     }
 
     /// The figures, the computing and the details: under the map (and the video on a wide screen).
@@ -615,7 +615,7 @@ struct RecordingPage: View {
     }
 
     private var exportButton: some View {
-        Button { showingExport = true } label: { Image(systemName: "square.and.arrow.up") }
+        Button { showingExport = true } label: { Image(systemName: "square.and.arrow.up").tutorialTarget(.exportButton) }
             .accessibilityLabel("Export")
             // Right after a recording the video is not closed yet: nothing to export before a result is stored.
             .disabled(model.afterRecording && !model.hasSavedResult)

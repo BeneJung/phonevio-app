@@ -231,6 +231,26 @@ final class LiveGuidance: NSObject {
     private var loggedShot: LiveMapSnapshot?   // the same for the log; used on `queue` only
     /// Called on the main thread when `ready` changes.
     var onReady: ((Bool) -> Void)?
+    /// The tutorial explains the page: a status that would go after some seconds ("Ready to
+    /// record") stays, so that the tutorial's arrow points at a message.
+    var holdStatus = false
+    /// Called on the main thread when the message appears, goes or changes its size: where it
+    /// is, in the window's coordinates, or nil (for the tutorial's arrow).
+    var onMessageFrame: ((CGRect?) -> Void)?
+    /// The map was made large (true) or small again by a tap.
+    var onMapSize: ((Bool) -> Void)?
+    private var messageFrame: CGRect?
+    private func sayMessageFrame() {
+        guard onMessageFrame != nil else { return }
+        if !message.isHidden { overlay.layoutIfNeeded() }
+        let frame = message.isHidden ? nil : message.convert(message.bounds, to: nil)
+        if frame != messageFrame {
+            messageFrame = frame
+            onMessageFrame?(frame)
+        }
+    }
+    /// Where the hints' switch is, in the window's coordinates (for the tutorial's arrow).
+    var hintsSwitchFrame: CGRect { toggle.convert(toggle.bounds, to: nil) }
     // A loss of the map is said when it happens, with its cause and a count. It cannot be
     // said earlier: measured on 55 losses, neither the tracker's count of points nor the
     // odometry's own falls more than a tenth of a second before the map is gone
@@ -344,6 +364,7 @@ final class LiveGuidance: NSObject {
 
     private func toggleMapSize() {
         mapLarge = !mapLarge
+        onMapSize?(mapLarge)
         if !mapLarge { map.resetView() }   // small, it shows the standard view again
         placeMap()
         UIView.animate(withDuration: 0.2) { self.overlay.layoutIfNeeded() }
@@ -617,6 +638,7 @@ final class LiveGuidance: NSObject {
     /// Wording: `rulesTexts`. Without hints nothing is shown (18 Dec 2026; until then the state
     /// before a recording was).
     private func showMessage() {
+        defer { sayMessageFrame() }
         var text: String?
         var kind = BannerLabel.Kind.info
         if enabled && !tooSlow && alert.level != .ok {
@@ -624,7 +646,7 @@ final class LiveGuidance: NSObject {
             kind = alert.level == .error ? .error : .warning
         } else if let status = status,
                   enabled,
-                  statusForSeconds.map({ CACurrentMediaTime() - statusSince < $0 }) ?? true {
+                  holdStatus || statusForSeconds.map({ CACurrentMediaTime() - statusSince < $0 }) ?? true {
             text = status.text
             kind = status.kind
         }
@@ -847,6 +869,7 @@ final class BannerLabel: UILabel {
     func setUp() {
         isHidden = true
         numberOfLines = 0
+        lineBreakMode = .byWordWrapping
         textAlignment = .center
         font = TextStyle.message.uiFont
         layer.cornerRadius = 12
@@ -859,9 +882,12 @@ final class BannerLabel: UILabel {
         super.drawText(in: rect.inset(by: insets))
     }
 
-    override var intrinsicContentSize: CGSize {
-        let size = super.intrinsicContentSize
-        return CGSize(width: size.width + insets.left + insets.right, height: size.height + insets.top + insets.bottom)
+    /// The text's box with the margins around it, also where the text wraps: a long message
+    /// takes a second line instead of being cut off (21 Dec 2026; until then the margins were
+    /// added to the size of one line, and a message as wide as the picture was shortened with dots).
+    override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines numberOfLines: Int) -> CGRect {
+        let inner = super.textRect(forBounds: bounds.inset(by: insets), limitedToNumberOfLines: numberOfLines)
+        return inner.inset(by: UIEdgeInsets(top: -insets.top, left: -insets.left, bottom: -insets.bottom, right: -insets.right))
     }
 }
 

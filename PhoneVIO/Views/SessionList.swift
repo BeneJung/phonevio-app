@@ -74,6 +74,8 @@ struct SessionList: View {
     @State private var renaming: Recording?
     @State private var newName = ""
     @State private var rowsRefresh = 0
+    /// The tutorial: started when the app is first opened, and again from the settings.
+    @ObservedObject private var tutorial = TutorialGuide.shared
 
     var body: some View {
         NavigationStack {
@@ -142,14 +144,19 @@ struct SessionList: View {
                     .tint(Color.appText)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingSettings = true } label: { Image(systemName: "gearshape") }
+                    Button { showingSettings = true } label: { Image(systemName: "gearshape").tutorialTarget(.settingsButton) }
                         .accessibilityLabel("Settings")
                         .tint(Color.appText)
                 }
             }
+            .overlay { TutorialOverlay() }
             .safeAreaInset(edge: .bottom) {
-                NewRecordingButton()
-                    .padding(.bottom, 12)
+                VStack(spacing: 10) {
+                    TutorialNewRecordingHint()
+                    TutorialAgainHint()
+                    NewRecordingButton()
+                }
+                .padding(.bottom, 12)
             }
             .navigationDestination(for: Recording.self) { recording in
                 if let directory = recording.directoryPath() {
@@ -179,6 +186,15 @@ struct SessionList: View {
             .confirmsDeletingRecording(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 if let recording = deleting { viewModel.delete(recording) }
                 deleting = nil
+            }
+            // Its welcome page; swiped down, it is closed without the tour.
+            .sheet(isPresented: Binding(get: { tutorial.stage == .welcome },
+                                        set: { if !$0 && tutorial.stage == .welcome { tutorial.closeWelcome(tour: false) } })) {
+                TutorialWelcome { tutorial.closeWelcome(tour: $0) }
+            }
+            // The tour starts on this page, also when asked for in the settings.
+            .onChange(of: tutorial.stage) { _, stage in
+                if stage == .newRecording { showingSettings = false }
             }
             .onAppear {
                 viewModel.fetchSessions()
