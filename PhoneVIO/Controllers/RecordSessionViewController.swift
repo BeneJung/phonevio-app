@@ -101,7 +101,7 @@ class RecordSessionViewController : UIViewController {
         installViewButton()
         guidance.onTrackedFrame = { [weak self] frame in
             guard let self = self else { return }
-            self.renderer?.render(frame: frame, camera: self.source, withTransaction: true)
+            self.renderer?.render(frame: frame, camera: self.source)
             self.lastStepPicture = CACurrentMediaTime()
         }
         // The time label hugs its text.
@@ -180,9 +180,21 @@ class RecordSessionViewController : UIViewController {
 
     /// How the system has turned the screen: the one source for turning the camera picture and
     /// the points drawn on it (the layout follows the window's shape instead).
+    ///
+    /// Only taken when it fits the window's shape (tall: portrait, wide: landscape). For a moment
+    /// the system can report a turn the window has not made (yet, or at all); taken as it was,
+    /// the picture and the points were drawn turned by 90 degrees and stretched for a frame
+    /// (21 Dec 2026). Until shape and orientation agree again, the last one that fitted stays.
     private var screenOrientation: UIInterfaceOrientation {
-        view.window?.windowScene?.currentInterfaceOrientation ?? .portrait
+        let reported = view.window?.windowScene?.currentInterfaceOrientation ?? .unknown
+        let bounds = view.bounds.size
+        if reported != .unknown && bounds.width > 0 && bounds.height > 0
+            && reported.isLandscape == (bounds.width > bounds.height) {
+            fittingOrientation = reported
+        }
+        return fittingOrientation
     }
+    private var fittingOrientation: UIInterfaceOrientation = .portrait
 
     /// Places the camera picture in the room the controls leave (`area`), in the picture's
     /// shape as the screen shows it, whole: as large as fits, centred, nothing cut off. (Until
