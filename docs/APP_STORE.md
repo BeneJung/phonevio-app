@@ -31,6 +31,9 @@ xcodebuild -project PhoneVIO.xcodeproj -scheme PhoneVIO -configuration Store \
 For the store: Xcode, Product > Archive (uses Store), then Distribute App > App Store Connect.
 Check that the archive holds no `ORBvoc.bin`.
 
+With every TestFlight upload, raise version and build number on `main` too, so each build can be
+matched to its code.
+
 A new file that calls into the port from outside `OrbSlamSwift/` needs a `#if !STORE_BUILD` too;
 the Store build above fails if one is missing.
 
