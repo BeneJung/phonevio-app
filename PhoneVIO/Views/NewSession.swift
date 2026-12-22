@@ -26,11 +26,14 @@ struct RecordingCamera: UIViewControllerRepresentable {
     var openSettings: () -> Void = {}
     /// A recording stopped: its page is shown in place of the camera.
     var onFinished: (FinishedRecording) -> Void = { _ in }
+    /// A recording began (true) or ended.
+    var onRecording: (Bool) -> Void = { _ in }
 
     func makeUIViewController(context: Context) -> RecordSessionViewController {
         let controller = RecordSessionViewController(nibName: "RecordSessionView", bundle: nil)
         controller.openSettings = openSettings
         controller.onFinished = onFinished
+        controller.onRecording = onRecording
         controller.setDismissFunction { [weak controller] in
             dismiss()
             controller?.setDismissFunction(nil)
@@ -44,6 +47,7 @@ struct RecordingCamera: UIViewControllerRepresentable {
 struct NewSessionView: View {
     @State private var showingSettings = false
     @State private var finished: FinishedRecording?
+    @State private var recording = false
     @Environment(\.dismiss) private var dismiss
     // Sideways (iPhone: compact height) the title bar keeps only its back button, over no
     // background: the camera picture gets the whole height (RecordSessionViewController).
@@ -72,10 +76,14 @@ struct NewSessionView: View {
         } else {
             // The settings page pushed over it pauses the camera (the page disappears) and starts
             // it again with what was changed when the back button returns to it.
-            RecordingCamera(openSettings: { showingSettings = true }, onFinished: { finished = $0 })
+            RecordingCamera(openSettings: { showingSettings = true }, onFinished: { finished = $0 },
+                            onRecording: { recording = $0 })
                 .ignoresSafeArea()
                 .navigationTitle(verticalSize == .compact ? "" : "Recording")
                 .navigationBarTitleDisplayMode(.inline)
+                // Leaving would end a recording: only the stop button does while one runs. The
+                // camera's controller switches off the swipes back.
+                .navigationBarBackButtonHidden(recording)
                 .toolbarBackground(verticalSize == .compact ? .hidden : .automatic, for: .navigationBar)
                 .navigationDestination(isPresented: $showingSettings) { SettingsPage() }
         }

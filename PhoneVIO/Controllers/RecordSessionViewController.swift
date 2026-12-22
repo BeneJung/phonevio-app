@@ -52,6 +52,9 @@ class RecordSessionViewController : UIViewController {
     /// Called when a recording stops: NewSessionView shows the recording's page in place of
     /// this screen (Views/SessionDetail.swift), as an ordinary page that the system turns.
     var onFinished: ((FinishedRecording) -> Void)?
+    /// A recording began (true) or ended.
+    var onRecording: ((Bool) -> Void)?
+    private var swipesOff: [UIGestureRecognizer] = []
     @IBOutlet private var rgbView: MetalView!
     @IBOutlet private var recordButton: RecordButton!
     @IBOutlet private var timeLabel: UILabel!
@@ -331,6 +334,7 @@ class RecordSessionViewController : UIViewController {
     private func finishLeftRecording() {
         guard let started = startedRecording, let encoder = datasetEncoder else { return }
         startedRecording = nil   // no frame goes to the encoder from here on
+        swipesBack(true)
         during?.stop()
         DuringRecording.cancel(encoder.directory)   // nothing is computed for a recording left this way
         during = nil
@@ -646,12 +650,29 @@ class RecordSessionViewController : UIViewController {
         rgbView.backgroundColor = .black   // the camera's place before its first picture, as in a camera
     }
 
-    /// An amber edge round the picture while recording.
-    private func showRecordingFrame(_ on: Bool) {
+    /// An amber edge round the picture while recording, and no way back: leaving the page would
+    /// end the recording (the page hides its back button, `onRecording`).
+    func showRecordingFrame(_ on: Bool) {
         rgbView.layer.borderWidth = on ? 3 : 0
+        onRecording?(on)
+        swipesBack(!on)
         settingsButton.isHidden = true   // no settings on this page (18 Dec 2026): loop closing is on the result's page
     }
     
+    /// The swipes back, off while recording. They belong to the list's navigation as well, so
+    /// those switched off are kept and switched on again also when this page is gone.
+    private func swipesBack(_ on: Bool) {
+        if on {
+            swipesOff.forEach { $0.isEnabled = true }
+            swipesOff = []
+            return
+        }
+        var swipes = [navigationController?.interactivePopGestureRecognizer]
+        if #available(iOS 26.0, *) { swipes.append(navigationController?.interactiveContentPopGestureRecognizer) }
+        swipesOff = swipes.compactMap { $0 }.filter { $0.isEnabled }
+        swipesOff.forEach { $0.isEnabled = false }
+    }
+
     private func showUnsupportedAlert() {
         let message = "This device doesn't seem to have the required level of ARKit support."
         let alert = UIAlertController(title: "Unsupported device", message: message, preferredStyle: .alert)
