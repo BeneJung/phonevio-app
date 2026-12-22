@@ -55,3 +55,6 @@ The tracking done while recording for the pass does this too.
 
 Placing every point back into the tracker (`fineFeed`): 34.4 cm on Hilti UZH and 4.75 on Exp14 (seed 0),
 against 28.6 and 5.10 without: no clear winner, off. 720 rows: runs, not measured.
+
+Off (`fineRows=0`), `final_check`'s trajectories are byte-identical to main's code on 10 recordings
+(the 8 phones, room1, V1_01; seed 0). MH_01 was not finished. Tests: 30 of 30 on the simulator.
