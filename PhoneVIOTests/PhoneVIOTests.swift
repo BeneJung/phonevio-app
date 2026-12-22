@@ -8,10 +8,46 @@
 //
 
 import XCTest
+import SwiftUI
 import simd
 @testable import PhoneVIO
 
 class PhoneVIOTests: XCTestCase {
+
+    /// While a recording runs the camera page has no back button and no swipe back (leaving would
+    /// end the recording); before it and after it both are there.
+    @MainActor
+    func testNoWayBackWhileRecording() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: NavigationStack(path: .constant([1])) {
+            Text("Recordings").navigationDestination(for: Int.self) { _ in NewSessionView() }
+        })
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(1)) }
+        func find<T: UIViewController>(_ type: T.Type, in top: UIViewController?) -> T? {
+            guard let top = top else { return nil }
+            if let found = top as? T { return found }
+            for child in top.children { if let found = find(type, in: child) { return found } }
+            return nil
+        }
+        wait()
+        let camera = try XCTUnwrap(find(RecordSessionViewController.self, in: window.rootViewController))
+        let navigation = try XCTUnwrap(camera.navigationController)
+        var swipes = [try XCTUnwrap(navigation.interactivePopGestureRecognizer)]
+        if #available(iOS 26.0, *) { swipes.append(try XCTUnwrap(navigation.interactiveContentPopGestureRecognizer)) }
+        func check(back: Bool, _ when: String) {
+            wait()
+            XCTAssertEqual(navigation.topViewController?.navigationItem.hidesBackButton, !back, when)
+            for swipe in swipes { XCTAssertEqual(swipe.isEnabled, back, when) }
+        }
+        check(back: true, "before")
+        camera.showRecordingFrame(true)
+        check(back: false, "recording")
+        camera.showRecordingFrame(false)
+        check(back: true, "after")
+    }
 
     /// The similarity that lays our path on ARKit's (Horn / Umeyama) finds a known one again.
     func testFitSimilarityRecoversKnownTransform() throws {
