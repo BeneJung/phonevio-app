@@ -528,6 +528,14 @@ public final class Odometry {
                 return
             }
             log.append(String(format: "frame %d (%.2f s): map lost, coasting", k, t[k]))
+            do {   // why: tracks left, of them on map points, the frame before, and the turn rate
+                let onMap = input.ids[k].filter { X[$0] != nil }.count
+                let before = input.ids[k - 1].filter { X[$0] != nil }.count
+                let g = gyroRelative(k - 1, k), dt = max(t[k] - t[k - 1], 1e-6)
+                let deg = 2 * acos(min(1, abs(Double(g.real)))) * 180 / .pi / dt
+                log.append(String(format: "loss at frame %d: %d tracks, %d on map points (%d the frame before), turning %.0f deg/s",
+                                  k, input.ids[k].count, onMap, before, deg))
+            }
             mapped = false; anchor = holdFrom ?? k   // the parallax since then already counts for the next map
             lostAt = t[k]
             holdFrom = nil
