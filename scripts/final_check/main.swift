@@ -75,6 +75,8 @@ for a in args.dropFirst(3) {
     case "meshJump": cfg.odometry.meshKnobs.depthJump = v
     case "meshNarrowest": cfg.odometry.meshKnobs.narrowestDeg = v
     case "meshPrune": cfg.odometry.meshPrune = v
+    case "meshChain": cfg.odometry.meshChain = Int(v)
+    case "lowAngleDeg": cfg.odometry.lowAngleDeg = v
     case "wfMeshOutlier": cfg.wholeFitConfig.meshOutlier = v   // the mesh in the whole fit (OurVIO/WholeFit.swift)
     case "wfMeshFlat": cfg.wholeFitConfig.meshFlat = v
     case "wfMeshFlatTol": cfg.wholeFitConfig.meshFlatTol = v

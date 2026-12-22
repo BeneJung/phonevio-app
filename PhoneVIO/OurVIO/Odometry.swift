@@ -92,6 +92,7 @@ public struct OdometryConfig {
     // the mesh (MeshDepth.rings) by more than this share is dropped, as `prune` drops a point that
     // misses a keyframe. 0: off.
     public var meshPrune = 0.0
+    public var meshChain = 0              // 1: points placed from the mesh may carry the mesh too (when few are triangulated)
     // The fit to the accelerometer (InertialAlign.swift), wherever this odometry's result is put
     // in metres: live, and after a pass.
     public var align = InertialAlignConfig()
@@ -886,7 +887,7 @@ public final class Odometry {
             let r = rays[j]
             guard r.z > 0 else { continue }
             if let x = X[i] {
-                if provisional.contains(i) { continue }
+                if provisional.contains(i) && cfg.meshChain == 0 { continue }
                 let c = back.act(x - p[k])
                 guard c.z > 1e-9 else { continue }
                 at.append(SIMD2(r.x / r.z, r.y / r.z)); corner.append(x); depth.append(c.z)
