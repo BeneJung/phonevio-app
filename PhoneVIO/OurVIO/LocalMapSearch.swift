@@ -78,6 +78,8 @@ public struct LocalMapConfig {
     public var joinTries = 20
     public var joinMinInliers = 10
     public var joinTolerance = 0.15
+    public var joinApply = true          // off: the maps stay apart in the odometry; only the pairs go to the whole fit
+    public var joinSameTracks = true     // the pairs found become one track in the pass's whole fit
     public var joinMaxScale = 2.0        // a new map is started at the old one's size, so a join with a larger change is refused
     public var vocabulary: PlaceVocabulary?
     public var relocSeconds = 5.0
@@ -164,6 +166,7 @@ public final class LocalMapSearch {
     private var joinStats = [0, 0, 0, 0, 0, 0]   // candidates, keyframes with points, candidates with points, most matches, with enough, most inliers
     /// Pairs of map points found to be the same (new id -> old id), for the pass's whole fit.
     public private(set) var sameAs: [Int: Int] = [:]
+    public var joinSameTracks: Bool { cfg.joinSameTracks }
     private var searchCentre: V3?            // relocalisation: look from a candidate keyframe's place
     public private(set) var relocQueries = 0, relocWithCandidates = 0, relocMatched = 0
     public private(set) var relocSecondsUsed: [Double] = []
@@ -578,6 +581,7 @@ public final class LocalMapSearch {
         guard let b = best else { return }
         joinAccepted += 1
         for (n, o) in b.pairs { sameAs[n] = o }
+        if !cfg.joinApply { joinKeyframes = cfg.joinAfter + cfg.joinTries; return }
         odo.joinRequest = (seg, b.s, b.t)
         // The old map's points become searchable again, beside the new ones.
         lock.lock()
@@ -766,7 +770,7 @@ func withFound(_ ids: [[Int32]], _ rays: [[SIMD3<Float>]], _ t: [Double], _ sear
     }
     // Points of two maps found to be the same (`join`) become one track: the new id takes the
     // old one where the old one is not seen in the same frame.
-    if !search.sameAs.isEmpty {
+    if !search.sameAs.isEmpty && search.joinSameTracks {
         let same = Dictionary(uniqueKeysWithValues: search.sameAs.map { (Int32(truncatingIfNeeded: $0.key), Int32(truncatingIfNeeded: $0.value)) })
         for k in 0..<i.count {
             let have = Set(i[k])

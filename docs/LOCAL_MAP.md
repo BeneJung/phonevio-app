@@ -313,3 +313,73 @@ The 210 losses / 117 cm on Hilti UZH came from the bench's earlier run. Today's 
 Live (live_check, EuRoC, 5 seeds) the effect was small and mixed (see the table in the
 conversation log of 21 Dec): MH_01 SE3 290 -> 312 cm, V1_01 256 -> 241 cm (refine and adopt:
 183 cm). Live drift10 is what the earlier "37.4 cm" was: MH_01 38.7 -> 40.3.
+
+## P5, first step: relocalisation into the lost map (21 Dec 2026)
+
+Code: `PhoneVIO/OurVIO/PlaceVocabulary.swift` (new), `LocalMapSearch.relocalise`, hooks
+`Odometry.relocate`/`relocSeconds`/`relocHoldSeconds`. Switch `LocalMapConfig.relocate` (needs
+`on` and a vocabulary), off by default. Trainer: `scripts/vocab_train`. Papers: Nistér &
+Stewénius CVPR 2006; Gálvez-López & Tardós T-RO 2012. No ORB-SLAM3 or DBoW2 files are used.
+
+- **Vocabulary.** Own tree: k-medians on Hamming distance (k-means++ seeds, centre = bitwise
+  majority), k = 10, 5 levels, idf weights; own file format (`PVOC`). Trained on TUM-VI
+  corridor1 and corridor4 (every 8th picture, up to 1000 corners each: 990 pictures, 283k
+  descriptors, 60k words, 10 s). Neither is measured with it. All phone recordings are in the
+  test set, so none could be used for training.
+- **Database.** Each of the odometry's keyframes gets an entry with its words (from its own
+  corners, as a frame being relocalised has them), its map points with descriptors, its
+  orientation and segment. The inverted index finds the keyframes that share words. The
+  candidates are scored (L1) and grouped by shared map points.
+- **Relocalisation.** After a map loss, for `relocSeconds` (5 s), the frame's corners give
+  its words. The candidates are the 3 best keyframes of the lost map whose orientation is
+  within 60 deg of the gyro's, plus the last 2 keyframes. For each candidate, the local-map
+  search (P2) runs as seen from that keyframe's place, with the gyro's rotation and the wide
+  window. The best candidate's matches (at least 10) locate the frame, and the lost map
+  continues. `relocHoldSeconds` keeps a new map from starting meanwhile.
+- **First numbers (seed 0).** Hilti UZH: 27 frames tried, 9 with enough matches, 1
+  relocalised (4 with `relocHold=0.5`). With `recoverMinInliers=8`, maps 8 -> 6 and SE3 98 ->
+  94 cm, within the seed noise. Phone 5027634d8d: candidates are found, but in none of the lost
+  frames enough matches. There the map is lost because its points no longer fit, not for a
+  lack of points: even searched from the right keyframes, nothing in the frame matches. So
+  relocalisation into the lost map cannot help there. Depth for new points from the mesh
+  (combo branch) is aimed at exactly that.
+- **Joining a new map to the one before it** (`LocalMapConfig.join`, own switch, off). From
+  the new map's 2nd keyframe on, for up to 20 keyframes, the database gives the old map's
+  keyframes that share the keyframe's words. Candidates are filtered by the database *before*
+  the share-of-words cut; otherwise the new map's own keyframes always win.
+  - Matching: the keyframe's map points against the candidate's, by descriptor (both were
+    described at tracked points).
+  - Pose: the gyro gives both maps the same orientation, so only a scale and a shift are
+    left, X_old = s X_new + t. That is RANSAC over pairs, then least squares on the inliers
+    (Horn 1987 without the rotation; Elvira et al. IROS 2019 for the merge).
+  - Acceptance: at least 10 agreeing pairs, within 15 % of the points' distance, half of the
+    matches, and a scale change under 2x.
+  - Effect: the odometry moves the new map's positions and points into the old map's frame,
+    and the two go on as one segment (`Odometry.joinRequest`, applied at the next frame). The
+    old map's points become searchable again. The pairs become one track in the whole fit
+    (`sameAs`).
+  - First numbers (seed 0, with re-finding), maps before -> after: 74f9907916 7 -> 5,
+    77140aa721 4 -> 3, 9559250e9a 4 -> 3, Hilti UZH 8 -> 8. A looser setting (8 pairs, 20 %)
+    made a wrong join on Hilti UZH (SE3 99 -> 161 cm). That is why the defaults are strict.
+- **Join and accuracy (pass, ground truth).** Joining lowers the map count but costs ATE
+  where the IMU already gives each map its size well. Seed 0, with re-finding:
+  - TUM-VI room1: 1.41 cm without join, 4.6 with, 3.6 with scale changes capped at 1.3,
+    1.56 with 15 pairs within 5 %.
+  - Hilti exp14: 4.08 -> 5.44 cm from a single join.
+  - 3 seeds, room1 P2 + join: 3.6 cm, 16 maps.
+  The cost comes from joining in the odometry: the joined maps then share one scale in the
+  alignment to the accelerometer, which per map is the more exact one. With `joinApply=0`
+  (the maps stay apart, only the pairs go into the whole fit as one track) it is neutral:
+  room1 1.46, exp14 4.08 cm. Only on Hilti UZH (10 Hz) does it help: everything + join is
+  84 cm with 2 maps, against 87 cm.
+- **Why phone frames match few points.** The descriptor of a tracked point at two keyframes
+  differs by a median of 41 bits on 5027634d8d and 33 on 74f9907916 (57 % / 67 % within 50),
+  against 18-22 bits (86-90 %) on 1b44435d50, 9559250e9a, Hilti UZH and TUM-VI room1. Those
+  two are the dark recordings (ISO 5000-8600): noise makes BRIEF unstable. On the bright
+  phones the descriptors are as stable as elsewhere. There, few points are looked for (68 per
+  frame on 9559250e9a, 185 on Hilti) and 6.5 % are found: walking forward at 30-60 fps, KLT
+  already follows nearly all map points in view, and few come back. Neither the picture's
+  scale (240/480/720 rows), a looser Hamming threshold (70, ratio 0.9), dropping the patch
+  check, nor a wider window changed the found share by more than 2 points.
+- **Still missing for full P5:** joining to maps older than the one before; the vocabulary
+  file in the app bundle; the live hook.
