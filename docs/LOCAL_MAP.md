@@ -383,3 +383,37 @@ Stewénius CVPR 2006; Gálvez-López & Tardós T-RO 2012. No ORB-SLAM3 or DBoW2 
   check, nor a wider window changed the found share by more than 2 points.
 - **Still missing for full P5:** joining to maps older than the one before; the vocabulary
   file in the app bundle; the live hook.
+
+## 22 Dec, night: phones above 3 maps, memory, map maintenance (P3)
+
+All with everything + join, pass after the recording, 3 seeds, medians.
+
+- **Why the phone maps break.** A new log line at each loss gives the tracks left, how many of
+  them are on map points, and the turn rate. On 5027634d8d, 74f9907916 and ae44866562 most
+  breaks have 100-300 tracks but only 0-14 on map points, while turning at 12-50 deg/s: the
+  map starves because new tracks get no 3D point in time. Only a few breaks lose the tracks
+  themselves (20-55 tracks; once at 104 deg/s). Mesh depth needs three triangulated points
+  in view, so it cannot help just when they run out.
+- **Fixes tried, kept off.** Mesh points as corners of the mesh (`meshChain`) and a smaller
+  triangulation angle while the map runs empty (`lowAngleDeg` 0.5): 5027634d8d stays at
+  5-7 maps, ae44866562 at 4-6, 74f9907916 at 3-5.
+- **Time and memory (Mac, ae44866562, 4454 frames, the longest phone recording).** Live with
+  local map, mesh depth and the front end: 3.5 -> 7.3 ms per frame (median), 8.5 -> 12.2 ms
+  (p95), peak 115 -> 427 MB. Relocalisation and joining have no live hook yet. The pass peaks
+  at 2.17 GB with everything on, against 390 MB off: every frame's picture at 480 rows is
+  kept until the odometry runs. The vocabulary file is 2.6 MB.
+- **Pictures at 240 rows** (`mapRows=240`, a quarter of the memory): phones 22 -> 19 maps in
+  all (5027634d8d 6 -> 5, 77140aa721 2 -> 1, 9559250e9a 3 -> 2), but Hilti exp14 4.5 -> 5.5 cm
+  and Hilti UZH 37.1 -> 38.7 cm. room1 1.5 cm / 2 maps, V1_01 unchanged. A better fix is to
+  read the video a second time for the odometry instead of keeping the pictures.
+- **Fusing duplicate points** (`fuse`; Mur-Artal et al. 2015): a point first described in a
+  keyframe that lies within 3 px and 20 % depth of an older point of the same map, with a
+  descriptor within 50 bits, becomes one track with it in the whole fit. 55-303 points fused
+  per run. Hilti UZH 37.1 -> 36.2 cm; exp14, room1 and the phones unchanged. Kept off.
+- **Culling points** (`cullBelow`; Mur-Artal et al. 2015): a point fitting the located
+  position in under 25 % of its first 5+ tracked frames is dropped (600-1500 per run).
+  exp14 4.5 -> 5.1 cm, the others unchanged. Kept off.
+- **Not built:** culling redundant keyframes (only the search's database would shrink) and
+  local bundle adjustment in the odometry. An adjustment step there was measured worse before
+  (`OdometryConfig.window`: 4.8 cm with the check only, 6.0-6.4 cm with Levenberg-Marquardt),
+  and the pass refines all of it in the whole fit afterwards.
