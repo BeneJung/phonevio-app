@@ -45,6 +45,7 @@ public struct RecordingPassConfig {
     public var tracker: LiveTrackerConfig = {
         var c = LiveTrackerConfig()
         c.adaptiveQuality = true; c.tileColumns = 4; c.tileRows = 3; c.tileMinimum = 5
+        c.fineRows = 480   // since 22 Dec 2026 (docs/COARSE_TO_FINE.md)
         return c
     }()
     // The pass trusts the gyro four times more than the live odometry does (biasSigma 0.0025
@@ -279,6 +280,11 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     }
     var odometryResult = odometry.result()
     if lane.firstFrameLost { odometryResult.log.append("the video's first frame cannot be read (recorder before 2 Dec 2026): pictures paired with the rows from the second on") }
+    if cfg.tracker.fineRows > 0 {
+        let k = lane.tracker
+        odometryResult.log.append(String(format: "coarse to fine: %d places from the finer picture (%.3f working px from the working one's motion on average), %d kept the working one's",
+                                         k.refined, k.refinedBy / Double(max(k.refined, 1)), k.unrefined))
+    }
     if cfg.odometry.lowAngleBelow > 0 { odometryResult.log.append("low angle used in \(odometry.lowAngleFrames) frames") }
     if cfg.odometry.cullBelow > 0 { odometryResult.log.append("culling: \(odometry.culled) points dropped") }
     if odometry.heldFrames > 0 { odometryResult.log.append("position held in \(odometry.heldFrames) frames") }
