@@ -75,10 +75,18 @@ final class LocalMapSearchTests: XCTestCase {
         XCTAssertEqual(found.first?.entry, 7)
     }
 
-    func testOffByDefault() {
+    /// Off for the live chain; on for the pass after the recording (everything + join, 22 Dec 2026).
+    func testDefaults() {
         XCTAssertFalse(LocalMapConfig().on)
         XCTAssertFalse(LocalMapConfig().recover)
         XCTAssertFalse(LocalMapConfig().relocate)
-        XCTAssertFalse(RecordingPassConfig().localMap.on)
+        XCTAssertFalse(LocalMapConfig().join)
+        let pass = RecordingPassConfig()
+        XCTAssertTrue(pass.localMap.on && pass.localMap.relocate && pass.localMap.join && pass.localMap.reread)
+        XCTAssertFalse(pass.localMap.fuse)
+        XCTAssertEqual(pass.odometry.meshSeed, 1)
+        XCTAssertEqual(pass.odometry.cullBelow, 0)
+        XCTAssertTrue(pass.tracker.adaptiveQuality)
+        XCTAssertEqual(pass.tracker.tileColumns, 4)
     }
 }

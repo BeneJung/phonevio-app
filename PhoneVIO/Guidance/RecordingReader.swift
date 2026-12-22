@@ -126,6 +126,7 @@ func mergedImu(_ tables: [[String: [Double]]]) -> [(t: Double, a: V3, w: V3)] {
 func runRecordingPass(directory: URL, config cfg: RecordingPassConfig = RecordingPassConfig(), prepared: TrackingLane? = nil,
                       progress: ((Double) -> Bool)? = nil, stage: ((String?) -> Void)? = nil) throws -> RecordingPassResult {
     let lane = try prepared ?? trackRecording(directory: directory, config: cfg, progress: progress)
+    attachPictureReader(lane, directory: directory)
     return try finishRecordingPass(lane: lane, config: cfg, progress: progress, stage: stage)
 }
 
@@ -222,10 +223,6 @@ func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: (
 
     let lane = TrackingLane(config: cfg, kept: imu, fx: fx, fy: fy, cx: cx, cy: cy)
     lane.tracker.parallel = true   // the same tracks, sooner (`LiveTracker.parallel`)
-    if cfg.localMap.on && cfg.localMap.reread {
-        let videos = parts.map { $0.recording ? asset : AVURLAsset(url: $0.video) }
-        lane.pictureReader = { refs, rows in PictureRereader(videos: videos, refs: refs, rows: rows).iterator() }
-    }
     let totalFrames = Double(parts.reduce(0) { $0 + $1.frameT.count })
     let tic = Date()
     var framesBefore = 0
@@ -242,6 +239,15 @@ func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: (
     }
     lane.trackSeconds = Date().timeIntervalSince(tic)
     return lane
+}
+
+/// Lets the pass read the local map's pictures from the videos again (`LocalMapConfig.reread`):
+/// those of the parts the lane began, the recording's own video for a part begun growing.
+func attachPictureReader(_ lane: TrackingLane, directory: URL) {
+    guard lane.cfg.localMap.on, lane.cfg.localMap.reread, lane.pictureReader == nil else { return }
+    let recording = directory.appendingPathComponent("rgb.mp4")
+    let videos = lane.partVideos.map { AVURLAsset(url: $0 ?? recording) as AVAsset }
+    lane.pictureReader = { refs, rows in PictureRereader(videos: videos, refs: refs, rows: rows).iterator() }
 }
 
 /// The local map's pictures read from the videos a second time (`LocalMapConfig.reread`): the

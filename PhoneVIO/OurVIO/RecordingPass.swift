@@ -42,12 +42,20 @@ public enum OurVIOName {
 public struct RecordingPassConfig {
     // The live tracker's own settings (240 rows): with them the pass cannot fall behind live by
     // its tracking (docs/OWN_VIO.md, "Full pass against live: where it loses").
-    public var tracker = LiveTrackerConfig()
+    public var tracker: LiveTrackerConfig = {
+        var c = LiveTrackerConfig()
+        c.adaptiveQuality = true; c.tileColumns = 4; c.tileRows = 3; c.tileMinimum = 5
+        return c
+    }()
     // The pass trusts the gyro four times more than the live odometry does (biasSigma 0.0025
     // against 0.01 rad/s): measured on eight recordings, five draws, nearer to ARKit on the long
     // and bright ones (loop 11.4 -> 7.0 cm, ae44866562 28.6 -> 14.7, SE 8.1 -> 4.8), farther on
     // the dark 5027634d8d at half rate (59.3 -> 77.8). docs/OWN_VIO.md, "Sweep of the gyro prior".
-    public var odometry: OdometryConfig = { var c = OdometryConfig(); c.biasSigma = 0.0025; return c }()
+    // The pass's own settings since 22 Dec 2026 ("everything + join", docs/LOCAL_MAP.md): depth
+    // for new points from the mesh in every frame; the front end's adaptive threshold and tile
+    // quota (`tracker`); re-finding, relocalisation and joining maps (`localMap`). The live
+    // chain keeps its own defaults.
+    public var odometry: OdometryConfig = { var c = OdometryConfig(); c.biasSigma = 0.0025; c.meshSeed = 1; return c }()
     /// Camera axes in the device axes, as columns: an iPhone's back camera.
     public var mounting = M3(V3(0, -1, 0), V3(-1, 0, 0), V3(0, 0, -1))
     public var frameRate = 30.0           // frames per second used; a faster video is thinned
@@ -70,7 +78,12 @@ public struct RecordingPassConfig {
     public var features = KeyframeFeatureConfig()
     // Tracking against the local map in the pass's odometry (LocalMapSearch.swift; docs/LOCAL_MAP.md, P2).
     // Off: the lane keeps no pictures. On, it keeps every frame's finer picture (bytes) for the odometry.
-    public var localMap = LocalMapConfig()
+    public var localMap: LocalMapConfig = {
+        var c = LocalMapConfig()
+        c.on = true; c.relocate = true; c.join = true; c.recoverMinInliers = 8
+        c.vocabulary = PlaceVocabulary.bundled
+        return c
+    }()
     /// The lever arm (docs/OWN_VIO.md, "The lever arm"): the accelerometer does not sit at the
     /// camera centre, so when the phone turns it feels accelerations the camera does not. Left
     /// out, the scale comes out wrong (TUM-VI room1 4.4 % short). `leverArm`: where the
@@ -248,7 +261,7 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     let imuRel = imuT.map { $0 - t0 }
     let tRel = t.map { $0 + delay - t0 }
     let odometry = Odometry(config: cfg.odometry, focal: focal)
-    let reread = lane.rereads && lane.pictureRefs.count == t.count && !t.isEmpty
+    let reread = lane.rereads && lane.pictureReader != nil && lane.pictureRefs.count == t.count && !t.isEmpty
     let mapSearch = lane.finePictures.count == t.count || reread ? LocalMapSearch(config: cfg.localMap) : nil
     let again = reread ? lane.pictureReader!(lane.pictureRefs, cfg.localMap.detailRows) : nil
     if let m = mapSearch { m.keepHits = true; m.attach(odometry) }

@@ -83,9 +83,11 @@ public final class TrackingLane {
     public struct PictureRef { public let part: Int, index: Int, factor: Int, fx: Double, fy: Double, cx: Double, cy: Double }
     public var pictureRefs: [PictureRef] = []
     public private(set) var part = -1             // parts begun so far, less one
-    /// Set by the reader before tracking: gives the pictures of `pictureRefs` again, in order.
+    public private(set) var partVideos: [URL?] = [] // their videos (nil: the recording's, begun growing)
+    /// Set by the reader (before tracking, or before the pass for a lane made while recording):
+    /// gives the pictures of `pictureRefs` again, in order.
     public var pictureReader: ((_ refs: [PictureRef], _ rows: Int) -> AnyIterator<LocalMapPicture?>)?
-    public var rereads: Bool { cfg.localMap.reread && pictureReader != nil }
+    public var rereads: Bool { cfg.localMap.reread }
     public var recorded = 0, dark = 0             // frames of the recording, and those too dark to see by
     public var trackSeconds = 0.0
 
@@ -111,7 +113,7 @@ public final class TrackingLane {
     /// `videoRows`: the height of the part's video; `firstFrameLost`: its first picture cannot be
     /// read (the reader's `firstVideoFrameLost`).
     public func begin(_ part: RecordingPart, videoRows partRows: Double, firstFrameLost: Bool, cameraRows: Double) {
-        self.part += 1
+        self.part += 1; partVideos.append(part.video)
         if part.recording { firstRecorded = t.count; self.firstFrameLost = firstFrameLost }
         let paired = part.pairedWithPictures(firstFrameLost: firstFrameLost)
         frameT = paired.frameT; frames = paired.frames
@@ -122,7 +124,7 @@ public final class TrackingLane {
     /// The recording begins while it is still being written (the app's DuringRecordingTracker),
     /// as `begin` begins it for a video whose first picture can be read; its rows grow with `grow`.
     public func beginGrowing(_ table: [String: [Double]]) {
-        part += 1
+        part += 1; partVideos.append(nil)
         firstRecorded = t.count
         firstFrameLost = false
         grow(table)

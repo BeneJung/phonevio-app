@@ -17,6 +17,11 @@ import simd
 let args = CommandLine.arguments
 guard args.count >= 3 else { print("usage: final_check <recording folder> <out.txt> [name=value ...]"); exit(1) }
 var cfg = RecordingPassConfig()
+// The app's place vocabulary, from the repository (the app has it in its bundle).
+if cfg.localMap.vocabulary == nil {
+    cfg.localMap.vocabulary = try? PlaceVocabulary.load(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../PhoneVIO/places.pvoc").standardizedFileURL)
+}
 var resultFolder: String?   // also write trajectory.txt and map.ply there, as the app does
 var byTheLight = false      // join=1: runRecordingPassByTheLight, as the app runs it; else one run at fps
 for a in args.dropFirst(3) {

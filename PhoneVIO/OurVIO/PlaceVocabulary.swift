@@ -25,6 +25,14 @@ import Foundation
 import simd
 
 public final class PlaceVocabulary {
+    /// The vocabulary that comes with the app (places.pvoc, trained by scripts/vocab_train on
+    /// TUM-VI corridor1 and corridor4, outside the test sequences), or the file the environment
+    /// variable PHONEVIO_PLACES names (the Mac checks); nil if neither can be read.
+    public static let bundled: PlaceVocabulary? = {
+        let path = ProcessInfo.processInfo.environment["PHONEVIO_PLACES"]
+        let url = path.map { URL(fileURLWithPath: $0) } ?? Bundle.main.url(forResource: "places", withExtension: "pvoc")
+        return url.flatMap { try? PlaceVocabulary.load(from: $0) }
+    }()
     public let k: Int, depth: Int
     /// Nodes, the root first; the children of a node are consecutive.
     public private(set) var centres: [Descriptor256] = []

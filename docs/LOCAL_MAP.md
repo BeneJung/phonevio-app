@@ -435,3 +435,27 @@ All with everything + join, pass after the recording, 3 seeds, medians.
   local bundle adjustment in the odometry. An adjustment step there was measured worse before
   (`OdometryConfig.window`: 4.8 cm with the check only, 6.0-6.4 cm with Levenberg-Marquardt),
   and the pass refines all of it in the whole fit afterwards.
+
+## 22 Dec: everything + join is the pass's default
+
+Chosen by the team on 22 Dec. `RecordingPassConfig` now has, for the pass after the recording
+(and the tracking done for it while recording): re-finding against the local map,
+relocalisation, joining maps in the odometry, recovery with 8 inliers, mesh depth for new
+points in every frame (`meshSeed` 1), the adaptive threshold and the soft tile quota (4 x 3,
+at least 5 per tile), the second read of the video and the release of older pyramids. The live
+chain keeps its own defaults (all of these off). Fusion, culling, `meshChain` and the
+smoothing passes stay off.
+
+- The place vocabulary is in the app bundle (`PhoneVIO/places.pvoc`, 2.6 MB, added with
+  `scripts/project/add_places_file.py`), loaded as `PlaceVocabulary.bundled`. The Mac checks
+  load it from the repository; `PHONEVIO_PLACES` names another file.
+- Lanes made while recording keep, like the pass's own, only where each picture is; the pass
+  reads them from the finished video (`attachPictureReader`). during_check: SAME on
+  c4f26ee668 and 9559250e9a.
+- Checks: with no options, final_check gives byte-identical trajectories to last night's
+  everything + join runs (seed 0) on all 13 sequences checked. With all these options off
+  (`localMap=0 reloc=0 join=0 meshSeed=0 adaptiveQuality=0 tiles=0x0 tileMinimum=0
+  recoverMinInliers=0`) it gives the base again (c4f26ee668 48af1bd6198e, 5027634d8d
+  d873d29a1dfe; live c4f26ee668 1ef57750201a). Mac unit checks 12/12, XCTest 27/27 on the
+  simulator, simulator build succeeded.
+
