@@ -836,22 +836,8 @@ private struct VideoCard: View {
     @ObservedObject var video: VideoLink
     @State private var aspect: CGFloat = 4.0 / 3.0
     @State private var missing = false
-    /// Whether the points are joined into a mesh (Guidance/VideoMesh.swift); only for display.
-    @AppStorage("resultVideoMesh") private var showsMesh = true
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 6) {
-            picture
-            if video.player != nil {
-                Toggle(isOn: $showsMesh) { Label("Mesh", systemImage: "triangle") }
-                    .toggleStyle(.button)
-                    .controlSize(.small)
-                    .accessibilityHint("Joins the map's points in the video into triangles")
-            }
-        }
-    }
-
-    private var picture: some View {
         ZStack {
             Color.black
             if let player = video.player {
@@ -859,12 +845,9 @@ private struct VideoCard: View {
                     .aspectRatio(aspect, contentMode: .fit)
                     .overlay {
                         let places = seen()
-                        let mesh = showsMesh
                         Canvas { context, size in
-                            let at = places.map { CGPoint(x: $0.place.x * size.width, y: $0.place.y * size.height) }
-                            if mesh { drawMesh(context, at: at, depths: places.map(\.depth), size: size) }
-                            for p in at {
-                                let dot = CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)
+                            for place in places {
+                                let dot = CGRect(x: place.x * size.width - 2, y: place.y * size.height - 2, width: 4, height: 4)
                                 context.fill(Path(ellipseIn: dot), with: .color(.green))
                             }
                         }
@@ -915,7 +898,7 @@ private struct VideoCard: View {
     /// places in the upright picture, each from 0 to 1. The map's points are put through the
     /// camera's pose and focal length of that moment. Points behind a wall are drawn too: the
     /// map does not know what hides what.
-    private func seen() -> [(place: CGPoint, depth: Double)] {
+    private func seen() -> [CGPoint] {
         let engine = model.selected
         guard let points = model.state(engine).summary?.shot.points, !points.isEmpty,
               let track = model.tracks[engine], let frames = model.frames,
@@ -925,38 +908,20 @@ private struct VideoCard: View {
         guard fx > 0, fy > 0 else { return [] }
         let back = track.q[k].inverse, p = track.p[k]
         let w = Double(video.sensor.width), h = Double(video.sensor.height)
-        var out: [(place: CGPoint, depth: Double)] = []
+        var out: [CGPoint] = []
         for index in stride(from: 0, to: points.count, by: max(1, points.count / 4000)) {
             let c = back.act(V3(points[index]) - p)
             if c.z < 0.05 { continue }
             let u = (fx * c.x / c.z + cx) / w, v = (fy * c.y / c.z + cy) / h
             if u < 0 || u > 1 || v < 0 || v > 1 { continue }
             switch video.held {
-            case .landscape: out.append((CGPoint(x: u, y: v), c.z))
-            case .landscapeFlipped: out.append((CGPoint(x: 1 - u, y: 1 - v), c.z))
-            case .portrait: out.append((CGPoint(x: 1 - v, y: u), c.z))
+            case .landscape: out.append(CGPoint(x: u, y: v))
+            case .landscapeFlipped: out.append(CGPoint(x: 1 - u, y: 1 - v))
+            case .portrait: out.append(CGPoint(x: 1 - v, y: u))
             }
             if out.count >= 600 { break }
         }
         return out
-    }
-
-    /// The mesh between the points seen (Guidance/VideoMesh.swift): thin edges, each triangle
-    /// faintly tinted by how far it is from the camera, near warm and far cool, from the nearest
-    /// to the farthest triangle of the moment.
-    private func drawMesh(_ context: GraphicsContext, at places: [CGPoint], depths: [Double], size: CGSize) {
-        let facets = VideoMesh.facets(places, depths: depths, size: size)
-        guard let near = facets.map(\.depth).min(), let far = facets.map(\.depth).max() else { return }
-        let range = max(far - near, 1e-6)
-        for f in facets {
-            var path = Path()
-            path.move(to: places[f.a]); path.addLine(to: places[f.b]); path.addLine(to: places[f.c]); path.closeSubpath()
-            // Hue from orange (near) to blue (far).
-            let share = (f.depth - near) / range
-            let tint = Color(hue: 0.08 + 0.5 * share, saturation: 0.85, brightness: 1)
-            context.fill(path, with: .color(tint.opacity(0.18)))
-            context.stroke(path, with: .color(tint.opacity(0.75)), lineWidth: 0.8)
-        }
     }
 }
 
