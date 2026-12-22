@@ -4,8 +4,8 @@
 //
 //  A first guess of depth for a track that has no point in the map yet, from the mapped points
 //  around it in the picture: the mapped points seen in a frame are joined by a Delaunay
-//  triangulation in the picture (as the result page's mesh, Guidance/VideoMesh.swift, here
-//  without UIKit or CoreGraphics so that the Mac checks compile it), triangles that are most
+//  triangulation in the picture (without UIKit or CoreGraphics, so that the Mac checks compile
+//  it), triangles that are most
 //  likely not one surface are left out (very long edges, a large jump in depth between their
 //  corners, a very narrow shape), and the track's ray is cut with the plane of the three 3D
 //  points of the triangle it falls in. Exact for a flat patch; as in the facets of Delaune et
@@ -81,8 +81,7 @@ public enum MeshDepth {
         return s > 0 ? o + s * d : nil
     }
 
-    /// The Delaunay triangulation of `points` (Bowyer and Watson), each triangle as three indices;
-    /// as VideoMesh.triangulate, in doubles.
+    /// The Delaunay triangulation of `points` (Bowyer and Watson), each triangle as three indices.
     public static func triangulate(_ points: [SIMD2<Double>]) -> [(Int, Int, Int)] {
         let n = points.count
         guard n >= 3 else { return [] }
