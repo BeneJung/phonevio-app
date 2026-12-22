@@ -54,6 +54,9 @@ for a in args.dropFirst(3) {
     case "joinMaxScale": cfg.localMap.joinMaxScale = v
     case "joinSameTracks": cfg.localMap.joinSameTracks = v > 0
     case "joinApply": cfg.localMap.joinApply = v > 0
+    case "fuse": cfg.localMap.fuse = v > 0
+    case "fuseRadius": cfg.localMap.fuseRadiusPx = Float(v)
+    case "fuseDepth": cfg.localMap.fuseDepthShare = v
     case "relocSeconds": cfg.localMap.relocSeconds = v
     case "relocHold": cfg.localMap.relocHoldSeconds = v
     case "relocMinMatches": cfg.localMap.relocMinMatches = Int(v)
@@ -76,6 +79,8 @@ for a in args.dropFirst(3) {
     case "meshNarrowest": cfg.odometry.meshKnobs.narrowestDeg = v
     case "meshPrune": cfg.odometry.meshPrune = v
     case "meshChain": cfg.odometry.meshChain = Int(v)
+    case "cullBelow": cfg.odometry.cullBelow = v
+    case "cullAfter": cfg.odometry.cullAfter = Int(v)
     case "lowAngleDeg": cfg.odometry.lowAngleDeg = v
     case "wfMeshOutlier": cfg.wholeFitConfig.meshOutlier = v   // the mesh in the whole fit (OurVIO/WholeFit.swift)
     case "wfMeshFlat": cfg.wholeFitConfig.meshFlat = v

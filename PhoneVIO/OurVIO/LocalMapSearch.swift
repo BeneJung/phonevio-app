@@ -74,6 +74,9 @@ public struct LocalMapConfig {
     // shift (the gyro gives both the same orientation) from `joinMinInliers` agreeing pairs or
     // more, within `joinTolerance` of the points' distance, takes the new map into the old one.
     public var join = false
+    public var fuse = false              // duplicate points made one (Mur-Artal et al. 2015)
+    public var fuseRadiusPx: Float = 3
+    public var fuseDepthShare = 0.2
     public var joinAfter = 2
     public var joinTries = 20
     public var joinMinInliers = 10
@@ -163,7 +166,8 @@ public final class LocalMapSearch {
     private var previousSeen: [Int: Seen] = [:]   // the map before the current one (`join`)
     private var joinKeyframes = 0
     public private(set) var joinTried = 0, joinAccepted = 0
-    private var joinStats = [0, 0, 0, 0, 0, 0]   // candidates, keyframes with points, candidates with points, most matches, with enough, most inliers
+    private var joinStats = [0, 0, 0, 0, 0, 0]
+    private var fused = 0   // candidates, keyframes with points, candidates with points, most matches, with enough, most inliers
     /// Pairs of map points found to be the same (new id -> old id), for the pass's whole fit.
     public private(set) var sameAs: [Int: Int] = [:]
     public var joinSameTracks: Bool { cfg.joinSameTracks }
@@ -267,6 +271,7 @@ public final class LocalMapSearch {
                 s.summary = nil
                 self.seen[ids[i]] = s
             }
+            if self.cfg.fuse { self.fuse(odo, ids: ids, points: points, described: described.map { $0?.desc }, pic: pic, centre: centre, orientation: orientation) }
             if let db = self.places {
                 let kept = described.enumerated().compactMap { i, d in d.map { (ids[i], $0.desc) } }
                 // The words: of the keyframe's own corners (as a frame being relocalised has
@@ -288,6 +293,46 @@ public final class LocalMapSearch {
                 }
             }
             self.describeSeconds.append(Date().timeIntervalSince(tic))
+        }
+    }
+
+    /// Fusing duplicate points (`fuse`; Mur-Artal et al. 2015, III-E "Local mapping"): a point
+    /// first described in this keyframe that lies where an older point of the same map is
+    /// seen from here (within `fuseRadiusPx`, both points within `fuseDepthShare` of each other's
+    /// distance) and has nearly the same descriptor (`maxHamming`) is the same point, started
+    /// again by a new track. The pair becomes one track in the pass's whole fit (`sameAs`).
+    /// Called with the lock held.
+    private func fuse(_ odo: Odometry, ids: [Int], points: [(x: Float, y: Float)], described: [Descriptor256?], pic: Picture, centre: V3, orientation: Rot) {
+        let here = Set(ids)
+        let cell = max(cfg.fuseRadiusPx, 1)
+        var grid: [SIMD2<Int32>: [Int]] = [:]          // new points of this keyframe by pixel cell
+        for (i, id) in ids.enumerated() {
+            guard described[i] != nil, points[i].x >= 0, let s = seen[id], s.desc.count == 1,
+                  sameAs[id] == nil, odo.currentPoint(id) != nil else { continue }
+            grid[SIMD2(Int32(points[i].x / cell), Int32(points[i].y / cell)), default: []].append(i)
+        }
+        if grid.isEmpty { return }
+        let back = orientation.inverse
+        var taken = Set<Int>()
+        for (o, var s) in seen where !here.contains(o) && s.desc.count >= 1 {
+            guard let X = odo.currentPoint(o) else { continue }
+            let c = back.act(X - centre)
+            guard c.z > 1e-6, let px = pic.pixel(c) else { continue }
+            let g = SIMD2(Int32(px.x / cell), Int32(px.y / cell))
+            let desc = summarise(&s, X).desc
+            seen[o] = s
+            var best = -1, bestD = cfg.maxHamming + 1
+            for dy in -1...1 { for dx in -1...1 {
+                for i in grid[g &+ SIMD2(Int32(dx), Int32(dy))] ?? [] where !taken.contains(i) {
+                    let ex = points[i].x - px.x, ey = points[i].y - px.y
+                    guard ex * ex + ey * ey <= cfg.fuseRadiusPx * cfg.fuseRadiusPx, let Xn = odo.currentPoint(ids[i]) else { continue }
+                    let dn = simd_length(Xn - centre), dold = simd_length(X - centre)
+                    guard abs(dn - dold) <= cfg.fuseDepthShare * dold else { continue }
+                    let d = Brief.distance(desc, described[i]!)
+                    if d < bestD { bestD = d; best = i }
+                }
+            } }
+            if best >= 0 { taken.insert(best); sameAs[ids[best]] = o; fused += 1 }
         }
     }
 
@@ -675,6 +720,7 @@ public final class LocalMapSearch {
                        errs.isEmpty ? 0 : errs[errs.count / 2], errs.isEmpty ? 0 : errs[errs.count * 9 / 10]),
                 String(format: "local map: %d frames located only with the points found; the lost map looked for in %d frames (%d points looked for, %d found), found again %d times",
                        odometry?.rescued ?? 0, odometry?.recoverTried ?? 0, recoverWanted, recoverFound, odometry?.recovered ?? 0)]
+            + (!cfg.fuse ? [] : ["fusing points: \(fused) new points found to be older ones"])
             + (!cfg.join ? [] : [String(format: "joining maps: tried at %d keyframes, %d joins found, %d applied, %d points found twice; candidates %d, keyframes with points %d, candidates with points %d, most matches %d, with enough %d, most agreeing %d",
                                          joinTried, joinAccepted, odometry?.joined ?? 0, sameAs.count,
                                          joinStats[0], joinStats[1], joinStats[2], joinStats[3], joinStats[4], joinStats[5])])

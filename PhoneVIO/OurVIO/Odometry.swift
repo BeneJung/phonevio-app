@@ -92,6 +92,11 @@ public struct OdometryConfig {
     // the mesh (MeshDepth.rings) by more than this share is dropped, as `prune` drops a point that
     // misses a keyframe. 0: off.
     public var meshPrune = 0.0
+    // Culling points (Mur-Artal et al. 2015, VI-B): a point that fits the located position in
+    // under `cullBelow` of the frames it is tracked in, once tracked in `cullAfter` of them, is
+    // dropped. 0: off.
+    public var cullBelow = 0.0
+    public var cullAfter = 5
     public var meshChain = 0              // 1: points placed from the mesh may carry the mesh too (when few are triangulated)
     // The fit to the accelerometer (InertialAlign.swift), wherever this odometry's result is put
     // in metres: live, and after a pass.
@@ -364,6 +369,8 @@ public final class Odometry {
     private var lostAt = -Double.infinity
     // Points placed from the mesh and not yet triangulated (`meshSeed`), and counts of them.
     private var provisional = Set<Int>()
+    private var cullCount: [Int: (tracked: Int, fitting: Int)] = [:]
+    public private(set) var culled = 0
     public private(set) var meshSeeded = 0, meshConfirmed = 0, meshDropped = 0, meshPruned = 0
     private var extent = (lo: SIMD2<Double>(repeating: .infinity), hi: SIMD2<Double>(repeating: -.infinity))
     /// Joining the current map to the one before it (LocalMapSearch, `join`): the new map's
@@ -747,6 +754,15 @@ public final class Odometry {
         R[k] = simd_normalize(R[k] * rotation(w))
         bias -= cfg.biasGain * w / dt
         p[k] = pk
+        if cfg.cullBelow > 0 {
+            for (j, i) in ids.enumerated() {
+                var c = cullCount[i] ?? (0, 0)
+                c.tracked += 1; if inl[j] { c.fitting += 1 }
+                if c.tracked >= cfg.cullAfter && Double(c.fitting) < cfg.cullBelow * Double(c.tracked) {
+                    X[i] = nil; provisional.remove(i); cullCount[i] = nil; culled += 1
+                } else { cullCount[i] = c }
+            }
+        }
         return true
     }
 
