@@ -982,8 +982,8 @@ private struct MapButtonStyle: ButtonStyle {
 }
 
 /// The camera as the map draws it (MapView's frustum), small: the image plane seen from the
-/// side, with lines to the tip.
-private struct FrustumIcon: Shape {
+/// side, with lines to the tip. Also in the legend of the live map (MapView).
+struct FrustumIcon: Shape {
     /// Only the image plane, to fill it.
     var plane = false
 
