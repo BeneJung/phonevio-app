@@ -404,8 +404,26 @@ All with everything + join, pass after the recording, 3 seeds, medians.
   kept until the odometry runs. The vocabulary file is 2.6 MB.
 - **Pictures at 240 rows** (`mapRows=240`, a quarter of the memory): phones 22 -> 19 maps in
   all (5027634d8d 6 -> 5, 77140aa721 2 -> 1, 9559250e9a 3 -> 2), but Hilti exp14 4.5 -> 5.5 cm
-  and Hilti UZH 37.1 -> 38.7 cm. room1 1.5 cm / 2 maps, V1_01 unchanged. A better fix is to
-  read the video a second time for the odometry instead of keeping the pictures.
+  and Hilti UZH 37.1 -> 38.7 cm. room1 1.5 cm / 2 maps, V1_01 unchanged.
+- **Reading the video a second time** (`LocalMapConfig.reread`, on by default with the local
+  map): the lane keeps only where each frame's picture is (part, index, K); the pass decodes
+  the video again in the odometry loop and makes each picture as tracking made it
+  (`PictureRereader`, Guidance/RecordingReader.swift). Older pictures of the search's ring
+  give up their pyramids and smoothed levels, which are made again the same if a map started
+  a few frames back needs them (`releaseOlder`, also on). A smaller ring is not the same: a
+  map started from an earlier frame describes older pictures. Lanes made while recording
+  keep their pictures as before.
+  Everything + join, seed 0, trajectories byte-identical to keeping the pictures:
+
+  | | kept | read again | everything off |
+  |---|---|---|---|
+  | ae44866562 (4454 frames) | 2189 MB | 559 MB | 390 MB |
+  | Hilti exp14 | 988 MB | 282 MB | |
+  | TUM-VI room1 | 1234 MB | 406 MB | |
+  | 5027634d8d | 627 MB | 211 MB | |
+
+  About 1 s more per pass. Live (`releaseOlder` only), ae44866562: peak 427 -> 234 MB,
+  identical trajectory.
 - **Fusing duplicate points** (`fuse`; Mur-Artal et al. 2015): a point first described in a
   keyframe that lies within 3 px and 20 % depth of an older point of the same map, with a
   descriptor within 50 bits, becomes one track with it in the whole fit. 55-303 points fused

@@ -54,6 +54,9 @@ for a in args.dropFirst(3) {
     case "joinMaxScale": cfg.localMap.joinMaxScale = v
     case "joinSameTracks": cfg.localMap.joinSameTracks = v > 0
     case "joinApply": cfg.localMap.joinApply = v > 0
+    case "reread": cfg.localMap.reread = v > 0
+    case "ringFrames": cfg.localMap.ringFrames = Int(v)
+    case "release": cfg.localMap.releaseOlder = v > 0
     case "fuse": cfg.localMap.fuse = v > 0
     case "fuseRadius": cfg.localMap.fuseRadiusPx = Float(v)
     case "fuseDepth": cfg.localMap.fuseDepthShare = v

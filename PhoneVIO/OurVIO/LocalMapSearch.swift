@@ -34,6 +34,8 @@ public struct LocalMapConfig {
     public var on = false
     public var ringFrames = 16           // pictures kept: a frame reaches the odometry a few frames late
     public var detailRows = 480          // rows of the picture searched in (blocks of the frame)
+    public var reread = true             // the pass reads the video again for the pictures instead of keeping them
+    public var releaseOlder = true       // pictures but the last two give up their pyramids (made again if needed)
     public var levels = 8
     public var scaleFactor: Float = 1.2
     public var windowPx = 8              // half width of the search window, pixels of its level
@@ -126,13 +128,21 @@ public final class LocalMapSearch {
             if let l = lens { return simd_normalize(V3(l.undistort(x, y))) }
             return simd_normalize(V3(Double(x), Double(y), 1))
         }
+        private let cache = NSLock()
         func levels(_ count: Int, _ factor: Float) -> FeaturePyramid {
+            cache.lock(); defer { cache.unlock() }
             if let p = pyramid { return p }
             let p = FeaturePyramid(image, levels: count, factor: factor)
             pyramid = p
             return p
         }
+        /// Gives up the pyramid and the smoothed levels (made again, the same, if asked for).
+        func release() {
+            cache.lock(); defer { cache.unlock() }
+            pyramid = nil; smooth = [:]
+        }
         func smoothed(_ l: Int, _ p: FeaturePyramid) -> [Float] {
+            cache.lock(); defer { cache.unlock() }
             if let s = smooth[l] { return s }
             let s = SteeredBrief.smoothed(p.levels[l])
             smooth[l] = s
@@ -222,6 +232,7 @@ public final class LocalMapSearch {
     public func addPicture(t: Double, image: GrayImage, fx: Float, fy: Float, cx: Float, cy: Float, lens: Lens? = nil) {
         ring.append(Picture(t: t, image: image, fx: fx, fy: fy, cx: cx, cy: cy, lens: lens))
         if ring.count > cfg.ringFrames { ring.removeFirst(ring.count - cfg.ringFrames) }
+        if cfg.releaseOlder { for p in ring.dropLast(2) { p.release() } }
     }
 
     /// The tracks with the ids they took (`adopt`). Call with every frame's tracks, in order.

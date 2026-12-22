@@ -222,6 +222,10 @@ func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: (
 
     let lane = TrackingLane(config: cfg, kept: imu, fx: fx, fy: fy, cx: cx, cy: cy)
     lane.tracker.parallel = true   // the same tracks, sooner (`LiveTracker.parallel`)
+    if cfg.localMap.on && cfg.localMap.reread {
+        let videos = parts.map { $0.recording ? asset : AVURLAsset(url: $0.video) }
+        lane.pictureReader = { refs, rows in PictureRereader(videos: videos, refs: refs, rows: rows).iterator() }
+    }
     let totalFrames = Double(parts.reduce(0) { $0 + $1.frameT.count })
     let tic = Date()
     var framesBefore = 0
@@ -238,6 +242,64 @@ func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: (
     }
     lane.trackSeconds = Date().timeIntervalSince(tic)
     return lane
+}
+
+/// The local map's pictures read from the videos a second time (`LocalMapConfig.reread`): the
+/// pictures of `refs`, in their order, made as `TrackingLane.take` made them while tracking, so
+/// that the pass need not keep one per frame. A picture that cannot be read is nil.
+final class PictureRereader {
+    private let videos: [AVAsset], refs: [TrackingLane.PictureRef], rows: Int
+    private var next = 0, part = -1, index = -1
+    private var reader: AVAssetReader?, output: AVAssetReaderTrackOutput?
+
+    init(videos: [AVAsset], refs: [TrackingLane.PictureRef], rows: Int) { self.videos = videos; self.refs = refs; self.rows = rows }
+
+    func iterator() -> AnyIterator<LocalMapPicture?> {
+        AnyIterator { [self] in
+            guard next < refs.count else { return nil }
+            let r = refs[next]
+            next += 1
+            return .some(picture(r))
+        }
+    }
+
+    private func open(_ p: Int) {
+        reader?.cancelReading(); reader = nil; output = nil
+        part = p; index = -1
+        guard p < videos.count, let track = videos[p].tracks(withMediaType: .video).first,
+              let made = try? AVAssetReader(asset: videos[p]) else { return }
+        let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange])
+        out.alwaysCopiesSampleData = false
+        made.add(out)
+        guard made.startReading() else { return }
+        reader = made; output = out
+    }
+
+    private func picture(_ r: TrackingLane.PictureRef) -> LocalMapPicture? {
+        if r.part != part || r.index <= index { open(r.part) }
+        guard let output = output else { return nil }
+        while let sample = output.copyNextSampleBuffer() {
+            index += 1
+            guard index == r.index else { continue }
+            guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return nil }
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
+            let luma = UnsafePointer(base.assumingMemoryBound(to: UInt8.self))
+            let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+            let bytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+            // As trackPart makes it: the working image only where the local map's rows are its rows.
+            let F = max(1, height / max(rows, 1))
+            let image = F == r.factor
+                ? GrayImage(luma: luma, width: width, height: height, bytesPerRow: bytesPerRow, factor: r.factor, linear: false)
+                : GrayImage(width: 1, height: 1)
+            let frame = TrackFrame(width: width, height: height, image: image, colour: { _, _ in nil },
+                                   detail: { GrayImage(luma: luma, width: width, height: height, bytesPerRow: bytesPerRow, factor: $0) })
+            return LocalMapPicture(frame, factor: r.factor, rows: rows, fx: r.fx, fy: r.fy, cx: r.cx, cy: r.cy)
+        }
+        return nil
+    }
 }
 
 /// The pictures of one part (a piece from before the recording, the recording, or a piece of

@@ -78,6 +78,14 @@ public final class TrackingLane {
     public var places: [PlaceRecord] = []         // for loop closing
     public let features: KeyframeDescriber?        // keyframe features (`RecordingPassConfig.features`)
     public var finePictures: [LocalMapPicture] = [] // per frame, with `RecordingPassConfig.localMap` on
+    /// With `LocalMapConfig.reread` and a `pictureReader`: where each frame's picture is in the
+    /// videos instead of the picture itself, so that the pass reads them again one at a time.
+    public struct PictureRef { public let part: Int, index: Int, factor: Int, fx: Double, fy: Double, cx: Double, cy: Double }
+    public var pictureRefs: [PictureRef] = []
+    public private(set) var part = -1             // parts begun so far, less one
+    /// Set by the reader before tracking: gives the pictures of `pictureRefs` again, in order.
+    public var pictureReader: ((_ refs: [PictureRef], _ rows: Int) -> AnyIterator<LocalMapPicture?>)?
+    public var rereads: Bool { cfg.localMap.reread && pictureReader != nil }
     public var recorded = 0, dark = 0             // frames of the recording, and those too dark to see by
     public var trackSeconds = 0.0
 
@@ -103,6 +111,7 @@ public final class TrackingLane {
     /// `videoRows`: the height of the part's video; `firstFrameLost`: its first picture cannot be
     /// read (the reader's `firstVideoFrameLost`).
     public func begin(_ part: RecordingPart, videoRows partRows: Double, firstFrameLost: Bool, cameraRows: Double) {
+        self.part += 1
         if part.recording { firstRecorded = t.count; self.firstFrameLost = firstFrameLost }
         let paired = part.pairedWithPictures(firstFrameLost: firstFrameLost)
         frameT = paired.frameT; frames = paired.frames
@@ -113,6 +122,7 @@ public final class TrackingLane {
     /// The recording begins while it is still being written (the app's DuringRecordingTracker),
     /// as `begin` begins it for a video whose first picture can be read; its rows grow with `grow`.
     public func beginGrowing(_ table: [String: [Double]]) {
+        part += 1
         firstRecorded = t.count
         firstFrameLost = false
         grow(table)
@@ -211,7 +221,11 @@ public final class TrackingLane {
                        ids: tracks.map { Int32(truncatingIfNeeded: $0.id) }, points: tracks.map { ($0.x, $0.y) }, rays: frameRays,
                        ray: { x, y in simd_normalize(self.cfg.undistorted((x - wcx) / wfx, (y - wcy) / wfy)) })
         if cfg.localMap.on {
-            finePictures.append(LocalMapPicture(picture, factor: factor, rows: cfg.localMap.detailRows, fx: kfx, fy: kfy, cx: kcx, cy: kcy))
+            if rereads {
+                pictureRefs.append(PictureRef(part: part, index: index, factor: factor, fx: kfx, fy: kfy, cx: kcx, cy: kcy))
+            } else {
+                finePictures.append(LocalMapPicture(picture, factor: factor, rows: cfg.localMap.detailRows, fx: kfx, fy: kfy, cx: kcx, cy: kcy))
+            }
         }
         t.append(frameT[index])
         ids.append(tracks.indices.filter { handed[$0] }.map { Int32(truncatingIfNeeded: tracks[$0].id) })

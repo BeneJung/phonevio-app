@@ -248,12 +248,18 @@ public func finishRecordingPass(lane: TrackingLane, config cfg: RecordingPassCon
     let imuRel = imuT.map { $0 - t0 }
     let tRel = t.map { $0 + delay - t0 }
     let odometry = Odometry(config: cfg.odometry, focal: focal)
-    let mapSearch = lane.finePictures.count == t.count ? LocalMapSearch(config: cfg.localMap) : nil
+    let reread = lane.rereads && lane.pictureRefs.count == t.count && !t.isEmpty
+    let mapSearch = lane.finePictures.count == t.count || reread ? LocalMapSearch(config: cfg.localMap) : nil
+    let again = reread ? lane.pictureReader!(lane.pictureRefs, cfg.localMap.detailRows) : nil
     if let m = mapSearch { m.keepHits = true; m.attach(odometry) }
     try Markers.interval("odometry") {
         for i in 0..<imuT.count { odometry.addGyro(t: imuRel[i], rate: gyro[i]) }
         for k in 0..<t.count {
-            if let m = mapSearch { lane.finePictures[k].hand(to: m, at: tRel[k], lens: cfg.lens) }
+            if let m = mapSearch {
+                if let again = again {
+                    if let picture = again.next() ?? nil { picture.hand(to: m, at: tRel[k], lens: cfg.lens) }
+                } else { lane.finePictures[k].hand(to: m, at: tRel[k], lens: cfg.lens) }
+            }
             odometry.add(t: tRel[k], ids: ids[k].map { Int($0) }, rays: rays[k].map { V3($0) })
             if let report = progress, k % 200 == 0, !report(0.9 + 0.02 * Double(k) / Double(t.count)) { throw RecordingPassError.stopped }
         }
