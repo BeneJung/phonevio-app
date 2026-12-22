@@ -458,4 +458,10 @@ smoothing passes stay off.
   recoverMinInliers=0`) it gives the base again (c4f26ee668 48af1bd6198e, 5027634d8d
   d873d29a1dfe; live c4f26ee668 1ef57750201a). Mac unit checks 12/12, XCTest 27/27 on the
   simulator, simulator build succeeded.
+- **Test only: the default plus a 3-level KLT pyramid** (`levels=3`, from the front-end work;
+  the default's tile quota is already the soft one). 3 seeds, median SE3 cm / maps, default
+  -> with 3 levels: Hilti UZH 37.1 / 1 -> 37.5 / 1; exp14 4.5 / 1 -> **3.7** / 1; room1
+  1.4 / 3 -> 1.3 / 2; V1_01 4.0 / 2 -> 4.0 / 1; MH_01 6.3 / 1 -> **5.8** / 1. Phones, maps:
+  5027634d8d 6 -> **9**, 74f9907916 4 -> 5, ae44866562 4 -> 5, the other five unchanged;
+  22 -> 27 over the eight. Better on the datasets, worse on the phones; the default stays.
 
