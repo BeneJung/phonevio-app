@@ -45,6 +45,7 @@ tcfg.gyroBuffer = Int.max / 2
 var cfg = LiveOdometryConfig()
 cfg.cameraDelay = 0
 cfg.mounting = M3(rows: [V3(M[0][0], M[0][1], M[0][2]), V3(M[1][0], M[1][1], M[1][2]), V3(M[2][0], M[2][1], M[2][2])])
+tcfg.mounting = cfg.mounting      // the tracker turns the gyro into the camera's axes; its default is the iPhone's
 cfg.dropBeforeRecording = false   // the whole run is the recording
 // Lens distortion of calibration.json (k1 k2 p1 p2, radial-tangential, normalised coordinates;
 // zeros for the phone's own recordings, a dataset's Kalibr values for EuRoC and ADVIO). Used only
