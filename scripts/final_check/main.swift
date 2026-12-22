@@ -17,11 +17,20 @@ import simd
 let args = CommandLine.arguments
 guard args.count >= 3 else { print("usage: final_check <recording folder> <out.txt> [name=value ...]"); exit(1) }
 var cfg = RecordingPassConfig()
+// The app's place vocabulary, from the repository (the app has it in its bundle).
+if cfg.localMap.vocabulary == nil {
+    cfg.localMap.vocabulary = try? PlaceVocabulary.load(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../PhoneVIO/places.pvoc").standardizedFileURL)
+}
 var resultFolder: String?   // also write trajectory.txt and map.ply there, as the app does
 var byTheLight = false      // join=1: runRecordingPassByTheLight, as the app runs it; else one run at fps
 for a in args.dropFirst(3) {
     let kv = a.split(separator: "=")
     if kv[0] == "folder" { resultFolder = String(kv[1]); continue }
+    if kv[0] == "vocab" {   // the place vocabulary for relocalisation (scripts/vocab_train)
+        cfg.localMap.vocabulary = try! PlaceVocabulary.load(from: URL(fileURLWithPath: String(kv[1]))); continue
+    }
+    if setTrackerOption(&cfg.tracker, String(kv[0]), String(kv[1])) { continue }
     let v = Double(kv[1])!
     switch kv[0] {
     case "seed": cfg.odometry.seed = UInt64(v)
@@ -32,10 +41,60 @@ for a in args.dropFirst(3) {
     case "loopWeight": cfg.wholeFitConfig.loopWeight = v
     case "windowDeg": cfg.loop.windowDeg = v
     case "wholeFit": cfg.wholeFit = v > 0
+    case "features": cfg.features.on = v > 0                // keyframe features (KeyframeFeatures.swift)
+    case "localMap": cfg.localMap.on = v > 0                // tracking against the local map (LocalMapSearch.swift)
+    case "refind": cfg.localMap.refind = v > 0
+    case "recover": cfg.localMap.recover = v > 0
+    case "recoverSeconds": cfg.localMap.recoverSeconds = v
+    case "recoverWindowPx": cfg.localMap.recoverWindowPx = Int(v)
+    case "windowPx": cfg.localMap.windowPx = Int(v)
+    case "mapAdopt": cfg.localMap.adopt = v > 0
+    case "recoverMinInliers": cfg.localMap.recoverMinInliers = Int(v)
+    case "mapRows": cfg.localMap.detailRows = Int(v)
+    case "reloc": cfg.localMap.relocate = v > 0
+    case "join": cfg.localMap.join = v > 0
+    case "joinAfter": cfg.localMap.joinAfter = Int(v)
+    case "joinMinInliers": cfg.localMap.joinMinInliers = Int(v)
+    case "joinTolerance": cfg.localMap.joinTolerance = v
+    case "joinMaxScale": cfg.localMap.joinMaxScale = v
+    case "joinSameTracks": cfg.localMap.joinSameTracks = v > 0
+    case "joinApply": cfg.localMap.joinApply = v > 0
+    case "reread": cfg.localMap.reread = v > 0
+    case "ringFrames": cfg.localMap.ringFrames = Int(v)
+    case "release": cfg.localMap.releaseOlder = v > 0
+    case "fuse": cfg.localMap.fuse = v > 0
+    case "fuseRadius": cfg.localMap.fuseRadiusPx = Float(v)
+    case "fuseDepth": cfg.localMap.fuseDepthShare = v
+    case "relocSeconds": cfg.localMap.relocSeconds = v
+    case "relocHold": cfg.localMap.relocHoldSeconds = v
+    case "relocMinMatches": cfg.localMap.relocMinMatches = Int(v)
+    case "relocCandidates": cfg.localMap.relocCandidates = Int(v)
+    case "relocCorners": cfg.localMap.relocMatchCorners = v > 0
+    case "maxHamming": cfg.localMap.maxHamming = Int(v)
+    case "ratio": cfg.localMap.ratio = Float(v)
+    case "refine": cfg.localMap.refine = v > 0
+    case "minNCC": cfg.localMap.minNCC = Float(v)
+    case "mapFast": cfg.localMap.fastThreshold = Float(v)
     case "recoverBelow": cfg.tracker.recoverBelow = Float(v)
     case "lowAngleBelow": cfg.odometry.lowAngleBelow = Int(v)
     case "holdDeg": cfg.odometry.holdDeg = v
     case "minPoseInliers": cfg.odometry.minPoseInliers = Int(v)
+    case "meshSeed": cfg.odometry.meshSeed = Int(v)                 // depth for new points from the mesh (OurVIO/MeshDepth.swift)
+    case "meshSeedBelow": cfg.odometry.meshSeedBelow = Int(v)
+    case "meshLocate": cfg.odometry.meshLocate = Int(v)
+    case "meshLongest": cfg.odometry.meshKnobs.longestEdge = v
+    case "meshJump": cfg.odometry.meshKnobs.depthJump = v
+    case "meshNarrowest": cfg.odometry.meshKnobs.narrowestDeg = v
+    case "meshPrune": cfg.odometry.meshPrune = v
+    case "meshChain": cfg.odometry.meshChain = Int(v)
+    case "cullBelow": cfg.odometry.cullBelow = v
+    case "cullAfter": cfg.odometry.cullAfter = Int(v)
+    case "lowAngleDeg": cfg.odometry.lowAngleDeg = v
+    case "wfMeshOutlier": cfg.wholeFitConfig.meshOutlier = v   // the mesh in the whole fit (OurVIO/WholeFit.swift)
+    case "wfMeshFlat": cfg.wholeFitConfig.meshFlat = v
+    case "wfMeshFlatTol": cfg.wholeFitConfig.meshFlatTol = v
+    case "wfMeshLow": cfg.wholeFitConfig.meshLowParallax = v
+    case "wfMeshEvery": cfg.wholeFitConfig.meshEvery = Int(v)
     case "preroll": cfg.usePreroll = v > 0                 // what was kept from before the recording (preroll/)
     case "join": byTheLight = v > 0                      // the rate by the light, as the app runs the pass
     case "k1": cfg.distortionK1 = Float(v)

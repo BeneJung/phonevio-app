@@ -74,6 +74,30 @@ public struct OdometryConfig {
     // where an earlier version of this had cost accuracy (docs/OWN_VIO.md).
     public var holdDeg = 1.5
     public var holdMinTracks = 20
+    // Depth for new points from the mesh between the mapped points (MeshDepth.swift): in a located
+    // frame, a track without a point gets a provisional one where its ray meets the triangle of
+    // mapped points it falls in. `grow` still triangulates it and replaces the guess once its rays
+    // open `triParallaxDeg`; `prune` checks it as any other point. 0: off, 1: on.
+    // `meshSeedBelow` > 0: only in frames with fewer fitting points than that. `meshLocate` 1:
+    // provisional points count in `locate` as any other; 0: left out until confirmed.
+    public var meshSeed = 0
+    public var meshSeedBelow = 0
+    public var meshLocate = 1
+    // Tuned for accuracy over coverage on the held-out test of the eight phone recordings (hide 15 %
+    // of the mapped points seen in a frame, fill their depth from the mesh of the rest; 21 Dec
+    // 2026): median 3.1 %, 90th percentile 10.4 %, 72 % of them in a kept triangle, against 3.3,
+    // 11.1 and 75 % with the result page's 0.3 / 1.6 / 8.
+    public var meshKnobs = MeshKnobs(longestEdge: 0.4, depthJump: 1.4, narrowestDeg: 4)
+    // At each keyframe, a mapped point seen there whose depth misses the plane of its neighbours in
+    // the mesh (MeshDepth.rings) by more than this share is dropped, as `prune` drops a point that
+    // misses a keyframe. 0: off.
+    public var meshPrune = 0.0
+    // Culling points (Mur-Artal et al. 2015, VI-B): a point that fits the located position in
+    // under `cullBelow` of the frames it is tracked in, once tracked in `cullAfter` of them, is
+    // dropped. 0: off.
+    public var cullBelow = 0.0
+    public var cullAfter = 5
+    public var meshChain = 0              // 1: points placed from the mesh may carry the mesh too (when few are triangulated)
     // The fit to the accelerometer (InertialAlign.swift), wherever this odometry's result is put
     // in metres: live, and after a pass.
     public var align = InertialAlignConfig()
@@ -322,6 +346,40 @@ public final class Odometry {
     public private(set) var heldFrames = 0
     private var released = 0    // frames before this one have given up what was seen in them
     public private(set) var lowAngleFrames = 0   // frames in which points were placed from `lowAngleDeg`
+    /// Tracking against the local map (LocalMapSearch.swift; nil: off): after a frame was
+    /// located from its tracks, or failed to be, more sightings of map points in it, which
+    /// then go into its position. `onKeyframe`: a frame became a keyframe.
+    public var search: ((_ k: Int, _ located: Bool) -> (ids: [Int], rays: [V3]))?
+    public var onKeyframe: ((_ k: Int) -> Void)?
+    /// After a loss of the map, `search` is tried for this long (s) to find the lost map again
+    /// before a new one is started (`isRecovering` while it runs). 0: off.
+    public var recoverSeconds = 0.0
+    public private(set) var isRecovering = false
+    public private(set) var recovered = 0
+    public var recoverMinInliers = 0            // while recovering, fewer inliers will do (0: `minPoseInliers`)
+    /// Relocalisation (PlaceVocabulary.swift, LocalMapSearch.relocate): after a loss of the map,
+    /// for `relocSeconds`, the frame is matched against the lost map's keyframes found by their
+    /// words, and located from those matches. `relocHoldSeconds`: no new map is started for this
+    /// long after a loss, while relocalisation is tried. nil / 0: off.
+    public var relocate: ((_ k: Int) -> (ids: [Int], rays: [V3]))?
+    public var relocSeconds = 0.0, relocHoldSeconds = 0.0
+    public private(set) var relocTried = 0, relocated = 0
+    public private(set) var recoverTried = 0    // frames in which the lost map was looked for
+    public private(set) var rescued = 0         // frames located only with the points `search` found
+    private var lostAt = -Double.infinity
+    // Points placed from the mesh and not yet triangulated (`meshSeed`), and counts of them.
+    private var provisional = Set<Int>()
+    private var cullCount: [Int: (tracked: Int, fitting: Int)] = [:]
+    public private(set) var culled = 0
+    public private(set) var meshSeeded = 0, meshConfirmed = 0, meshDropped = 0, meshPruned = 0
+    private var extent = (lo: SIMD2<Double>(repeating: .infinity), hi: SIMD2<Double>(repeating: -.infinity))
+    /// Joining the current map to the one before it (LocalMapSearch, `join`): the new map's
+    /// points and positions taken into the old map's frame, X_old = scale * X_new + shift (the
+    /// gyro gives both maps the same orientation), and the two go on as one. Set by the search
+    /// at a keyframe, applied at the start of the next frame.
+    public var joinRequest: (segment: Int, scale: Double, shift: V3)?
+    public private(set) var joined = 0
+    private var segmentStarts: [Int] = []
 
     /// Frames arrive one at a time (`addGyro`, then `add`).
     public init(config: OdometryConfig = OdometryConfig(), focal: Double) {
@@ -360,11 +418,11 @@ public final class Odometry {
     public var neededFrom: Int { mapped ? mapStart : anchor }
     public var locatedSeconds: Double { located }
     /// The map as it is now: every point with the frame at which it was placed.
-    public var map: [(X: V3, born: Int)] { X.map { ($0.value, born[$0.key] ?? 0) } }
+    public var map: [(X: V3, born: Int)] { X.filter { !provisional.contains($0.key) }.map { ($0.value, born[$0.key] ?? 0) } }
     /// The same in the order of the tracks' ids, with the ids.
-    public var mapIDs: [Int] { X.keys.sorted() }
+    public var mapIDs: [Int] { X.keys.filter { !provisional.contains($0) }.sorted() }
     /// Whether the track with this id has a place in the map.
-    public func hasPoint(_ id: Int) -> Bool { X[id] != nil }
+    public func hasPoint(_ id: Int) -> Bool { X[id] != nil && !provisional.contains(id) }
     public func mapPoints(_ ids: [Int]) -> [(X: V3, born: Int)] { ids.map { (X[$0]!, born[$0] ?? 0) } }
 
     /// Frames given up at the front so far (`dropFrames`).
@@ -383,6 +441,7 @@ public final class Odometry {
         // The points of the current map were placed from its first frame on, which is kept;
         // older ones belong to maps that were lost.
         X = X.filter { (born[$0.key] ?? 0) >= m }
+        provisional = provisional.filter { X[$0] != nil }
         born = born.filter { $0.value >= m }.mapValues { $0 - m }
         kfs = kfs.filter { $0 >= m }.map { $0 - m }
         first = first.filter { $0.value >= m }.mapValues { $0 - m }
@@ -390,6 +449,7 @@ public final class Odometry {
         holdFrom = holdFrom.map { max($0 - m, 0) }
         held = held.filter { $0.a >= m }.map { HeldPair(a: $0.a - m, b: $0.b - m, reach: $0.reach) }
         mapStart = max(mapStart - m, 0)
+        segmentStarts = segmentStarts.map { max($0 - m, 0) }
         released = max(released - m, 0)
         gyro.drop(before: input.t[0])
         dropped += m
@@ -433,7 +493,7 @@ public final class Odometry {
     public func result() -> OdometryResult {
         // Points in the order of their ids, so that the output does not depend on the
         // order of a dictionary.
-        let ids = X.keys.sorted()
+        let ids = X.keys.filter { !provisional.contains($0) }.sorted()
         return OdometryResult(t: input.t, R: R, p: p, posed: posed, segment: segment, keyframes: kfs, pointIDs: ids,
                               points: ids.map { X[$0]! }, log: log,
                               fitting: (0..<input.t.count).map { $0 < fitting.count ? fitting[$0] : 0 }, held: held)
@@ -443,13 +503,19 @@ public final class Odometry {
     private func step(_ k: Int) {
         let thr = cfg.reprojPx / input.focal
         let t = input.t
+        if let j = joinRequest {
+            joinRequest = nil
+            if mapped && j.segment == seg && seg >= 1 && seg - 1 < segmentStarts.count { joinPrevious(scale: j.scale, shift: j.shift) }
+        }
         propagate(k - 1, k)
         if mapped {
-            if localise(k, thr) {
+            let found = search != nil ? localiseWithSearch(k, thr) : localise(k, thr)
+            if found {
                 holdFrom = nil
                 posed[k] = true; segment[k] = seg
                 located += t[k] - t[k - 1]
                 grow(k, thr)
+                if cfg.meshSeed > 0 { seedFromMesh(k) }
                 if isKeyframe(k) { addKeyframe(k) }
                 return
             }
@@ -470,11 +536,68 @@ public final class Odometry {
                 return
             }
             log.append(String(format: "frame %d (%.2f s): map lost, coasting", k, t[k]))
+            do {   // why: tracks left, of them on map points, the frame before, and the turn rate
+                let onMap = input.ids[k].filter { X[$0] != nil }.count
+                let before = input.ids[k - 1].filter { X[$0] != nil }.count
+                let g = gyroRelative(k - 1, k), dt = max(t[k] - t[k - 1], 1e-6)
+                let deg = 2 * acos(min(1, abs(Double(g.real)))) * 180 / .pi / dt
+                log.append(String(format: "loss at frame %d: %d tracks, %d on map points (%d the frame before), turning %.0f deg/s",
+                                  k, input.ids[k].count, onMap, before, deg))
+            }
             mapped = false; anchor = holdFrom ?? k   // the parallax since then already counts for the next map
+            lostAt = t[k]
             holdFrom = nil
             return
         }
         p[k] = p[k - 1]
+        // The lost map found again in this frame by its points' descriptors (LocalMapSearch.swift).
+        if recoverSeconds > 0, search != nil, seg >= 0, t[k] - lostAt <= recoverSeconds {
+            mapped = true; isRecovering = true; recoverTried += 1
+            let found = localiseWithSearch(k, thr)
+            isRecovering = false
+            if found {
+                posed[k] = true; segment[k] = seg
+                recovered += 1
+                log.append(String(format: "frame %d (%.2f s): map segment %d found again after %.2f s", k, t[k], seg, t[k] - lostAt))
+                lostAt = -Double.infinity
+                grow(k, thr)
+                if isKeyframe(k) { addKeyframe(k) }
+                return
+            }
+            mapped = false
+            p[k] = p[k - 1]
+        }
+        // The lost map found again by the keyframes that look alike (PlaceVocabulary.swift).
+        if let relocate = relocate, seg >= 0, t[k] - lostAt <= relocSeconds {
+            relocTried += 1
+            mapped = true; isRecovering = true
+            let hits = relocate(k)
+            let before = input.ids[k].count
+            for (id, ray) in zip(hits.ids, hits.rays) where index[k][id] == nil {
+                index[k][id] = input.ids[k].count
+                input.ids[k].append(id); input.rays[k].append(ray)
+            }
+            let found = input.ids[k].count > before && (search != nil ? localiseWithSearch(k, thr) : localise(k, thr))
+            isRecovering = false
+            if relocTried <= 40 && !hits.ids.isEmpty {
+                log.append(String(format: "frame %d: relocalisation with %d matches, %d sightings with a point in all, %@", k, hits.ids.count,
+                                  input.ids[k].filter { X[$0] != nil }.count, found ? "located" : "not located"))
+            }
+            if found {
+                posed[k] = true; segment[k] = seg
+                relocated += 1
+                log.append(String(format: "frame %d (%.2f s): map segment %d relocalised after %.2f s", k, t[k], seg, t[k] - lostAt))
+                lostAt = -Double.infinity
+                grow(k, thr)
+                if isKeyframe(k) { addKeyframe(k) }
+                return
+            }
+            for id in input.ids[k][before...] { index[k][id] = nil }
+            input.ids[k].removeLast(input.ids[k].count - before); input.rays[k].removeLast(input.rays[k].count - before)
+            mapped = false
+            p[k] = p[k - 1]
+        }
+        if relocHoldSeconds > 0, seg >= 0, t[k] - lostAt < relocHoldSeconds { return }
         // The anchor must still share enough tracks with the current frame.
         while anchor < k - 1 && common(anchor, k).count < cfg.initMinTracks { anchor += 1 }
         let base = seg < 0 ? 1.0 : max(speed * (t[k] - t[anchor]), 1e-3)
@@ -482,6 +605,7 @@ public final class Odometry {
             seg += 1
             mapped = true
             mapStart = anchor
+            while segmentStarts.count <= seg { segmentStarts.append(anchor) }
             located += t[k] - t[anchor]
             for j in anchor...k { segment[j] = seg }
             log.append(String(format: "frame %d (%.2f s): map segment %d started from frame %d with %d points",
@@ -543,7 +667,7 @@ public final class Odometry {
         for (i, x) in new { X[i] = x; born[i] = b }
         p[b] = pb
         posed[a] = true; posed[b] = true
-        if kfs.isEmpty || kfs[kfs.count - 1] != a { kfs.append(a) }
+        if kfs.isEmpty || kfs[kfs.count - 1] != a { kfs.append(a); onKeyframe?(a) }
         kfs.append(b)
         // Frames in between: locate against the new points, and map further tracks from them.
         first = [:]
@@ -554,12 +678,58 @@ public final class Odometry {
             if posed[j] { grow(j, thr) } else { p[j] = p[j - 1] }
         }
         grow(b, thr)
+        onKeyframe?(b)
         return new.count
     }
 
+    /// A point in 3D, of any map still kept, or nil.
+    public func anyPoint(_ id: Int) -> V3? { X[id] }
+
+    private func joinPrevious(scale s: Double, shift t: V3) {
+        let from = mapStart
+        for j in from..<n { p[j] = s * p[j] + t; if segment[j] == seg { segment[j] = seg - 1 } }
+        for (id, x) in X where (born[id] ?? 0) >= from { X[id] = s * x + t }
+        speed *= s; holdDepth *= s
+        log.append(String(format: "frame %d (%.2f s): map segment %d joined to segment %d (scale %.3f)", n - 1, input.t[n - 1], seg, seg - 1, s))
+        seg -= 1
+        mapStart = segmentStarts[seg]
+        segmentStarts.removeLast(segmentStarts.count - seg - 1)
+        joined += 1
+    }
+
+    /// A point of the current map (placed since the map began), or nil.
+    public func currentPoint(_ id: Int) -> V3? {
+        guard mapped, let x = X[id], (born[id] ?? 0) >= mapStart else { return nil }
+        return x
+    }
+    public var currentSegment: Int { seg }
+
+    /// `localise` with the sightings `search` finds: the frame is located again from where
+    /// it started, with them added (they are taken out again if that fails).
+    private func localiseWithSearch(_ k: Int, _ thr: Double) -> Bool {
+        let R0 = R[k], p0 = p[k], bias0 = bias, fit0 = k < fitting.count ? fitting[k] : 0
+        let first = localise(k, thr)
+        guard let found = search?(k, first), !found.ids.isEmpty else { return first }
+        let R1 = R[k], p1 = p[k], bias1 = bias, fit1 = k < fitting.count ? fitting[k] : 0
+        let before = input.ids[k].count
+        for (id, ray) in zip(found.ids, found.rays) where index[k][id] == nil {
+            index[k][id] = input.ids[k].count
+            input.ids[k].append(id); input.rays[k].append(ray)
+        }
+        R[k] = R0; p[k] = p0; bias = bias0
+        if k < fitting.count { fitting[k] = fit0 }
+        if localise(k, thr) { if !first { rescued += 1 }; return true }
+        for id in input.ids[k][before...] { index[k][id] = nil }
+        input.ids[k].removeLast(input.ids[k].count - before); input.rays[k].removeLast(input.rays[k].count - before)
+        R[k] = R1; p[k] = p1; bias = bias1
+        if k < fitting.count { fitting[k] = fit1 }
+        return first
+    }
+
     private func localise(_ k: Int, _ thr: Double) -> Bool {
-        let ids = input.ids[k].filter { X[$0] != nil }
-        if ids.count < cfg.minPoseInliers { return false }
+        let ids = input.ids[k].filter { X[$0] != nil && (cfg.meshLocate > 0 || !provisional.contains($0)) }
+        let least = isRecovering && recoverMinInliers > 0 ? recoverMinInliers : cfg.minPoseInliers
+        if ids.count < least { return false }
         let d = dirs(k, ids)
         let Xs = ids.map { X[$0]! }
         var cells: [Int] = []
@@ -573,7 +743,7 @@ public final class Odometry {
         }
         let (pOpt, inl) = locate(d, Xs, threshold: thr, rng: &rng, iterations: cfg.ransacIterations, start: p[k - 1],
                                  cells: cells, perCell: cfg.perCell)
-        guard var pk = pOpt, inl.filter({ $0 }).count >= cfg.minPoseInliers else { return false }
+        guard var pk = pOpt, inl.filter({ $0 }).count >= least else { return false }
         while fitting.count <= k { fitting.append(0) }
         fitting[k] = inl.filter({ $0 }).count
         let dt = max(input.t[k] - input.t[k - 1], 1e-3)
@@ -584,14 +754,23 @@ public final class Odometry {
         R[k] = simd_normalize(R[k] * rotation(w))
         bias -= cfg.biasGain * w / dt
         p[k] = pk
+        if cfg.cullBelow > 0 {
+            for (j, i) in ids.enumerated() {
+                var c = cullCount[i] ?? (0, 0)
+                c.tracked += 1; if inl[j] { c.fitting += 1 }
+                if c.tracked >= cfg.cullAfter && Double(c.fitting) < cfg.cullBelow * Double(c.tracked) {
+                    X[i] = nil; provisional.remove(i); cullCount[i] = nil; culled += 1
+                } else { cullCount[i] = c }
+            }
+        }
         return true
     }
 
     private func isKeyframe(_ k: Int) -> Bool {
         let last = kfs[kfs.count - 1]
         if k - last >= cfg.kfMaxGap { return true }
-        let ids = common(last, k).filter { X[$0] != nil }
-        let mappedInLast = input.ids[last].filter { X[$0] != nil }.count
+        let ids = common(last, k).filter { X[$0] != nil && !provisional.contains($0) }
+        let mappedInLast = input.ids[last].filter { X[$0] != nil && !provisional.contains($0) }.count
         if Double(ids.count) < cfg.kfMinShared * Double(max(1, mappedInLast)) { return true }
         let par = ids.map { i -> Double in
             let x = X[i]!
@@ -605,7 +784,7 @@ public final class Odometry {
     /// open a large enough angle. The earlier frame is the most recent one with enough
     /// angle (a keyframe since the first sighting, or the first sighting).
     private func grow(_ k: Int, _ thr: Double) {
-        let ids = input.ids[k].filter { X[$0] == nil }
+        let ids = input.ids[k].filter { X[$0] == nil || provisional.contains($0) }
         let old = ids.filter { first[$0] != nil }
         for i in ids where first[i] == nil { first[i] = k }
         if old.isEmpty { return }
@@ -637,6 +816,7 @@ public final class Odometry {
                 if (0..<d.count).map({ angle(d[$0], tri.X - pk[$0]) }).max()! < thr {
                     X[i] = tri.X
                     born[i] = k
+                    if provisional.remove(i) != nil { meshConfirmed += 1 }
                     break
                 }
             }
@@ -645,7 +825,37 @@ public final class Odometry {
 
     private func addKeyframe(_ k: Int) {
         kfs.append(k)
+        onKeyframe?(k)
         if kfs.count >= 3 { prune(Array(kfs.suffix(cfg.window))) }
+        if cfg.meshPrune > 0 { pruneByMesh(k) }
+    }
+
+    /// Drops the points seen in keyframe k that lie far off the surface of their neighbours
+    /// (`meshPrune`).
+    private func pruneByMesh(_ k: Int) {
+        guard extentSide(k) > 0 else { return }
+        let back = R[k].inverse
+        var at: [SIMD2<Double>] = [], cam: [V3] = [], who: [Int] = []
+        for (j, i) in input.ids[k].enumerated() {
+            guard let x = X[i], !provisional.contains(i) else { continue }
+            let r = input.rays[k][j], c = back.act(x - p[k])
+            guard r.z > 0, c.z > 1e-9 else { continue }
+            at.append(SIMD2(r.x / r.z, r.y / r.z)); cam.append(c); who.append(i)
+        }
+        for (m, ring) in MeshDepth.rings(at, camera: cam, side: extentSide(k), knobs: cfg.meshKnobs).enumerated() {
+            guard let r = ring, abs(r.predicted - cam[m].z) / cam[m].z > cfg.meshPrune else { continue }
+            X[who[m]] = nil
+            meshPruned += 1
+        }
+    }
+
+    /// The picture's shorter side in focal lengths, from the spread of the rays seen so far (frame k included).
+    private func extentSide(_ k: Int) -> Double {
+        for r in input.rays[k] where r.z > 0 {
+            let q = SIMD2(r.x / r.z, r.y / r.z)
+            extent.lo = simd_min(extent.lo, q); extent.hi = simd_max(extent.hi, q)
+        }
+        return min(extent.hi.x - extent.lo.x, extent.hi.y - extent.lo.y)
     }
 
     /// Drops the points seen by at least two keyframes of the window `kf` that miss one of
@@ -667,6 +877,53 @@ public final class Odometry {
                 if err > 2 * cfg.reprojPx || pc.z <= 0 { bad.insert(i) }
             }
         }
-        for i in bad { X[i] = nil }
+        for i in bad {
+            X[i] = nil
+            if provisional.remove(i) != nil { meshDropped += 1 }
+        }
+    }
+
+    /// Provisional points from the mesh between the mapped points seen in frame k (`meshSeed`):
+    /// a track seen here without a point gets one where its ray meets the plane of the kept
+    /// triangle it falls in (MeshDepth.swift). The picture's shorter side, which the longest
+    /// edge is measured against, is taken from the spread of the rays seen so far.
+    private func seedFromMesh(_ k: Int) {
+        let rays = input.rays[k]
+        for r in rays where r.z > 0 {
+            let q = SIMD2(r.x / r.z, r.y / r.z)
+            extent.lo = simd_min(extent.lo, q); extent.hi = simd_max(extent.hi, q)
+        }
+        if cfg.meshSeedBelow > 0 && (k < fitting.count ? fitting[k] : 0) >= cfg.meshSeedBelow { return }
+        let side = min(extent.hi.x - extent.lo.x, extent.hi.y - extent.lo.y)
+        guard side > 0 else { return }
+        let back = R[k].inverse
+        var at: [SIMD2<Double>] = [], corner: [V3] = [], depth: [Double] = []
+        var targets: [Int] = []
+        for (j, i) in input.ids[k].enumerated() {
+            let r = rays[j]
+            guard r.z > 0 else { continue }
+            if let x = X[i] {
+                if provisional.contains(i) && cfg.meshChain == 0 { continue }
+                let c = back.act(x - p[k])
+                guard c.z > 1e-9 else { continue }
+                at.append(SIMD2(r.x / r.z, r.y / r.z)); corner.append(x); depth.append(c.z)
+            } else {
+                targets.append(j)
+            }
+        }
+        guard at.count >= 3, !targets.isEmpty else { return }
+        let facets = MeshDepth.facets(at, depths: depth, side: side, knobs: cfg.meshKnobs)
+        guard !facets.isEmpty else { return }
+        for j in targets {
+            let r = rays[j]
+            let q = SIMD2(r.x / r.z, r.y / r.z)
+            guard let f = facets.first(where: { MeshDepth.barycentric(q, at[$0.0], at[$0.1], at[$0.2]) != nil }),
+                  let x = MeshDepth.cut(origin: p[k], direction: R[k].act(r), corner[f.0], corner[f.1], corner[f.2]) else { continue }
+            let i = input.ids[k][j]
+            X[i] = x
+            born[i] = k
+            provisional.insert(i)
+            meshSeeded += 1
+        }
     }
 }

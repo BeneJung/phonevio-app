@@ -23,6 +23,11 @@ guard args.count >= 3 else { print("usage: during_check <recording folder> <new 
 let source = URL(fileURLWithPath: args[1]), folder = URL(fileURLWithPath: args[2])
 var pace = 1.0
 var cfg = RecordingPassConfig()
+// The app's place vocabulary, from the repository (the app has it in its bundle).
+if cfg.localMap.vocabulary == nil {
+    cfg.localMap.vocabulary = try? PlaceVocabulary.load(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../PhoneVIO/places.pvoc").standardizedFileURL)
+}
 for a in args.dropFirst(3) {
     let kv = a.split(separator: "=")
     switch kv[0] {

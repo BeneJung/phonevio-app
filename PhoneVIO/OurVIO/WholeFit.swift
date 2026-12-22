@@ -50,6 +50,20 @@ public struct WholeFitConfig {
     // fit, which then gives no result (`WholeFitResult.stopped`). For the pass's progress line
     // and its Stop button (5 Dec 2026); the fit itself does not depend on it.
     public var onRound: ((Int, Int) -> Bool)?
+    // The mesh between the points (MeshDepth.swift), each round in every `meshEvery`-th frame of
+    // the fit, from the points as they start the round. All 0: off, as before 21 Dec 2026.
+    // `meshOutlier` > 0: a point whose depth misses the plane of its neighbours by more than this
+    // share (in more than half of the frames it is judged in) gets no point this round.
+    // `meshFlat` > 0: a point whose neighbours lie on one plane (within `meshFlatTol` of their
+    // depth) and that itself lies near it is held to that plane with this sigma (share of its depth).
+    // `meshLowParallax` > 0: a track below `minParallaxDeg` gets a point where its ray meets the
+    // triangle of points it falls in, held to that triangle's plane with this sigma (share of depth).
+    public var meshOutlier = 0.0
+    public var meshFlat = 0.0
+    public var meshFlatTol = 0.01
+    public var meshLowParallax = 0.0
+    public var meshEvery = 5
+    public var meshKnobs = MeshKnobs(longestEdge: 0.4, depthJump: 1.4, narrowestDeg: 4)
 
     public init() {}
 }
@@ -284,6 +298,9 @@ private final class Problem {
     // observations, grouped by point: point k has obs start[k]..<start[k+1], frames rising
     public var start: [Int] = [0]
     public var oFrame: [Int] = [], oX: [Double] = [], oY: [Double] = [], oInvSigma: [Double] = []
+    // per point, a plane it is held to (WholeFitConfig.meshFlat, meshLowParallax): normal . X = offset,
+    // with 1 / sigma in metres; none where planeInv is 0 (or the arrays are empty)
+    public var planeN: [D3] = [], planeD: [Double] = [], planeInv: [Double] = []
     public var pre: [Preintegrated] = []
     public var ties: [WholeFitTie] = []
     public var ba0 = D3(), bg0 = D3()          // the bias the IMU was integrated with
@@ -367,6 +384,10 @@ private final class Problem {
         var c = 0.0
         for q in 0..<(start.count - 1) {
             let X = s.X[q]
+            if q < planeInv.count && planeInv[q] > 0 {
+                let e = (simd_dot(planeN[q], X) - planeD[q]) * planeInv[q]
+                c += 0.5 * e * e
+            }
             for o in start[q]..<start[q + 1] {
                 let m = project(o, s, X)
                 let e = m.ok ? (m.r0 * m.r0 + m.r1 * m.r1).squareRoot() : 100
@@ -522,6 +543,11 @@ private final class Problem {
                 }
             }
             if frames.isEmpty { continue }
+            if q < planeInv.count && planeInv[q] > 0 {
+                let a = planeN[q] * planeInv[q]
+                H += M3(columns: (a * a.x, a * a.y, a * a.z))
+                gl += a * ((simd_dot(planeN[q], X) - planeD[q]) * planeInv[q])
+            }
             let own = D3(max(H[0][0], 1e-9), max(H[1][1], 1e-9), max(H[2][2], 1e-9))
             for k in 0..<3 { H[k][k] += lambda * own[k] }
             let Hi = H.inverse
@@ -665,6 +691,11 @@ public func wholeFit(_ input: WholeFitInput, config cfg: WholeFitConfig = WholeF
     for i in 1..<min(input.imuTime.count, 2000) { gaps.append(input.imuTime[i] - input.imuTime[i - 1]) }
     let rate = 1 / gaps.sorted()[gaps.count / 2]
     let cosLimit = cos(cfg.minParallaxDeg * .pi / 180)
+    // The picture's shorter side in focal lengths, from the spread of what was seen (for the mesh).
+    var side = 0.0
+    if cfg.meshOutlier > 0 || cfg.meshFlat > 0 || cfg.meshLowParallax > 0, !input.obsX.isEmpty {
+        side = min(input.obsX.max()! - input.obsX.min()!, input.obsY.max()! - input.obsY.min()!)
+    }
     var points = 0, used = 0
     var lastProblem: Problem?
     var stopped = false
@@ -679,14 +710,28 @@ public func wholeFit(_ input: WholeFitInput, config cfg: WholeFitConfig = WholeF
         }
         pr.priorR = s.R[0]; pr.priorP = s.p[0]
         pr.ties = input.ties.filter { $0.a >= 0 && $0.a < $0.b && $0.b < n && $0.positionSigma > 0 }
+        func appendPoint(_ obs: [Int], _ X: D3, _ plane: (n: D3, d: Double, inv: Double)?) {
+            s.X.append(X); pointID.append(input.obsTrack[obs[0]])
+            for o in obs {
+                pr.oFrame.append(Int(input.obsFrame[o])); pr.oX.append(input.obsX[o]); pr.oY.append(input.obsY[o])
+                pr.oInvSigma.append(1 / cfg.pixelSigma)
+            }
+            pr.start.append(pr.oFrame.count)
+            pr.planeN.append(plane?.n ?? D3()); pr.planeD.append(plane?.d ?? 0); pr.planeInv.append(plane?.inv ?? 0)
+        }
 
         // the tracks that get a point, from the poses as they are
         s.X.removeAll(); pointID.removeAll()
+        let mesh = cfg.meshOutlier > 0 || cfg.meshFlat > 0 || cfg.meshLowParallax > 0
+        var chosenTracks: [(obs: [Int], X: D3)] = [], lowTracks: [[Int]] = []
         for obs in tracks {
             let rays = obs.map { o -> D3 in s.R[Int(input.obsFrame[o])] * simd_normalize(D3(input.obsX[o], input.obsY[o], 1)) }
             var least = 1.0
             for a in 0..<rays.count { for b in 0..<a { least = min(least, simd_dot(rays[a], rays[b])) } }
-            if least > cosLimit { continue }
+            if least > cosLimit {
+                if cfg.meshLowParallax > 0 { lowTracks.append(obs) }
+                continue
+            }
             var A = M3(), rhs = D3()
             for (m, o) in obs.enumerated() {
                 let d = rays[m], c = s.p[Int(input.obsFrame[o])]
@@ -706,6 +751,7 @@ public func wholeFit(_ input: WholeFitInput, config cfg: WholeFitConfig = WholeF
             errs.sort()
             let median = errs.count % 2 == 1 ? errs[errs.count / 2] : 0.5 * (errs[errs.count / 2 - 1] + errs[errs.count / 2])
             if median > cfg.maxStartPx { continue }
+            if mesh { chosenTracks.append((obs, X)); continue }
             let obsTrack = input.obsTrack[obs[0]]
             s.X.append(X); pointID.append(obsTrack)
             for o in obs {
@@ -716,6 +762,16 @@ public func wholeFit(_ input: WholeFitInput, config cfg: WholeFitConfig = WholeF
                 pr.oFrame.append(o.frame); pr.oX.append(o.x); pr.oY.append(o.y); pr.oInvSigma.append(cfg.loopWeight / cfg.pixelSigma)
             }
             pr.start.append(pr.oFrame.count)
+        }
+        if mesh {
+            let judged = wfMeshJudge(input, s, chosenTracks, lowTracks, side: side, cfg: cfg)
+            for (q, c) in chosenTracks.enumerated() where !judged.outlier[q] {
+                appendPoint(c.obs, c.X, judged.plane[q])
+            }
+            for (obs, seed) in judged.seeds { appendPoint(obs, seed.X, seed.plane) }
+            cfg.log?(String(format: "round %d, mesh: %d of %d points left out, %d held to a flat patch, %d low-parallax tracks placed from the mesh",
+                            round, judged.outlier.filter { $0 }.count, chosenTracks.count,
+                            judged.plane.filter { $0 != nil }.count, judged.seeds.count))
         }
         points = s.X.count
         used = pr.oFrame.count
@@ -778,6 +834,65 @@ public func wholeFit(_ input: WholeFitInput, config cfg: WholeFitConfig = WholeF
     return WholeFitResult(R: s.R, p: s.p, v: s.v, accelBias: s.ba, gyroBias: s.bg, points: points, observations: used,
                           pointID: pointID, pointX: s.X, levelling: levelling, seconds: Date().timeIntervalSince(began),
                           misfitSigma: misfitSigma, misfitRms: misfitRms, pictureError: pictureError)
+}
+
+/// The mesh's verdict on the points of one round (WholeFitConfig.meshOutlier, meshFlat,
+/// meshLowParallax): per chosen track whether it is left out and the plane it is held to, and the
+/// low-parallax tracks placed from the mesh with theirs. Planes in the world: normal . X = offset,
+/// with 1 / sigma in metres.
+private func wfMeshJudge(_ input: WholeFitInput, _ s: State, _ chosen: [(obs: [Int], X: D3)], _ low: [[Int]], side: Double,
+                         cfg: WholeFitConfig) -> (outlier: [Bool], plane: [(n: D3, d: Double, inv: Double)?],
+                                                  seeds: [([Int], (X: D3, plane: (n: D3, d: Double, inv: Double)?))]) {
+    let n = input.time.count
+    var outlier = [Bool](repeating: false, count: chosen.count)
+    var plane = [(n: D3, d: Double, inv: Double)?](repeating: nil, count: chosen.count)
+    guard side > 0 else { return (outlier, plane, []) }
+    let every = max(cfg.meshEvery, 1)
+    // per judged frame: the chosen tracks seen there (track, observation), and the low ones
+    var seenIn: [Int: [(Int, Int)]] = [:], lowIn: [Int: [(Int, Int)]] = [:]
+    for (q, c) in chosen.enumerated() { for o in c.obs where Int(input.obsFrame[o]) % every == 0 { seenIn[Int(input.obsFrame[o]), default: []].append((q, o)) } }
+    for (q, obs) in low.enumerated() { for o in obs where Int(input.obsFrame[o]) % every == 0 { lowIn[Int(input.obsFrame[o]), default: []].append((q, o)) } }
+    var bad = [Int](repeating: 0, count: chosen.count), judged = [Int](repeating: 0, count: chosen.count)
+    var seeds: [Int: (X: D3, plane: (n: D3, d: Double, inv: Double)?)] = [:]
+    for f in stride(from: 0, to: n, by: every) {
+        guard let here = seenIn[f], here.count >= 5 else { continue }
+        let R = s.R[f], p = s.p[f], back = R.transpose
+        var at: [SIMD2<Double>] = [], cam: [V3] = [], who: [Int] = []
+        for (q, o) in here {
+            let c = back * (chosen[q].X - p)
+            if c.z <= 0.05 { continue }
+            at.append(SIMD2(input.obsX[o], input.obsY[o])); cam.append(c); who.append(q)
+        }
+        guard at.count >= 5 else { continue }
+        if cfg.meshOutlier > 0 || cfg.meshFlat > 0 {
+            for (m, ring) in MeshDepth.rings(at, camera: cam, side: side, knobs: cfg.meshKnobs).enumerated() {
+                guard let r = ring else { continue }
+                let q = who[m], z = cam[m].z
+                let miss = abs(r.predicted - z) / z
+                judged[q] += 1
+                if cfg.meshOutlier > 0 && miss > cfg.meshOutlier { bad[q] += 1 }
+                if cfg.meshFlat > 0 && plane[q] == nil && r.flat < cfg.meshFlatTol && miss < 3 * cfg.meshFlatTol {
+                    let nw = R * r.normal
+                    plane[q] = (nw, r.offset + simd_dot(nw, p), 1 / (cfg.meshFlat * z))
+                }
+            }
+        }
+        if cfg.meshLowParallax > 0, let lows = lowIn[f] {
+            let facets = MeshDepth.facets(at, depths: cam.map { $0.z }, side: side, knobs: cfg.meshKnobs)
+            for (q, o) in lows where seeds[q] == nil {
+                let u = SIMD2(input.obsX[o], input.obsY[o])
+                guard let t = facets.first(where: { MeshDepth.barycentric(u, at[$0.0], at[$0.1], at[$0.2]) != nil }),
+                      let hit = MeshDepth.cut(origin: V3(0, 0, 0), direction: V3(u.x, u.y, 1), cam[t.0], cam[t.1], cam[t.2]) else { continue }
+                var nc = simd_cross(cam[t.1] - cam[t.0], cam[t.2] - cam[t.0])
+                nc /= simd_length(nc)
+                let nw = R * nc
+                let X = p + R * hit
+                seeds[q] = (X, (nw, simd_dot(nw, X), 1 / (cfg.meshLowParallax * hit.z)))
+            }
+        }
+    }
+    for q in 0..<chosen.count where judged[q] > 0 && 2 * bad[q] > judged[q] { outlier[q] = true; plane[q] = nil }
+    return (outlier, plane, seeds.keys.sorted().map { (low[$0], seeds[$0]!) })
 }
 
 // MARK: - After the recording pass

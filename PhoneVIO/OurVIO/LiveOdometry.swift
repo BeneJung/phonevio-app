@@ -54,6 +54,8 @@ public struct LiveOdometryConfig {
     public var keepLongest = 60.0
     public var keepMargin = 2.0
     public var dropBatch = 150
+    // Tracking against the local map (LocalMapSearch.swift; docs/LOCAL_MAP.md, P2). Off by default.
+    public var localMap = LocalMapConfig()
 
     /// The fit to the accelerometer's settings (`OdometryConfig.align`).
     public var align: InertialAlignConfig {
@@ -167,8 +169,13 @@ public final class LiveOdometry {
     /// How a fit is run: at once by default; the app passes a queue of its own.
     public var runFit: (@escaping () -> Void) -> Void = { $0() }
 
+    /// Tracking against the local map, with `cfg.localMap.on`: the caller hands it each frame's picture (`addPicture`).
+    public let localMap: LocalMapSearch?
+    public var recoveredMaps: Int { odometry?.recovered ?? 0 }
+
     public init(config: LiveOdometryConfig = LiveOdometryConfig()) {
         cfg = config
+        localMap = config.localMap.on ? LocalMapSearch(config: config.localMap) : nil
     }
 
     // MARK: IMU (any thread)
@@ -261,7 +268,9 @@ public final class LiveOdometry {
             let focal = Double((fx * fy).squareRoot()) * cfg.referenceRows / Double(max(rows, 1))
             odometry = Odometry(config: cfg.odometry, focal: focal)
             t0 = t + cfg.cameraDelay
+            localMap?.attach(odometry!)
         }
+        let tracks = localMap?.renamed(tracks) ?? tracks
         let rays = tracks.map { simd_normalize(V3(Double(($0.x - cx) / fx), Double(($0.y - cy) / fy), 1)) }
         takeDelay()
         let tf = t + cfg.cameraDelay + shift - t0
@@ -304,6 +313,7 @@ public final class LiveOdometry {
             // A frame from before the first IMU sample has nothing to stand on.
             if odo.n == 0, let first = imuT.first, frame.t < first, !all { continue }
             let tic = Date()
+            localMap?.frameTime = frame.t - cfg.cameraDelay - frame.shift + t0
             let k = odo.add(t: frame.t, ids: frame.ids, rays: frame.rays)
             shiftAt.append(frame.shift)
             stepSeconds.append(Date().timeIntervalSince(tic))

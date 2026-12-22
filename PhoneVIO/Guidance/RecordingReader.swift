@@ -126,6 +126,7 @@ func mergedImu(_ tables: [[String: [Double]]]) -> [(t: Double, a: V3, w: V3)] {
 func runRecordingPass(directory: URL, config cfg: RecordingPassConfig = RecordingPassConfig(), prepared: TrackingLane? = nil,
                       progress: ((Double) -> Bool)? = nil, stage: ((String?) -> Void)? = nil) throws -> RecordingPassResult {
     let lane = try prepared ?? trackRecording(directory: directory, config: cfg, progress: progress)
+    attachPictureReader(lane, directory: directory)
     return try finishRecordingPass(lane: lane, config: cfg, progress: progress, stage: stage)
 }
 
@@ -240,6 +241,73 @@ func trackRecording(directory: URL, config cfg: RecordingPassConfig, progress: (
     return lane
 }
 
+/// Lets the pass read the local map's pictures from the videos again (`LocalMapConfig.reread`):
+/// those of the parts the lane began, the recording's own video for a part begun growing.
+func attachPictureReader(_ lane: TrackingLane, directory: URL) {
+    guard lane.cfg.localMap.on, lane.cfg.localMap.reread, lane.pictureReader == nil else { return }
+    let recording = directory.appendingPathComponent("rgb.mp4")
+    let videos = lane.partVideos.map { AVURLAsset(url: $0 ?? recording) as AVAsset }
+    lane.pictureReader = { refs, rows in PictureRereader(videos: videos, refs: refs, rows: rows).iterator() }
+}
+
+/// The local map's pictures read from the videos a second time (`LocalMapConfig.reread`): the
+/// pictures of `refs`, in their order, made as `TrackingLane.take` made them while tracking, so
+/// that the pass need not keep one per frame. A picture that cannot be read is nil.
+final class PictureRereader {
+    private let videos: [AVAsset], refs: [TrackingLane.PictureRef], rows: Int
+    private var next = 0, part = -1, index = -1
+    private var reader: AVAssetReader?, output: AVAssetReaderTrackOutput?
+
+    init(videos: [AVAsset], refs: [TrackingLane.PictureRef], rows: Int) { self.videos = videos; self.refs = refs; self.rows = rows }
+
+    func iterator() -> AnyIterator<LocalMapPicture?> {
+        AnyIterator { [self] in
+            guard next < refs.count else { return nil }
+            let r = refs[next]
+            next += 1
+            return .some(picture(r))
+        }
+    }
+
+    private func open(_ p: Int) {
+        reader?.cancelReading(); reader = nil; output = nil
+        part = p; index = -1
+        guard p < videos.count, let track = videos[p].tracks(withMediaType: .video).first,
+              let made = try? AVAssetReader(asset: videos[p]) else { return }
+        let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange])
+        out.alwaysCopiesSampleData = false
+        made.add(out)
+        guard made.startReading() else { return }
+        reader = made; output = out
+    }
+
+    private func picture(_ r: TrackingLane.PictureRef) -> LocalMapPicture? {
+        if r.part != part || r.index <= index { open(r.part) }
+        guard let output = output else { return nil }
+        while let sample = output.copyNextSampleBuffer() {
+            index += 1
+            guard index == r.index else { continue }
+            guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return nil }
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
+            let luma = UnsafePointer(base.assumingMemoryBound(to: UInt8.self))
+            let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+            let bytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+            // As trackPart makes it: the working image only where the local map's rows are its rows.
+            let F = max(1, height / max(rows, 1))
+            let image = F == r.factor
+                ? GrayImage(luma: luma, width: width, height: height, bytesPerRow: bytesPerRow, factor: r.factor, linear: false)
+                : GrayImage(width: 1, height: 1)
+            let frame = TrackFrame(width: width, height: height, image: image, colour: { _, _ in nil },
+                                   detail: { GrayImage(luma: luma, width: width, height: height, bytesPerRow: bytesPerRow, factor: $0) })
+            return LocalMapPicture(frame, factor: r.factor, rows: rows, fx: r.fx, fy: r.fy, cx: r.cx, cy: r.cy)
+        }
+        return nil
+    }
+}
+
 /// The pictures of one part (a piece from before the recording, the recording, or a piece of
 /// its video while recording) for `lanes`, which `begin` it first; picture k of the part is
 /// picture `firstIndex` + k of their rows. The lanes that take a picture share its working
@@ -280,7 +348,9 @@ func trackPart(asset: AVAsset, track: AVAssetTrack, lanes: [TrackingLane], recor
                     if pictures[factor] != nil { continue }
                     let image = GrayImage(luma: luma, width: width, height: height, bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(buffer, 0),
                                           factor: factor, linear: false)
-                    pictures[factor] = TrackFrame(width: width, height: height, image: image, colour: colour)
+                    let bytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+                    pictures[factor] = TrackFrame(width: width, height: height, image: image, colour: colour,
+                                                  detail: { GrayImage(luma: luma, width: width, height: height, bytesPerRow: bytesPerRow, factor: $0) })
                 }
             }
             let height = CVPixelBufferGetHeightOfPlane(buffer, 0)
