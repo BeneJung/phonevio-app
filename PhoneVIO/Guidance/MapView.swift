@@ -437,13 +437,38 @@ final class MapView: UIView, UIGestureRecognizerDelegate {
         // What the colours mean, where there is room for it.
         if showsLegend && bounds.width >= 250 {
             // Short, each word in the colour of what it names (21 Dec 2026; the sentence before
-            // ran under the switches): the path, the camera at the start, the camera now.
+            // ran under the switches): the path as a line, the camera at the start and the camera
+            // now with the icons of the results page's legend (22 Dec 2026).
             var x: CGFloat = 8
-            let y = bounds.height - small.lineHeight - 6
-            for (word, colour) in [("● path", pathColour), ("● start", UIColor.white), ("● current pose", UIColor.systemGreen)] {
+            let y = bounds.height - small.lineHeight - 6, middle = y + small.lineHeight / 2
+            func name(_ word: String, _ colour: UIColor) {
                 write(word, at: CGPoint(x: x, y: y), color: colour)
-                x += (word as NSString).size(withAttributes: [.font: small]).width + 14
+                x += (word as NSString).size(withAttributes: [.font: small]).width + 10
             }
+            func camera(_ colour: UIColor, filled: Bool) {
+                let box = CGRect(x: x, y: middle - 6.5, width: 17, height: 13)
+                if filled {
+                    ctx.setFillColor(colour.withAlphaComponent(0.3).cgColor)
+                    ctx.addPath(FrustumIcon(plane: true).path(in: box).cgPath)
+                    ctx.fillPath()
+                }
+                ctx.setStrokeColor(colour.cgColor)
+                ctx.setLineWidth(1.2)
+                ctx.setLineJoin(.round)
+                ctx.addPath(FrustumIcon().path(in: box).cgPath)
+                ctx.strokePath()
+                x += box.width + 4
+            }
+            ctx.setFillColor(pathColour.cgColor)
+            ctx.addPath(UIBezierPath(roundedRect: CGRect(x: x, y: middle - 1.5, width: 14, height: 3), cornerRadius: 1.5).cgPath)
+            ctx.fillPath()
+            x += 14 + 4
+            name("path", pathColour)
+            camera(.white, filled: false)
+            name("start", .white)
+            let now: UIColor = lost ? .systemRed : .systemGreen   // as the camera on the map
+            camera(now, filled: true)
+            name("current pose", now)
         }
         if lost {
             ctx.setStrokeColor(UIColor.systemRed.cgColor)
