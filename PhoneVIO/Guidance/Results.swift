@@ -111,8 +111,17 @@ struct MapSummary {
             if seconds > 0 { camera.append(DetailRow(label: "Total time to compute", value: String(format: "%.0f s", seconds))) }
         }
         if let c = arkit {
-            against.append(DetailRow(label: "Distance to ARKit's path", value: String(format: "%.0f cm", 100 * c.rmse),
-                                     note: "On average, once one path is turned and moved onto the other; sizes left as they are. ARKit is not the truth."))
+            if let four = c.rmse4 {
+                against.append(DetailRow(label: "Distance to ARKit's path", value: String(format: "%.0f cm", 100 * four),
+                                         note: "Average distance once our path is turned about gravity and moved onto ARKit's (the RPG toolbox's 4-DoF ATE). Sizes stay as they are. ARKit is not the truth."))
+            } else {
+                against.append(DetailRow(label: "Distance to ARKit's path", value: String(format: "%.0f cm", 100 * c.rmse),
+                                         note: "On average, once one path is turned and moved onto the other; sizes left as they are. ARKit is not the truth."))
+            }
+            if let drift = c.relative {
+                against.append(DetailRow(label: "Drift per metre walked", value: String(format: "%.1f %%", drift),
+                                         note: "How far our motion differs from ARKit's over stretches of 10 to 50 % of the path (the RPG toolbox's relative error)."))
+            }
             let scale = c.scale
             against.append(DetailRow(label: "ARKit's path is", value: abs(scale - 1) < 0.005 ? "the same size"
                                      : String(format: "%.0f %% %@", 100 * abs(scale - 1), scale > 1 ? "larger" : "smaller")))
@@ -299,7 +308,8 @@ func storedSummary(_ directory: URL, prefix: String = "") -> MapSummary? {
     s.delay = trusted && !s.preview ? number("camera_delay_used_s") : nil
     s.arkit = ArkitComparison(json: info["arkit"] as? [String: Any])
     if s.arkit == nil, let reference = readArkitPath(directory) {
-        s.arkit = compareToArkit(ns: poses.map { $0.ns }, p: poses.map { $0.p }, reference: reference)
+        let up = (info["up"] as? [NSNumber]).flatMap { $0.count == 3 ? V3($0[0].doubleValue, $0[1].doubleValue, $0[2].doubleValue) : nil }
+        s.arkit = compareToArkit(ns: poses.map { $0.ns }, p: poses.map { $0.p }, R: poses.map { $0.q }, up: up, reference: reference)
     }
     s.breaks = breakLengths(info["log"] as? [String] ?? [])
     return s
@@ -493,7 +503,8 @@ final class RecordingPassRunner {
         let length = pathLength(res)
         let valid = res.t.indices.filter { res.valid[$0] }
         let arkit = readArkitPath(directory).flatMap {
-            compareToArkit(ns: valid.map { (res.t[$0] + out.clockOffset) * 1e9 }, p: valid.map { res.p[$0] }, reference: $0)
+            compareToArkit(ns: valid.map { (res.t[$0] + out.clockOffset) * 1e9 }, p: valid.map { res.p[$0] },
+                           R: valid.map { res.R[$0] }, up: res.up, reference: $0)
         }
         var s = MapSummary(shot: mapSnapshot(res, points: out.points, colors: out.colors, pathLength: length))
         s.duration = res.t[n - 1] - res.t[0]

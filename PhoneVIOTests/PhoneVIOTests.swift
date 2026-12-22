@@ -31,6 +31,41 @@ class PhoneVIOTests: XCTestCase {
 
     /// The stored trajectory (time in ns, quaternion x y z w) comes out in TUM as seconds with
     /// the same numbers, and in EuRoC with w first.
+    /// The RPG toolbox's scores against ARKit (21 Dec 2026), as `phonevio bench` computes them:
+    /// the 4-DoF alignment frees only the turn about gravity, and the relative error does not
+    /// depend on the frame but sees a wrong size.
+    func testArkitComparisonGivesRpgScores() throws {
+        var ref = ArkitPath()
+        for k in 0..<600 {   // 20 s at 30 Hz, ARKit's world with y up, camera turning as it walks
+            let t = Double(k) / 30
+            ref.t.append(t)
+            ref.p.append(V3(1.5 * cos(0.4 * t), 0.2 * sin(0.3 * t), 1.0 * sin(0.6 * t)))
+            ref.q.append(simd_quatd(angle: 0.3 * t, axis: V3(0, 1, 0)) * simd_quatd(angle: 0.2 * sin(t), axis: V3(1, 0, 0)))
+        }
+        // ours: z up, turned about gravity and moved; the same motion
+        let toOurs = simd_quatd(angle: 0.8, axis: V3(0, 0, 1)) * simd_quatd(from: V3(0, 1, 0), to: V3(0, 0, 1))
+        let p = ref.p.map { toOurs.act($0) + V3(2, -1, 0.5) }
+        let R = ref.q.map { toOurs * $0 }
+        let ns = ref.t.map { $0 * 1e9 }
+        let c = try XCTUnwrap(compareToArkit(ns: ns, p: p, R: R, up: V3(0, 0, 1), reference: ref))
+        XCTAssertEqual(try XCTUnwrap(c.rmse4), 0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(c.relative), 0, accuracy: 1e-9)
+        // tilted by 4 degrees: SE3 hides it, the 4-DoF ATE does not
+        let tilt = simd_quatd(angle: 4 * .pi / 180, axis: V3(1, 0, 0))
+        let tilted = try XCTUnwrap(compareToArkit(ns: ns, p: p.map { tilt.act($0) }, R: R.map { tilt * $0 }, up: V3(0, 0, 1), reference: ref))
+        XCTAssertLessThan(tilted.rmse, 1e-6)
+        XCTAssertGreaterThan(try XCTUnwrap(tilted.rmse4), 0.01)
+        XCTAssertEqual(try XCTUnwrap(tilted.relative), 0, accuracy: 1e-9)
+        // 3 % too large: some relative error, none without orientations or up
+        let larger = try XCTUnwrap(compareToArkit(ns: ns, p: p.map { 1.03 * $0 }, R: R, up: V3(0, 0, 1), reference: ref))
+        XCTAssertGreaterThan(try XCTUnwrap(larger.relative), 0.5)
+        let plain = try XCTUnwrap(compareToArkit(ns: ns, p: p, reference: ref))
+        XCTAssertNil(plain.rmse4)
+        XCTAssertNil(plain.relative)
+        XCTAssertEqual(relativeErrorLengths(29.95), [2, 5, 8, 11, 14])
+        XCTAssertEqual(relativeErrorLengths(6.3), [0.6, 1.2, 1.8, 2.5, 3.1])
+    }
+
     func testStoredTrajectoryToTumAndEuroc() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("trajectory_test.txt")
         try "1500000000 1 2 3 0 0 0.6 0.8\n".write(to: url, atomically: true, encoding: .utf8)

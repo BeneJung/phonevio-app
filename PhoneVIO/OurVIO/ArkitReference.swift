@@ -127,10 +127,90 @@ public struct ArkitComparison {
     public var rmseScaled = 0.0    // m: the same after that factor too
     public var covered = 0.0       // share of ARKit's time span the path has poses for
     public var fit = Similarity()  // lays the path on ARKit's, size included
+    /// m: as `rmse`, but only turned about gravity and moved (the RPG toolbox's 4-DoF ATE); nil
+    /// without our up direction
+    public var rmse4: Double? = nil
+    /// %: the RPG toolbox's relative error, mean over stretches of 10-50 % of ARKit's path
+    /// (`relativeError`); nil without our orientations or if a stretch length has no pair
+    public var relative: Double? = nil
 
-    public init(pairs: Int = 0, rmse: Double = 0.0, scale: Double = 1.0, rmseScaled: Double = 0.0, covered: Double = 0.0, fit: Similarity = Similarity()) {
+    public init(pairs: Int = 0, rmse: Double = 0.0, scale: Double = 1.0, rmseScaled: Double = 0.0, covered: Double = 0.0, fit: Similarity = Similarity(),
+                rmse4: Double? = nil, relative: Double? = nil) {
         self.pairs = pairs; self.rmse = rmse; self.scale = scale; self.rmseScaled = rmseScaled; self.covered = covered; self.fit = fit
+        self.rmse4 = rmse4; self.relative = relative
     }
+}
+
+/// The 4-DoF transform of visual-inertial odometry that lays `src` on `dst`: gravity is
+/// observable, so only the turn about it (yaw) and the shift are free (Zhang and Scaramuzza 2018,
+/// the RPG toolbox's "posyaw"). `upSrc`, `upDst`: unit vectors against gravity in each frame.
+/// The same as `evaluate.align_4dof` in the Python repository.
+public func fit4DoF(_ src: [V3], to dst: [V3], upSrc: V3, upDst: V3) -> Similarity? {
+    let n = min(src.count, dst.count)
+    guard n >= 3 else { return nil }
+    let z = V3(0, 0, 1)
+    let a = simd_quatd(from: simd_normalize(upSrc), to: z), b = simd_quatd(from: simd_normalize(upDst), to: z)
+    var cs = V3(0, 0, 0), cd = V3(0, 0, 0)
+    for k in 0..<n { cs += a.act(src[k]); cd += b.act(dst[k]) }
+    cs /= Double(n); cd /= Double(n)
+    var cross = 0.0, dot = 0.0
+    for k in 0..<n {
+        let x = a.act(src[k]) - cs, y = b.act(dst[k]) - cd
+        cross += x.x * y.y - x.y * y.x
+        dot += x.x * y.x + x.y * y.y
+    }
+    let yaw = simd_quatd(angle: atan2(cross, dot), axis: z)
+    let q = b.inverse * yaw * a
+    return Similarity(scale: 1, rotation: q, translation: b.inverse.act(cd - yaw.act(cs)))
+}
+
+/// Metres along ARKit's path taken at about `hz`, so that small jitter adds no length; steps
+/// across a gap of more than 2.5 periods are left out (as `bench.path_length`).
+func sampledLength(_ path: ArkitPath, hz: Double = 20) -> Double {
+    var sum = 0.0
+    var last = -1, lastSlot = -Double.infinity
+    for k in path.t.indices {
+        let slot = (path.t[k] * hz).rounded(.down)
+        if last >= 0 && slot <= lastSlot { continue }
+        if last >= 0 && path.t[k] - path.t[last] <= 2.5 / hz { sum += simd_length(path.p[k] - path.p[last]) }
+        last = k; lastSlot = slot
+    }
+    return sum
+}
+
+/// The stretch lengths of the relative error: 10, 20, 30, 40, 50 % of the path, in whole metres
+/// (floor) as the RPG toolbox, to 0.1 m under 10 m (as `bench.rpe_lengths`).
+func relativeErrorLengths(_ pathMetres: Double) -> [Double] {
+    let step = pathMetres >= 10 ? 1.0 : 0.1
+    return [0.1, 0.2, 0.3, 0.4, 0.5].map { (($0 * pathMetres / step).rounded(.down) * step * 10).rounded() / 10 }.filter { $0 > 0 }
+}
+
+/// The RPG toolbox's relative translation error (`compute_relative_error`): for every pose i,
+/// the first pose j where the reference has gone d further along its path (at most 0.2 d more),
+/// the length of the translation of T_ref_ij^-1 T_ours_ij in % of d, mean over i. Relative poses
+/// do not depend on the frame, so nothing is aligned. Both are camera poses (world <- camera).
+/// Returns the error per length, without the lengths no pair reaches (as `bench.relative_error`).
+func relativeError(ours: [V3], ourR: [Rot], theirs: [V3], theirR: [Rot], lengths: [Double]) -> [Double: Double] {
+    let n = ours.count
+    guard n >= 2 else { return [:] }
+    var walked = [0.0]
+    for k in 1..<n { walked.append(walked[k - 1] + simd_length(theirs[k] - theirs[k - 1])) }
+    var out: [Double: Double] = [:]
+    for d in lengths {
+        var sum = 0.0, count = 0
+        var j = 0
+        for i in 0..<n {
+            j = max(j, i)
+            while j < n && walked[j] < walked[i] + d { j += 1 }
+            if j >= n { break }
+            if walked[j] - walked[i] - d > 0.2 * d { continue }
+            let te = ourR[i].inverse.act(ours[j] - ours[i])
+            let tg = theirR[i].inverse.act(theirs[j] - theirs[i])
+            sum += simd_length(tg - te); count += 1
+        }
+        if count > 0 { out[d] = 100 * sum / Double(count) / d }
+    }
+    return out
 }
 
 /// Compares a path (times on the IMU clock in ns) with ARKit's at the same moments. Nil if
@@ -141,10 +221,16 @@ public struct ArkitComparison {
 /// the gyroscope: -0.3 to +5.5 ms on six recordings). So a time on the IMU clock is looked up
 /// in ARKit's rows as it is. (Until 2 Dec 2026 this read "16 ms after the picture": that was
 /// the video's lost first frame, docs/OWN_VIO.md, "Every picture one frame late".)
-public func compareToArkit(ns: [Double], p: [V3], reference: ArkitPath) -> ArkitComparison? {
+///
+/// With our orientations `R` (world <- camera) and up direction `up` (against gravity), also
+/// the RPG toolbox's two scores: the 4-DoF ATE (`rmse4`; ARKit's world has y up) and the
+/// relative error (`relative`), with the same definitions as `phonevio bench` (21 Dec 2026).
+public func compareToArkit(ns: [Double], p: [V3], R: [Rot]? = nil, up: V3? = nil, reference: ArkitPath) -> ArkitComparison? {
     let rt = reference.t
     guard rt.count >= 10, ns.count == p.count else { return nil }
+    let turns = R.flatMap { $0.count == p.count && reference.q.count == rt.count ? $0 : nil }
     var ours: [V3] = [], theirs: [V3] = []
+    var ourR: [Rot] = [], theirR: [Rot] = []
     var j = 0
     var first = Double.infinity, last = -Double.infinity
     for k in 0..<ns.count {
@@ -155,6 +241,7 @@ public func compareToArkit(ns: [Double], p: [V3], reference: ArkitPath) -> Arkit
         if gap <= 0 || gap > 0.2 { continue }
         let s = min(max((t - rt[j]) / gap, 0), 1)
         ours.append(p[k]); theirs.append(reference.p[j] + (reference.p[j + 1] - reference.p[j]) * s)
+        if let turns = turns { ourR.append(turns[k]); theirR.append(simd_slerp(reference.q[j], reference.q[j + 1], s)) }
         first = min(first, t); last = max(last, t)
     }
     guard ours.count >= 20 else { return nil }
@@ -171,20 +258,39 @@ public func compareToArkit(ns: [Double], p: [V3], reference: ArkitPath) -> Arkit
     }
     let count = Double(ours.count)
     guard (extent / count).squareRoot() > 0.05 else { return nil }
+    var rmse4: Double? = nil
+    if let up = up, let four = fit4DoF(ours, to: theirs, upSrc: up, upDst: V3(0, 1, 0)) {
+        var c = 0.0
+        for k in 0..<ours.count { c += simd_length_squared(four.apply(ours[k]) - theirs[k]) }
+        rmse4 = (c / count).squareRoot()
+    }
+    var relative: Double? = nil
+    if !ourR.isEmpty {
+        let lengths = relativeErrorLengths(sampledLength(reference))
+        let byLength = relativeError(ours: ours, ourR: ourR, theirs: theirs, theirR: theirR, lengths: lengths)
+        if !lengths.isEmpty && byLength.count == lengths.count { relative = byLength.values.reduce(0, +) / Double(lengths.count) }
+    }
     return ArkitComparison(pairs: ours.count, rmse: (a / count).squareRoot(), scale: scaled.scale,
                            rmseScaled: (b / count).squareRoot(),
-                           covered: min(1, max(0, (last - first) / max(rt[rt.count - 1] - rt[0], 1e-9))), fit: scaled)
+                           covered: min(1, max(0, (last - first) / max(rt[rt.count - 1] - rt[0], 1e-9))), fit: scaled,
+                           rmse4: rmse4, relative: relative)
 }
 
 extension ArkitComparison {
     public var json: [String: Any] {
-        ["rmse_m": rmse, "scale": scale, "rmse_scaled_m": rmseScaled, "covered": covered, "pairs": pairs]
+        var out: [String: Any] = ["rmse_m": rmse, "scale": scale, "rmse_scaled_m": rmseScaled, "covered": covered, "pairs": pairs,
+                                  "rpg": true]
+        if let x = rmse4 { out["rmse_4dof_m"] = x }
+        if let x = relative { out["relative_error_pct"] = x }
+        return out
     }
 
     public init?(json: [String: Any]?) {
         func number(_ key: String) -> Double? { (json?[key] as? NSNumber)?.doubleValue }
         guard let rmse = number("rmse_m"), let scale = number("scale"), let scaled = number("rmse_scaled_m") else { return nil }
+        // written before the RPG scores (21 Dec 2026): compute again from the stored path
+        guard (json?["rpg"] as? NSNumber)?.boolValue == true else { return nil }
         self.init(pairs: Int(number("pairs") ?? 0), rmse: rmse, scale: scale, rmseScaled: scaled, covered: number("covered") ?? 1,
-                  fit: Similarity())
+                  fit: Similarity(), rmse4: number("rmse_4dof_m"), relative: number("relative_error_pct"))
     }
 }

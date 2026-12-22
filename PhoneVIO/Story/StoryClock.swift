@@ -78,6 +78,8 @@ final class StoryClock: ObservableObject {
     func step(by delta: Int, still: Bool = false, at date: Date = Date()) {
         let now = time(at: date)
         let s = StoryScript.step(at: now)
+        // On the last step there is no next one: stay, instead of jumping back to this step's start.
+        if delta > 0 && s == boundaries.count - 1 { return }
         var target = s + delta
         if delta < 0 && !still && now - boundaries[s] > 1.0 { target = s + delta + 1 }
         target = max(0, min(boundaries.count - 1, target))
