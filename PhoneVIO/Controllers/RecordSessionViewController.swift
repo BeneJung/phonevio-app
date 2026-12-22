@@ -113,6 +113,7 @@ class RecordSessionViewController : UIViewController {
         // Every turn of the screen, also half a turn, which leaves the window's size as it was
         // (SceneDelegate): the picture and the points are turned again.
         NotificationCenter.default.addObserver(self, selector: #selector(screenTurned), name: .interfaceOrientationChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
 
     @objc private func screenTurned() {
@@ -461,7 +462,24 @@ class RecordSessionViewController : UIViewController {
         camera.recordingStarted(in: encoder.directory)
     }
 
-    private func stopRecording() {
+    /// The app went to the background (or the phone was locked) while recording: the recording
+    /// stops as with the button, and its page is there on the return. In the background the camera
+    /// stops and the system ends the video's writers: a recording that went on afterwards had a
+    /// piece of its video that nothing can read, and so no rgb.mp4 (22 Dec 2026).
+    @objc private func wentToBackground() {
+        guard startedRecording != nil else { return }
+        // Time to complete the video before the app is suspended.
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end = {
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = UIApplication.shared.beginBackgroundTask(withName: "recording", expirationHandler: end)
+        stopRecording(videoComplete: end)
+    }
+
+    /// `videoComplete`: called on the main thread once the video is closed.
+    private func stopRecording(videoComplete: (() -> Void)? = nil) {
         guard let started = self.startedRecording else {
             print("Hasn't started recording. Something is wrong.")
             return
@@ -484,13 +502,18 @@ class RecordSessionViewController : UIViewController {
         guidance.stopLog()
         camera.recordingStopped()
         source.stop()
-        guard let encoder = datasetEncoder else { return }
+        guard let encoder = datasetEncoder else { videoComplete?(); return }
         // The rows and the IMU are complete once the encoder's queue is through (`wrapUp` waits
         // for it): only then is the tracker told, so that it reads them as complete.
         let tracker = during
         during = nil
         // Its faults are said once the video is complete, over whatever is shown then.
-        encoder.wrapUp { [weak self] in DispatchQueue.main.async { RecordSessionViewController.sayFaults(of: encoder, over: self) } }
+        encoder.wrapUp { [weak self] in
+            DispatchQueue.main.async {
+                RecordSessionViewController.sayFaults(of: encoder, over: self)
+                videoComplete?()
+            }
+        }
         tracker?.stop()
         // The rows, the IMU and guidance.csv are complete now; the video is still being closed,
         // which the pass waits for. The preview from the recording is shown at once.
