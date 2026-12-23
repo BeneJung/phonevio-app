@@ -86,16 +86,6 @@ public struct LiveTrackerConfig {
     public var darkBelow: Float = 40
     public var wideAfter: Float = 2.0
     public var qualityLeast: Float = 0.001
-    // Coarse to fine (22 Dec 2026, docs/COARSE_TO_FINE.md): the points are followed at `workingHeight` rows
-    // as before; each is then placed more exactly by Lucas-Kanade on the frame at (at least) `fineRows`
-    // rows, from where the working picture put it, over a window of the same part of the scene. A place
-    // more than `fineLimit` working px from the working picture's motion is not taken. 0: off. Without
-    // `fineFeed` the fine places only go out (`tracks`): the same points are followed as without. With
-    // it the tracker goes on from them. Only where the caller hands `process` the finer picture.
-    public var fineRows: Int = 0
-    public var fineIterations: Int = 3
-    public var fineLimit: Float = 1.0
-    public var fineFeed = false
 
     public init() {}
 }
@@ -112,24 +102,6 @@ public struct LiveTrackerStats {
     public var brightness: Float = 0     // mean, 0-255
 
     public init() {}
-}
-
-/// The frame at a finer size than the working picture (`LiveTrackerConfig.fineRows`): a place x of the
-/// working picture is at x * scale + offset in it.
-public struct FinePicture {
-    public var image: GrayImage
-    public var scale: Float
-    public var offset: Float
-
-    /// From a frame averaged in blocks: `working` the working picture's block, `fine` the finer one's.
-    public init(image: GrayImage, working: Int, fine: Int) {
-        self.image = image
-        scale = Float(working) / Float(fine)
-        let shift = (GrayImage.sampleShift(factor: working) - GrayImage.sampleShift(factor: fine)) / Float(fine)
-        offset = 0.5 * scale - 0.5 + shift
-    }
-
-    func from(_ p: SIMD2<Float>) -> SIMD2<Float> { p * scale + offset }
 }
 
 /// Gray image as floats, row by row.
@@ -275,7 +247,6 @@ public final class LiveTracker {
         var turned = SIMD2<Float>(0, 0)      // image motion by the gyro since then
         var checking = false
         var check: Bool?                     // last check: true moved with the scene, false stayed put, nil not yet
-        var exact = SIMD2<Float>(0, 0)       // the place in the finer picture, in working px (`fineRows`)
     }
 
     /// One point's way there and back; nil where it was lost.
@@ -288,7 +259,6 @@ public final class LiveTracker {
     private var points: [Point] = []
     private var nextID = 0
     private var previous: [GrayImage]?   // the picture before, gain normalised, and its pyramid (`levels`)
-    private var previousFine: FinePicture?   // the finer picture before, gain normalised (`fineRows`)
     private var previousTime: Double = 0
     // Camera orientation from the gyro alone, relative to the first frame. It drifts, but
     // only differences over the second or so a point lives are used.
@@ -311,9 +281,6 @@ public final class LiveTracker {
 
     /// Frames in which the points were followed a second time (`LiveTrackerConfig.recoverBelow`).
     public private(set) var recovered = 0
-    /// Points placed in the finer picture, those that kept the working picture's motion, and the
-    /// sum of the distances between the two motions, working px (`LiveTrackerConfig.fineRows`).
-    public private(set) var refined = 0, unrefined = 0, refinedBy = 0.0
 
     public init(config: LiveTrackerConfig = LiveTrackerConfig()) {
         self.config = config
@@ -321,9 +288,7 @@ public final class LiveTracker {
 
     /// The points of the last processed frame, at working resolution: what an odometry
     /// takes as input (the same point keeps its id from frame to frame).
-    public var tracks: [(id: Int, x: Float, y: Float)] {
-        config.fineRows > 0 && !config.fineFeed ? points.map { ($0.id, $0.exact.x, $0.exact.y) } : points.map { ($0.id, $0.x, $0.y) }
-    }
+    public var tracks: [(id: Int, x: Float, y: Float)] { points.map { ($0.id, $0.x, $0.y) } }
 
     /// For each of `tracks`: whether the point was last seen to move with the scene as the
     /// camera turned (true), to stay put in the image (false), or not checked yet (nil).
@@ -332,7 +297,6 @@ public final class LiveTracker {
     public func reset() {
         points.removeAll()
         previous = nil
-        previousFine = nil
         attitude = matrix_identity_float3x3
         spread = 0
         quality = nil
@@ -390,10 +354,8 @@ public final class LiveTracker {
         return simd_double3x3(q)
     }
 
-    /// One frame. `image` is at working resolution; fx, fy, cx, cy refer to it. `fine`: the same
-    /// frame at more rows, for `LiveTrackerConfig.fineRows`.
-    public func process(image: GrayImage, timestamp: Double, fx: Float, fy: Float, cx: Float, cy: Float,
-                        fine: FinePicture? = nil) -> LiveTrackerStats {
+    /// One frame. `image` is at working resolution; fx, fy, cx, cy refer to it.
+    public func process(image: GrayImage, timestamp: Double, fx: Float, fy: Float, cx: Float, cy: Float) -> LiveTrackerStats {
         var cfg = config
         if cfg.adaptiveWindow && (image.mean < cfg.darkBelow || spread > cfg.wideAfter * Float(image.height) / 240) {
             cfg.window = cfg.wideWindow
@@ -406,11 +368,6 @@ public final class LiveTracker {
         var pyramid = [current]
         while pyramid.count < cfg.levels, pyramid.last!.width >= 2 * (cfg.window + 6), pyramid.last!.height >= 2 * (cfg.window + 6) {
             pyramid.append(pyramid.last!.halved())
-        }
-        var currentFine: FinePicture?
-        if cfg.fineRows > 0, var f = fine {
-            f.image = f.image.gainNormalised(radius: Int((Float(cfg.gainRadius) * f.scale).rounded()))
-            currentFine = f
         }
         let w = Float(image.width), h = Float(image.height), b = Float(cfg.border)
         func inside(_ x: Float, _ y: Float) -> Bool { x >= b && x < w - b && y >= b && y < h - b }
@@ -484,13 +441,9 @@ public final class LiveTracker {
                 spread = d.isEmpty ? 0 : d[d.count / 2]
                 if cfg.adaptiveGate { gate = min(max(cfg.outlier, 3 * 1.4826 * spread), 2 * cfg.outlier) }
             }
-            if cfg.fineRows > 0 {
-                results = results.filter { simd_distance($0.1 - $0.2, common) < gate }
-                placeFinely(&results, to: currentFine, cfg: cfg, inside: inside)
-            }
             var kept: [Point] = []
             var flows: [Float] = []
-            for (p, q, pred) in results where cfg.fineRows > 0 || simd_distance(q - pred, common) < gate {
+            for (p, q, pred) in results where simd_distance(q - pred, common) < gate {
                 var n = p
                 flows.append(simd_distance(q, SIMD2<Float>(p.x, p.y)))
                 n.x = q.x
@@ -567,7 +520,7 @@ public final class LiveTracker {
                 }
                 let ray = attitude * simd_normalize(SIMD3<Float>((c.x - cx) / fx, (c.y - cy) / fy, 1))
                 nextID += 1
-                points.append(Point(id: nextID, x: c.x, y: c.y, born: timestamp, residual: base, firstRay: ray, mappable: false, exact: c))
+                points.append(Point(id: nextID, x: c.x, y: c.y, born: timestamp, residual: base, firstRay: ray, mappable: false))
                 stats.added += 1
             }
             markers.endInterval("tracker check new", mark)
@@ -578,45 +531,8 @@ public final class LiveTracker {
             else if points.count >= cfg.maxPoints * 4 / 5 { quality = min(q * 1.5, config.quality) }
         }
         previous = pyramid
-        previousFine = currentFine
         previousTime = timestamp
         return stats
-    }
-
-    /// The points followed into this frame, placed in the finer picture (`fineRows`): from where each
-    /// was in the finer picture before, starting at the working picture's motion. Sets `exact`, and
-    /// with `fineFeed` the place the tracker goes on from.
-    private func placeFinely(_ results: inout [(Point, SIMD2<Float>, SIMD2<Float>)], to now: FinePicture?, cfg: LiveTrackerConfig,
-                             inside: (Float, Float) -> Bool) {
-        var found = [SIMD2<Float>?](repeating: nil, count: results.count)
-        if let a = previousFine, let b = now, a.image.width == b.image.width, a.image.height == b.image.height, a.scale == b.scale {
-            var c = cfg
-            c.window = 2 * Int((Float(cfg.window / 2) * a.scale).rounded()) + 1
-            c.iterations = cfg.fineIterations
-            c.minTexture = cfg.minTexture / (a.scale * a.scale)   // the gradients are per pixel
-            let jobs = results.map { (a.from($0.0.exact), $0.1 - SIMD2<Float>($0.0.x, $0.0.y)) }
-            let chunks = parallel ? min(jobs.count, 2 * ProcessInfo.processInfo.activeProcessorCount) : min(jobs.count, 1)
-            found.withUnsafeMutableBufferPointer { o in
-                DispatchQueue.concurrentPerform(iterations: chunks) { k in
-                    for i in Swift.stride(from: k, to: jobs.count, by: chunks) {
-                        let (from, motion) = jobs[i]
-                        guard let q = LiveTracker.lucasKanade(a.image, b.image, from, from + motion * a.scale, c) else { continue }
-                        let fineMotion = (q - from) / a.scale
-                        if simd_distance(fineMotion, motion) < cfg.fineLimit { o[i] = fineMotion }
-                    }
-                }
-            }
-        }
-        for i in results.indices {
-            let p = results[i].0, motion = results[i].1 - SIMD2<Float>(p.x, p.y)
-            var place = p.exact + (found[i] ?? motion)
-            if let f = found[i] { refined += 1; refinedBy += Double(simd_distance(f, motion)) } else { unrefined += 1 }
-            if cfg.fineFeed {
-                if !inside(place.x, place.y) { place = results[i].1 }
-                results[i].1 = place
-            }
-            results[i].0.exact = place
-        }
     }
 
     private static func median(_ v: [SIMD2<Float>]) -> SIMD2<Float> {

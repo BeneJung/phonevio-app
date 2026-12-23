@@ -19,7 +19,6 @@ let m = LocalMapSearchTests()
 tests += [
     ("window corners", m.testWindowCornersAreThePicturesCorners), ("patch aligned back", m.testPatchAlignedBack),
     ("fisheye lens inverts", m.testFisheyeLensInverts), ("vocabulary", m.testVocabularyWordsScoresAndFile), ("defaults", m.testDefaults),
-    ("coarse to fine", m.testFinePlacesAreNearerAndFollowTheSamePoints),
 ]
 for (name, test) in tests {
     let before = failures

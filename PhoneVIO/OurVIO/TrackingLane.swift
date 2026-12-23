@@ -191,12 +191,7 @@ public final class TrackingLane {
             kcx = (kcx + 0.5) * toVideo - 0.5; kcy = (kcy + 0.5) * toVideo - 0.5
         }
         let wfx = Float(kfx) * s, wfy = Float(kfy) * s, wcx = Float(kcx) * s - half, wcy = Float(kcy) * s - half
-        var fine: FinePicture?   // coarse to fine (`LiveTrackerConfig.fineRows`)
-        if cfg.tracker.fineRows > 0, let detail = picture.detail {
-            let f = max(1, height / cfg.tracker.fineRows)
-            if f < factor { fine = FinePicture(image: detail(f), working: factor, fine: f) }
-        }
-        let seen = tracker.process(image: image, timestamp: frameT[index], fx: wfx, fy: wfy, cx: wcx, cy: wcy, fine: fine)
+        let seen = tracker.process(image: image, timestamp: frameT[index], fx: wfx, fy: wfy, cx: wcx, cy: wcy)
         if partRecording { recorded += 1; if seen.brightness < cfg.darkBelow { dark += 1 } }
         let tracks = tracker.tracks
         // A fisheye's points far from the axis are not handed to the odometry (`fisheyeMaxDeg`).

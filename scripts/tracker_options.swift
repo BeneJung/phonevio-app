@@ -2,7 +2,7 @@
 //  The tracker's options of 21 Dec 2026 (LiveTrackerConfig) as name=value settings of the Mac
 //  checks (final_check, live_check): tiles=<columns>x<rows>, tileFloor, tileMinimum, tileBelow, adaptiveWindow,
 //  adaptiveGate, adaptiveQuality, adaptive (all three), wideWindow, darkBelow, wideAfter,
-//  qualityLeast, quality, maxPoints, window, levels, outlier, fineRows, fineIterations, fineLimit, fineFeed.
+//  qualityLeast, quality, maxPoints, window, levels, outlier.
 //  Returns false for a name that is not one of them.
 //
 import Foundation
@@ -32,10 +32,6 @@ func setTrackerOption(_ c: inout LiveTrackerConfig, _ name: String, _ value: Str
     case "window": c.window = Int(v)
     case "levels": c.levels = Int(v)
     case "outlier": c.outlier = Float(v)
-    case "fineRows": c.fineRows = Int(v)
-    case "fineIterations": c.fineIterations = Int(v)
-    case "fineLimit": c.fineLimit = Float(v)
-    case "fineFeed": c.fineFeed = v > 0
     default: return false
     }
     return true

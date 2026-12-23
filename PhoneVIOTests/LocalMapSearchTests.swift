@@ -88,53 +88,5 @@ final class LocalMapSearchTests: XCTestCase {
         XCTAssertEqual(pass.odometry.cullBelow, 0)
         XCTAssertTrue(pass.tracker.adaptiveQuality)
         XCTAssertEqual(pass.tracker.tileColumns, 4)
-        XCTAssertEqual(pass.tracker.fineRows, 480)
-        XCTAssertEqual(LiveTrackerConfig().fineRows, 0)
-    }
-
-    /// Coarse to fine (`LiveTrackerConfig.fineRows`): on a noisy frame of 960 rows moved by a known
-    /// part of a pixel per picture, the same points are followed as without, nearer to where they are.
-    func testFinePlacesAreNearerAndFollowTheSamePoints() {
-        let width = 1280, height = 960, step = SIMD2<Float>(3.3, -2.1)   // px of the frame per picture
-        var rng = SeededGenerator(seed: 3)
-        let waves = (0..<60).map { _ in (kx: (Float(rng.below(2000)) / 1000 - 1) * 0.25, ky: (Float(rng.below(2000)) / 1000 - 1) * 0.25,
-                                         phase: Float(rng.below(6283)) / 1000) }
-        // The pattern is a sum over the waves of cos(kx x + ky y + phase): per row, cos and sin along x.
-        let along = waves.map { w in (0..<width).map { SIMD2<Float>(cos(w.kx * Float($0)), sin(w.kx * Float($0))) } }
-        func frame(_ k: Int) -> [UInt8] {
-            var out = [UInt8](repeating: 0, count: width * height), row = [Float](repeating: 0, count: width)
-            for y in 0..<height {
-                for x in 0..<width { row[x] = 128 }
-                for (i, w) in waves.enumerated() {
-                    let a = w.ky * (Float(y) - Float(k) * step.y) - w.kx * Float(k) * step.x + w.phase, c = 9 * cos(a), s = 9 * sin(a)
-                    along[i].withUnsafeBufferPointer { e in for x in 0..<width { row[x] += c * e[x].x - s * e[x].y } }
-                }
-                for x in 0..<width { out[y * width + x] = UInt8(max(0, min(255, row[x] + Float(rng.below(21)) - 10))) }
-            }
-            return out
-        }
-        var plain = LiveTrackerConfig(), fine = LiveTrackerConfig()
-        plain.maxPoints = 120; fine.maxPoints = 120; fine.fineRows = 480
-        let a = LiveTracker(config: plain), b = LiveTracker(config: fine)
-        var first: [Int: (SIMD2<Float>, Int)] = [:], errors: ([Float], [Float]) = ([], [])
-        for k in 0..<8 {
-            frame(k).withUnsafeBufferPointer { l in
-                let image = GrayImage(luma: l.baseAddress!, width: width, height: height, bytesPerRow: width, factor: 4)
-                let detail = GrayImage(luma: l.baseAddress!, width: width, height: height, bytesPerRow: width, factor: 2)
-                _ = a.process(image: image, timestamp: Double(k) / 30, fx: 250, fy: 250, cx: 160, cy: 120)
-                _ = b.process(image: image, timestamp: Double(k) / 30, fx: 250, fy: 250, cx: 160, cy: 120,
-                              fine: FinePicture(image: detail, working: 4, fine: 2))
-            }
-            XCTAssertEqual(a.tracks.map { $0.id }, b.tracks.map { $0.id })
-            for (p, q) in zip(a.tracks, b.tracks) {
-                guard let (at, since) = first[p.id] else { first[p.id] = (SIMD2(p.x, p.y), k); continue }
-                let truth = at + Float(k - since) * step / 4
-                errors.0.append(simd_distance(SIMD2(p.x, p.y), truth)); errors.1.append(simd_distance(SIMD2(q.x, q.y), truth))
-            }
-        }
-        XCTAssertGreaterThan(errors.0.count, 200)
-        let e = (errors.0.sorted()[errors.0.count / 2], errors.1.sorted()[errors.1.count / 2])
-        print("coarse to fine: median error \(e.0) px without, \(e.1) px with")
-        XCTAssertLessThan(e.1, 0.8 * e.0)
     }
 }
