@@ -52,4 +52,4 @@ From `design/AppIcon/`:
 
 The last argument gives the keyframe positions as fractions of the path length. Colours, dot grid and
 camera angles are constants at the top of the camera/colour section of the script (`APPEARANCE`,
-`AMBER`, `DOT_STEP`, `DOT_R`, `ROLL`, `YAW`). Earlier versions are in `../explorations/`.
+`AMBER`, `DOT_STEP`, `DOT_R`, `ROLL`, `YAW`).

@@ -32,5 +32,5 @@ Sources in `PhoneVIO/`, tests in `PhoneVIOTests/`; targets `PhoneVIO`, `PhoneVIO
 
 ## Git
 
-- `origin` is BeneJung/phonevio-ios. `upstream` is StrayRobots/scanner (the original Stray Scanner):
+- `origin` is BeneJung/phonevio-app. `upstream` is StrayRobots/scanner (the original Stray Scanner):
   never push there.
