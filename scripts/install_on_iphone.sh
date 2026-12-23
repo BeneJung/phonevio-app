@@ -3,7 +3,7 @@
 # Wi-Fi (paired once in Xcode, unlocked, on the same network), signed with the team set in Xcode.
 #
 #   scripts/install_on_iphone.sh                         # configuration Release
-#   scripts/install_on_iphone.sh --store                 # configuration Store, as in the App Store (docs/APP_STORE.md)
+#   scripts/install_on_iphone.sh --store                 # configuration Store, as in the App Store
 #   DEVICE=<udid or name> scripts/install_on_iphone.sh   # when more than one iPhone is connected
 #
 # The two configurations have different bundle identifiers (io.github.benejung.phonevio and
