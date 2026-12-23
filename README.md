@@ -58,5 +58,10 @@ that store a recording (video, IMU, camera poses and intrinsics), changed and ex
 
 ## Licence
 
-The app as a whole is under the GPLv3 ([COPYING](COPYING)). The code from Stray Scanner keeps its MIT
-licence ([LICENSE.md](LICENSE.md)).
+Copyright (C) 2026 Benedikt Jung, Benjamin Ohlert, Oscar Thullner, Peter Lehmann.
+
+This project is licensed under the GNU General Public License v3.0, see [LICENSE](LICENSE).
+
+Parts of the recording code come from [Stray Scanner](https://github.com/StrayRobots/scanner)
+(Copyright 2023 Stray Robots, Inc.) and remain under the MIT licence, see
+[third_party/stray-scanner/LICENSE](third_party/stray-scanner/LICENSE).
