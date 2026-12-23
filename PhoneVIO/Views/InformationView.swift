@@ -73,7 +73,7 @@ This app records video, camera intrinsics and IMU data on any iPhone, and comput
                     Text("""
 This app is free software under the GNU General Public License, version 3 (GPLv3): you may run, study, share and change it under the terms of that licence. It comes without any warranty.
 """)
-                    link("Source code of this app", "https://github.com/BeneJung/phonevio-ios")
+                    link("Source code of this app", "https://github.com/BeneJung/phonevio-app")
                     link("The GPLv3", "https://www.gnu.org/licenses/gpl-3.0.html")
                     heading("Stray Scanner")
                     Text(InformationView.strayParts)
