@@ -20,7 +20,7 @@ project's main repository. In short:
 ## Build
 
 You need a Mac with Xcode 27 (built with 27.2 and 27.3), its Metal Toolchain (Xcode > Settings >
-Components, about 850 MB), an Apple ID and an iPhone on iOS 18.6 or later. `main` holds version 1.1.0
+Components, about 850 MB), an Apple ID and an iPhone on iOS 18.6 or later. `main` holds version 1.1.1
 (build 17): the method of the report, unchanged since build 16.
 
 ```bash
