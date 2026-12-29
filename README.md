@@ -1,7 +1,7 @@
 # PhoneVIO, the iPhone app
 
 Record a walk with an iPhone and see where you walked. The app computes the camera's path and a map
-of the scene on the phone, with our own visual-inertial odometry ("Our VIO", `PhoneVIO/OurVIO`): live
+of the scene on the phone, with our own visual-inertial odometry (`PhoneVIO/OurVIO`): live
 while recording, and at full quality afterwards. No computer, no calibration, no LiDAR, no account.
 
 VAMR mini-project 2026, University of Zurich: Benedikt Jung, Benjamin Ohlert, Oscar Thullner,
@@ -21,7 +21,7 @@ project's main repository. In short:
 
 You need a Mac with Xcode 27 (built with 27.2 and 27.3), its Metal Toolchain (Xcode > Settings >
 Components, about 850 MB), an Apple ID and an iPhone on iOS 18.6 or later. `main` holds version 1.1.0
-(build 16), the version of the report.
+(build 17): the method of the report, unchanged since build 16.
 
 ```bash
 git clone https://github.com/BeneJung/phonevio-app.git PhoneVIO && cd PhoneVIO
@@ -35,7 +35,7 @@ installs from the command line.
 
 ## What is where
 
-- `PhoneVIO/OurVIO`: Our VIO. The tracker, the odometry, scale and gravity from the accelerometer,
+- `PhoneVIO/OurVIO`: our own odometry. The tracker, the odometry, scale and gravity from the accelerometer,
   the local map, loop closing and the fit of the whole recording; no UIKit.
 - `PhoneVIO/Guidance`: hints while recording, the map view, the pass over a stored recording, the
   verdict.

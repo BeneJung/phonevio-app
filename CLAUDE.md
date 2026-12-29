@@ -1,7 +1,8 @@
 # PhoneVIO – notes for Claude Code
 
 PhoneVIO is the iPhone app of the VAMR mini-project (see README.md). It records on any iPhone with
-ARKit and computes the camera's path with **Our VIO**, our own visual-inertial odometry, live while
+ARKit and computes the camera's path with our own visual-inertial odometry (shown as **PhoneVIO**, as in the report;
+`OurVIO` in the code), live while
 recording and once more over the stored video afterwards. ARKit's own path is stored beside it as
 the reference. The Python side is the phonevio repository.
 
