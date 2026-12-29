@@ -59,7 +59,7 @@ struct InformationView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("""
-This app records video, camera intrinsics and IMU data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own method, Our VIO (visual-inertial odometry aided by the phone's rotation, no LiDAR and no calibration needed).
+This app records video, camera intrinsics and IMU data on any iPhone, and computes the camera's path and a map of the scene on the phone: while recording, and at full quality afterwards. It does so with its own visual-inertial odometry (aided by the phone's rotation, no LiDAR and no calibration needed).
 """)
                     heading("Getting recordings off the phone")
                     Text("""

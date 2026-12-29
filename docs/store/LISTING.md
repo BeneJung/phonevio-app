@@ -29,7 +29,7 @@ right on the phone. No LiDAR, no calibration and no account needed.
 
 • Record video together with the camera's intrinsics and the motion sensors
 • See the camera's path and the map while recording, and at full quality afterwards
-• Our own method, Our VIO: the phone's gyroscope helps the camera, so tracking holds in fast turns
+• Our own method: the phone's gyroscope helps the camera, so tracking holds in fast turns
 • An honest verdict for every recording: where the path is reliable and why it may not be (too dark, refocusing, fast motion), with tips for the next try
 • Compare with ARKit's path on the same recording
 • Change values of the pipeline and see the new result beside the old one
@@ -48,7 +48,7 @@ ohne Konto.
 
 • Video zusammen mit den Kameradaten und den Bewegungssensoren aufnehmen
 • Kamerapfad und Karte schon während der Aufnahme sehen, danach in voller Qualität
-• Eigene Methode, Our VIO: Das Gyroskop hilft der Kamera, so hält das Tracking auch bei schnellen Drehungen
+• Eigene Methode: Das Gyroskop hilft der Kamera, so hält das Tracking auch bei schnellen Drehungen
 • Eine ehrliche Bewertung jeder Aufnahme: wo der Pfad verlässlich ist und warum nicht (zu dunkel, Nachfokussieren, schnelle Bewegung), mit Tipps für den nächsten Versuch
 • Vergleich mit dem Pfad von ARKit auf derselben Aufnahme
 • Werte der Pipeline ändern und das neue Ergebnis neben dem alten sehen

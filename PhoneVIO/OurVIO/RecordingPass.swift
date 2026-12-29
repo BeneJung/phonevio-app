@@ -34,9 +34,9 @@ public enum Markers {
 }
 
 
-/// The method's name in logs and results.
+/// The method's name in logs and results: the app's own, as in the report (in the code it stays OurVIO).
 public enum OurVIOName {
-    public static let own = "Our VIO"
+    public static let own = "PhoneVIO"
 }
 
 public struct RecordingPassConfig {
