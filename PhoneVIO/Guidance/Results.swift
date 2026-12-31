@@ -404,6 +404,23 @@ final class ResultCoordinator {
     }
 }
 
+/// Keeps the screen on while a recording or a computation needs it. Both can run at the same time
+/// (a new recording while an earlier one is still computed), so they are counted: the first to end
+/// must not let the screen go off for the other. Main thread only; every `hold` needs one `release`.
+enum ScreenAwake {
+    private static var holds = 0
+
+    static func hold() {
+        holds += 1
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    static func release() {
+        holds = max(holds - 1, 0)
+        UIApplication.shared.isIdleTimerDisabled = holds > 0
+    }
+}
+
 /// Runs Our VIO's pass over a stored recording off the main thread, writes its result into the
 /// recording's folder (phone_vio) and reports on the main thread.
 final class RecordingPassRunner {
@@ -424,7 +441,7 @@ final class RecordingPassRunner {
 
     func start(directory: URL, waitForVideo: Double, progress: @escaping (Double) -> Void,
                stage: @escaping (String?) -> Void, completion: @escaping (MapSummary?, String?) -> Void) {
-        UIApplication.shared.isIdleTimerDisabled = true
+        ScreenAwake.hold()
         // Sent to the background, the computation gets some more time before iOS freezes it (it
         // goes on when the app comes back).
         var background = UIBackgroundTaskIdentifier.invalid
@@ -474,7 +491,7 @@ final class RecordingPassRunner {
                 failure = "\(error)"
             }
             DispatchQueue.main.async {
-                UIApplication.shared.isIdleTimerDisabled = false
+                ScreenAwake.release()
                 if background != .invalid { UIApplication.shared.endBackgroundTask(background); background = .invalid }
                 if !self.isStopped { completion(summary, failure) }
             }

@@ -334,6 +334,7 @@ class RecordSessionViewController : UIViewController {
     private func finishLeftRecording() {
         guard let started = startedRecording, let encoder = datasetEncoder else { return }
         startedRecording = nil   // no frame goes to the encoder from here on
+        ScreenAwake.release()
         swipesBack(true)
         during?.stop()
         DuringRecording.cancel(encoder.directory)   // nothing is computed for a recording left this way
@@ -433,6 +434,7 @@ class RecordSessionViewController : UIViewController {
 
     private func startRecording() {
         self.startedRecording = Date()
+        ScreenAwake.hold()   // the phone must not lock while recording, as in the Camera app
         TutorialGuide.shared.recordingStarted()
         showRecordingFrame(true)
         updateTime()
@@ -490,6 +492,7 @@ class RecordSessionViewController : UIViewController {
         }
         showRecordingFrame(false)
         startedRecording = nil
+        ScreenAwake.release()
         TutorialGuide.shared.recordingStopped()
         updateLabelTimer?.invalidate()
         updateLabelTimer = nil
