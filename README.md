@@ -11,7 +11,7 @@ Peter Lehmann.
 project's main repository. In short:
 
 1. Install [PhoneVIO from the App Store](https://apps.apple.com/app/phonevio/id6845967204) (iOS 18.6
-   or later), version 1.1.0. If the App Store still offers 1.0.1, build the app as below.
+   or later).
 2. Tap **New recording**, move the phone sideways until it says **Ready to record**, and record a
    loop that ends where it began.
 3. Keep the app open for 1 to 3 minutes until the full result is there. **Start to end** is how far
